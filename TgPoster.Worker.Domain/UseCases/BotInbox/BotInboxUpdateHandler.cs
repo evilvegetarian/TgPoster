@@ -6,7 +6,6 @@ using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
-using TgPoster.Exceptions.BadRequest;
 
 namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
@@ -488,33 +487,55 @@ internal sealed class BotInboxUpdateHandler(
 			}
 
 			var scheduleTime = await storage.GetScheduleTimeAsync(scheduleId, innerCt);
-			if (scheduleTime.Count == 0)
+			if (scheduleTime.Count == 0 || scheduleTime.Values.All(times => times.Count == 0))
 			{
-				return SavePostResult.NoFreeSlots(schedule.Name);
+				logger.LogWarning("В расписании {ScheduleId} ({ScheduleName}) не настроено время публикаций",
+					scheduleId, schedule.Name);
+				return SavePostResult.NoConfiguredScheduleTime(schedule.Name);
 			}
 
 			var now = timeProvider.GetUtcNow();
 			var occupied = await storage.GetOccupiedTimesAsync(scheduleId, now, innerCt);
-
-			List<DateTimeOffset> slots;
-			try
+			var slot = FindNearestFreeSlot(scheduleTime, occupied, now.Add(OverdueMargin));
+			if (slot is null)
 			{
-				slots = timePostingService.GetFreeSlots(1, scheduleTime, occupied, now.Add(OverdueMargin));
-			}
-			catch (NotFoundTimeException)
-			{
+				logger.LogWarning(
+					"В расписании {ScheduleId} ({ScheduleName}) не удалось найти свободный слот (дней: {DaysCount}, занято: {OccupiedCount})",
+					scheduleId, schedule.Name, scheduleTime.Count, occupied.Count);
 				return SavePostResult.NoFreeSlots(schedule.Name);
 			}
 
-			if (slots.Count == 0)
-			{
-				return SavePostResult.NoFreeSlots(schedule.Name);
-			}
-
-			var slot = slots[0];
-			var messageId = await storage.CreateMessageAsync(scheduleId, formattedText, slot, filteredMedia, innerCt);
-			return SavePostResult.Success(messageId, slot, schedule.Name);
+			var messageId = await storage.CreateMessageAsync(scheduleId, formattedText, slot.Value, filteredMedia,
+				innerCt);
+			return SavePostResult.Success(messageId, slot.Value, schedule.Name);
 		}, ct);
+	}
+
+	private DateTimeOffset? FindNearestFreeSlot(
+		Dictionary<DayOfWeek, List<TimeOnly>> scheduleTime,
+		IReadOnlyCollection<DateTimeOffset> occupied,
+		DateTimeOffset from
+	)
+	{
+		var searchFrom = from;
+		var searchLimit = (occupied.Count > 0 ? occupied.Max() : from).AddDays(14);
+
+		while (true)
+		{
+			var slots = timePostingService.GetFreeSlots(1, scheduleTime, occupied, searchFrom);
+			if (slots.Count > 0)
+			{
+				return slots[0];
+			}
+
+			if (searchFrom > searchLimit)
+			{
+				return null;
+			}
+
+			// GetFreeSlots ищет только в окне 400 дней; сдвигаем границу так, чтобы 401-й день с 00:00 попал в следующее окно
+			searchFrom = new DateTimeOffset(searchFrom.UtcDateTime.Date.AddDays(401), TimeSpan.Zero).AddTicks(-1);
+		}
 	}
 
 	private static async Task SendSaveResultReplyAsync(
@@ -562,6 +583,8 @@ internal sealed class BotInboxUpdateHandler(
 					null);
 			case SavePostStatus.ScheduleUnavailable:
 				return ("⚠️ Выбранное расписание больше не активно или удалено", null);
+			case SavePostStatus.NoConfiguredScheduleTime:
+				return ($"⚠️ В расписании «{result.ScheduleName}» не настроены дни и время публикаций", null);
 			case SavePostStatus.NoFreeSlots:
 				return ($"⚠️ В расписании «{result.ScheduleName}» не найдено свободных слотов времени", null);
 			default:
@@ -840,6 +863,7 @@ internal sealed class BotInboxUpdateHandler(
 		Success,
 		EmptyAfterFilters,
 		ScheduleUnavailable,
+		NoConfiguredScheduleTime,
 		NoFreeSlots
 	}
 
@@ -858,6 +882,9 @@ internal sealed class BotInboxUpdateHandler(
 
 		public static SavePostResult ScheduleUnavailable() =>
 			new(SavePostStatus.ScheduleUnavailable, null, null, null);
+
+		public static SavePostResult NoConfiguredScheduleTime(string scheduleName) =>
+			new(SavePostStatus.NoConfiguredScheduleTime, null, null, scheduleName);
 
 		public static SavePostResult NoFreeSlots(string scheduleName) =>
 			new(SavePostStatus.NoFreeSlots, null, null, scheduleName);

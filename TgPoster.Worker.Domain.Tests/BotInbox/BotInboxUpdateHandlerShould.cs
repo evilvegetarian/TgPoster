@@ -371,7 +371,84 @@ public sealed class BotInboxUpdateHandlerShould
 		storage.Verify(s => s.CreateMessageAsync(
 			It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
 			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()), Times.Never);
-		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("не найдено свободных слотов");
+		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("не настроены дни и время публикаций");
+	}
+
+	[Fact]
+	public async Task WarnAboutUnconfiguredSchedule_WhenAllDaysHaveEmptyTimeLists()
+	{
+		currentSettings = BotInboxSettingsDto.Default with { ActiveScheduleId = scheduleAId };
+		scheduleTimes = new Dictionary<DayOfWeek, List<TimeOnly>>
+		{
+			[DayOfWeek.Monday] = [],
+			[DayOfWeek.Tuesday] = []
+		};
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Пост", 12),
+			CancellationToken.None);
+
+		storage.Verify(s => s.CreateMessageAsync(
+			It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("не настроены дни и время публикаций");
+	}
+
+	[Fact]
+	public async Task SaveIntoNearestFreeSlotBeyond400Days_WhenFirst400DaysAreFullyOccupied()
+	{
+		currentSettings = BotInboxSettingsDto.Default with { ActiveScheduleId = scheduleAId };
+		scheduleTimes = new Dictionary<DayOfWeek, List<TimeOnly>>
+		{
+			[DayOfWeek.Monday] = [new TimeOnly(12, 0)]
+		};
+
+		var firstMonday = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+		occupiedTimes = Enumerable.Range(0, 60)
+			.Select(week => firstMonday.AddDays(week * 7))
+			.ToList();
+
+		DateTimeOffset? savedTime = null;
+		storage.Setup(s => s.CreateMessageAsync(
+				scheduleAId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
+			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken>(
+				(_, _, time, _, _) => savedTime = time)
+			.ReturnsAsync(Guid.NewGuid());
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Дальний пост", 13),
+			CancellationToken.None);
+
+		savedTime.ShouldBe(firstMonday.AddDays(60 * 7));
+		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("✅ Пост добавлен");
+	}
+
+	[Fact]
+	public async Task SaveIntoGapBeyond400Days_WhenFirst400DaysAreOccupiedAndGapExistsAfter()
+	{
+		currentSettings = BotInboxSettingsDto.Default with { ActiveScheduleId = scheduleAId };
+		scheduleTimes = new Dictionary<DayOfWeek, List<TimeOnly>>
+		{
+			[DayOfWeek.Monday] = [new TimeOnly(12, 0)]
+		};
+
+		var firstMonday = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+		occupiedTimes = Enumerable.Range(0, 66)
+			.Where(week => week != 60)
+			.Select(week => firstMonday.AddDays(week * 7))
+			.ToList();
+
+		DateTimeOffset? savedTime = null;
+		storage.Setup(s => s.CreateMessageAsync(
+				scheduleAId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
+			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken>(
+				(_, _, time, _, _) => savedTime = time)
+			.ReturnsAsync(Guid.NewGuid());
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Пост в дырку", 14),
+			CancellationToken.None);
+
+		savedTime.ShouldBe(firstMonday.AddDays(60 * 7));
 	}
 
 	[Fact]
