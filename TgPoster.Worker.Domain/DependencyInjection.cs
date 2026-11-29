@@ -94,7 +94,9 @@ public static class DependencyInjection
 		services.AddScoped<ResumeChannelCleanupJobsWorker>();
 		services.AddScoped<HangfireNextRunProvider>();
 		services.AddSingleton<PendingBotPostStore>();
+		services.AddSingleton<BotConversationStateStore>();
 		services.AddSingleton<BotMediaGroupBuffer>();
+		services.AddScoped<BotScheduleManagementHandler>();
 		services.AddScoped<BotInboxUpdateHandler>();
 		services.AddHostedService<TelegramBotPollingService>();
 

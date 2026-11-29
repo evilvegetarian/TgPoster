@@ -1,4 +1,5 @@
 using System.Globalization;
+using Hangfire;
 using Microsoft.Extensions.Logging;
 using Shared.Services;
 using Telegram.Bot;
@@ -6,6 +7,7 @@ using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
+using SenderWorker = TgPoster.Worker.Domain.UseCases.SenderMessageWorker.SenderMessageWorker;
 
 namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
@@ -13,11 +15,15 @@ internal sealed class BotInboxUpdateHandler(
 	IBotInboxStorage storage,
 	TimePostingService timePostingService,
 	PendingBotPostStore pendingStore,
+	BotConversationStateStore stateStore,
+	BotScheduleManagementHandler managementHandler,
+	IBackgroundJobClient backgroundJobClient,
 	TimeProvider timeProvider,
 	ILogger<BotInboxUpdateHandler> logger
 )
 {
 	internal const string ScheduleButtonText = "📅 Расписание";
+	internal const string ManageButtonText = "🛠 Управление";
 	internal const string SettingsButtonText = "⚙️ Настройки";
 
 	private static readonly TimeSpan OverdueMargin = TimeSpan.FromMinutes(2);
@@ -55,6 +61,7 @@ internal sealed class BotInboxUpdateHandler(
 
 		if (message.ForwardOrigin is null && TryParseMenuAction(message.Text, out var action))
 		{
+			var hadActiveInput = stateStore.Clear(bot.BotId, message.Chat.Id);
 			switch (action)
 			{
 				case MenuAction.Start:
@@ -63,10 +70,37 @@ internal sealed class BotInboxUpdateHandler(
 				case MenuAction.Schedule:
 					await SendScheduleMenuAsync(botClient, bot, message.Chat.Id, ct);
 					return;
+				case MenuAction.Manage:
+					await managementHandler.OpenManageMenuAsync(botClient, bot, message.Chat.Id, ct);
+					return;
 				case MenuAction.Settings:
 					await SendSettingsMenuAsync(botClient, bot, message.Chat.Id, ct);
 					return;
+				case MenuAction.Cancel:
+					await botClient.SendMessage(
+						message.Chat.Id,
+						hadActiveInput ? "❌ Ввод отменён" : "Нет активного ввода",
+						cancellationToken: ct);
+					return;
 			}
+		}
+
+		if (stateStore.TryGet(bot.BotId, message.Chat.Id, out var inputState) && inputState is not null)
+		{
+			if (message.ForwardOrigin is not null || string.IsNullOrWhiteSpace(message.Text))
+			{
+				await SendAwaitingInputHintAsync(botClient, message.Chat.Id, ct);
+				return;
+			}
+
+			if (inputState.Kind == BotInputKind.TimeZoneOffset)
+			{
+				await HandleTimeZoneTextInputAsync(botClient, bot, message, ct);
+				return;
+			}
+
+			await managementHandler.HandleInputAsync(botClient, bot, message, inputState, ct);
+			return;
 		}
 
 		await HandlePostGroupAsync(botClient, bot, [message], ct);
@@ -96,6 +130,12 @@ internal sealed class BotInboxUpdateHandler(
 		var firstMessage = ordered[0];
 		if (firstMessage.Chat.Type != ChatType.Private || firstMessage.Chat.Id != bot.OwnerChatId)
 		{
+			return;
+		}
+
+		if (stateStore.TryGet(bot.BotId, firstMessage.Chat.Id, out _))
+		{
+			await SendAwaitingInputHintAsync(botClient, firstMessage.Chat.Id, ct);
 			return;
 		}
 
@@ -249,9 +289,34 @@ internal sealed class BotInboxUpdateHandler(
 			return;
 		}
 
+		if (data == "inp:cancel")
+		{
+			stateStore.Clear(bot.BotId, chat.Id);
+			await SafeEditMessageAsync(
+				botClient,
+				chat.Id,
+				callback.Message.MessageId,
+				"❌ Ввод отменён",
+				null,
+				ct);
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Отменено", ct: ct);
+			return;
+		}
+
 		if (data.StartsWith("cfg:", StringComparison.Ordinal))
 		{
 			await HandleSettingsCallbackAsync(botClient, bot, callback, chat.Id, data, ct);
+			return;
+		}
+
+		if (data.StartsWith("tz:", StringComparison.Ordinal))
+		{
+			await HandleTimeZoneCallbackAsync(botClient, bot, callback, chat.Id, data, ct);
+			return;
+		}
+
+		if (await managementHandler.TryHandleCallbackAsync(botClient, bot, callback, ct))
+		{
 			return;
 		}
 
@@ -299,6 +364,39 @@ internal sealed class BotInboxUpdateHandler(
 			return;
 		}
 
+		if (data.StartsWith("now:", StringComparison.Ordinal)
+		    && Guid.TryParseExact(data.AsSpan(4), "N", out var immediateMessageId))
+		{
+			var prepared = await storage.PrepareMessageForImmediateSendAsync(
+				bot.BotId,
+				immediateMessageId,
+				timeProvider.GetUtcNow().AddSeconds(-1),
+				ct);
+			if (prepared)
+			{
+				backgroundJobClient.Enqueue<SenderWorker>(w => w.SendMessageAsync(immediateMessageId));
+				await SafeEditMessageAsync(
+					botClient,
+					chat.Id,
+					callback.Message.MessageId,
+					"⚡ Пост отправляется в канал…",
+					null,
+					ct);
+				await SafeAnswerCallbackAsync(botClient, callback.Id, "Пост отправляется", ct: ct);
+			}
+			else
+			{
+				await SafeAnswerCallbackAsync(
+					botClient,
+					callback.Id,
+					"Пост уже отправлен, удалён или расписание на паузе",
+					true,
+					ct);
+			}
+
+			return;
+		}
+
 		await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
 	}
 
@@ -312,6 +410,33 @@ internal sealed class BotInboxUpdateHandler(
 	)
 	{
 		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+
+		if (data == "cfg:tz")
+		{
+			await SafeEditMessageAsync(
+				botClient,
+				chatId,
+				callback.Message!.MessageId,
+				BuildTimeZoneMenuText(settings.TimeZoneOffsetMinutes),
+				BuildTimeZoneKeyboard(),
+				ct);
+			await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
+			return;
+		}
+
+		if (data == "cfg:back")
+		{
+			await SafeEditMessageAsync(
+				botClient,
+				chatId,
+				callback.Message!.MessageId,
+				BuildSettingsMenuText(),
+				BuildSettingsKeyboard(settings),
+				ct);
+			await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
+			return;
+		}
+
 		var (updated, answerText) = data switch
 		{
 			"cfg:text" => (settings with { RemoveText = !settings.RemoveText },
@@ -326,7 +451,12 @@ internal sealed class BotInboxUpdateHandler(
 				!settings.RemoveMedia ? "Медиа будут удаляться" : "Медиа будут сохраняться"),
 			"cfg:format" => (settings with { StripFormatting = !settings.StripFormatting },
 				!settings.StripFormatting ? "Форматирование будет убираться" : "Форматирование сохраняется"),
-			"cfg:reset" => (BotInboxSettingsDto.Default with { ActiveScheduleId = settings.ActiveScheduleId },
+			"cfg:reset" => (
+				BotInboxSettingsDto.Default with
+				{
+					ActiveScheduleId = settings.ActiveScheduleId,
+					TimeZoneOffsetMinutes = settings.TimeZoneOffsetMinutes
+				},
 				"Настройки обработки сброшены"),
 			_ => (settings, string.Empty)
 		};
@@ -347,6 +477,96 @@ internal sealed class BotInboxUpdateHandler(
 			ct);
 		await SafeAnswerCallbackAsync(botClient, callback.Id, answerText, ct: ct);
 	}
+
+	private async Task HandleTimeZoneCallbackAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		CallbackQuery callback,
+		long chatId,
+		string data,
+		CancellationToken ct
+	)
+	{
+		if (data == "tz:custom")
+		{
+			stateStore.Set(bot.BotId, chatId, BotInputKind.TimeZoneOffset);
+			await botClient.SendMessage(
+				chatId,
+				"🕒 Введите смещение часового пояса относительно UTC.\n"
+				+ "Примеры: `+3`, `+5`, `-4`, `+5:30`, `0`",
+				replyMarkup: new InlineKeyboardMarkup(
+					InlineKeyboardButton.WithCallbackData("❌ Отмена", "inp:cancel")),
+				cancellationToken: ct);
+			await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
+			return;
+		}
+
+		if (!int.TryParse(data.AsSpan(3), NumberStyles.Integer, CultureInfo.InvariantCulture, out var offsetMinutes)
+		    || offsetMinutes is < -12 * 60 or > 14 * 60)
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Некорректный часовой пояс", true, ct);
+			return;
+		}
+
+		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		var saved = await storage.SaveSettingsAsync(
+			bot.BotId,
+			settings with { TimeZoneOffsetMinutes = offsetMinutes },
+			ct);
+
+		await SafeEditMessageAsync(
+			botClient,
+			chatId,
+			callback.Message!.MessageId,
+			BuildSettingsMenuText(),
+			BuildSettingsKeyboard(saved),
+			ct);
+		await SafeAnswerCallbackAsync(
+			botClient,
+			callback.Id,
+			$"Часовой пояс: {BotScheduleTimeHelper.FormatOffset(offsetMinutes)}",
+			ct: ct);
+	}
+
+	private async Task HandleTimeZoneTextInputAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		Message message,
+		CancellationToken ct
+	)
+	{
+		if (!BotScheduleTimeHelper.TryParseTimeZoneOffset(message.Text, out var offsetMinutes))
+		{
+			await botClient.SendMessage(
+				message.Chat.Id,
+				"⚠️ Некорректный часовой пояс. Примеры: `+3`, `+5`, `-4`, `+5:30`, `UTC`",
+				replyMarkup: new InlineKeyboardMarkup(
+					InlineKeyboardButton.WithCallbackData("❌ Отмена", "inp:cancel")),
+				cancellationToken: ct);
+			return;
+		}
+
+		stateStore.Clear(bot.BotId, message.Chat.Id);
+		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		var saved = await storage.SaveSettingsAsync(
+			bot.BotId,
+			settings with { TimeZoneOffsetMinutes = offsetMinutes },
+			ct);
+
+		await botClient.SendMessage(
+			message.Chat.Id,
+			$"✅ Часовой пояс обновлён: {BotScheduleTimeHelper.FormatOffset(offsetMinutes)}",
+			replyMarkup: BuildSettingsKeyboard(saved),
+			cancellationToken: ct);
+	}
+
+	private Task SendAwaitingInputHintAsync(ITelegramBotClient botClient, long chatId, CancellationToken ct) =>
+		botClient.SendMessage(
+			chatId,
+			"Сейчас ожидается текстовый ввод. Отправьте текст или нажмите «Отмена»",
+			replyMarkup: new InlineKeyboardMarkup(
+				InlineKeyboardButton.WithCallbackData("❌ Отмена", "inp:cancel")),
+			cancellationToken: ct);
 
 	private async Task HandlePendingScheduleSelectAsync(
 		ITelegramBotClient botClient,
@@ -402,7 +622,8 @@ internal sealed class BotInboxUpdateHandler(
 	)
 	{
 		var replyKeyboard = new ReplyKeyboardMarkup([
-			[new KeyboardButton(ScheduleButtonText), new KeyboardButton(SettingsButtonText)]
+			[new KeyboardButton(ScheduleButtonText), new KeyboardButton(ManageButtonText)],
+			[new KeyboardButton(SettingsButtonText)]
 		])
 		{
 			ResizeKeyboard = true
@@ -411,7 +632,7 @@ internal sealed class BotInboxUpdateHandler(
 		await botClient.SendMessage(
 			chatId,
 			"Бот готов принимать посты. Перешлите или отправьте сюда текст, фото, видео или альбом.\n\n"
-			+ "Используйте кнопки ниже, чтобы заранее выбрать расписание или настроить фильтры контента.",
+			+ "Используйте кнопки ниже для выбора расписания, настройки сетки/очереди/подписи и фильтров контента.",
 			replyMarkup: replyKeyboard,
 			cancellationToken: ct);
 
@@ -565,17 +786,21 @@ internal sealed class BotInboxUpdateHandler(
 		{
 			case SavePostStatus.Success:
 			{
-				var timeStr = result.TimePosting!.Value.UtcDateTime.ToString("dd.MM.yyyy HH:mm",
-					CultureInfo.InvariantCulture);
-				var text = $"✅ Пост добавлен в «{result.ScheduleName}»\n🕒 {timeStr} UTC";
+				var timeStr = BotScheduleTimeHelper.FormatLocalDateTime(
+					result.TimePosting!.Value, settings.TimeZoneOffsetMinutes);
+				var text = $"✅ Пост добавлен в «{result.ScheduleName}»\n🕒 {timeStr}";
 				var filtersSummary = BuildActiveFiltersSummary(settings);
 				if (filtersSummary is not null)
 				{
 					text = $"{text}\n{filtersSummary}";
 				}
 
-				var keyboard = new InlineKeyboardMarkup(
-					InlineKeyboardButton.WithCallbackData("🗑 Удалить", $"del:{result.MessageId!.Value:N}"));
+				var keyboard = new InlineKeyboardMarkup([
+					[
+						InlineKeyboardButton.WithCallbackData("⚡ Опубликовать сейчас", $"now:{result.MessageId!.Value:N}"),
+						InlineKeyboardButton.WithCallbackData("🗑 Удалить", $"del:{result.MessageId!.Value:N}")
+					]
+				]);
 				return (text, keyboard);
 			}
 			case SavePostStatus.EmptyAfterFilters:
@@ -639,7 +864,34 @@ internal sealed class BotInboxUpdateHandler(
 			[InlineKeyboardButton.WithCallbackData($"{Flag(s.RemoveHashtags)} Удалять хэштеги (#)", "cfg:hashtags")],
 			[InlineKeyboardButton.WithCallbackData($"{Flag(s.RemoveMedia)} Удалять медиа", "cfg:media")],
 			[InlineKeyboardButton.WithCallbackData($"{Flag(s.StripFormatting)} Убирать форматирование", "cfg:format")],
+			[InlineKeyboardButton.WithCallbackData(
+				$"🕒 Часовой пояс: {BotScheduleTimeHelper.FormatOffset(s.TimeZoneOffsetMinutes)}", "cfg:tz")],
 			[InlineKeyboardButton.WithCallbackData("🔄 Сбросить всё", "cfg:reset")]
+		]);
+
+	private static string BuildTimeZoneMenuText(int currentOffsetMinutes) =>
+		$"🕒 Текущий часовой пояс бота: {BotScheduleTimeHelper.FormatOffset(currentOffsetMinutes)}\n"
+		+ "Все даты и сетка времени в боте отображаются в этом поясе.\n\nВыберите часовой пояс или введите свой:";
+
+	private static InlineKeyboardMarkup BuildTimeZoneKeyboard() =>
+		new([
+			[
+				InlineKeyboardButton.WithCallbackData("UTC", "tz:0"),
+				InlineKeyboardButton.WithCallbackData("UTC+2", "tz:120"),
+				InlineKeyboardButton.WithCallbackData("UTC+3", "tz:180")
+			],
+			[
+				InlineKeyboardButton.WithCallbackData("UTC+4", "tz:240"),
+				InlineKeyboardButton.WithCallbackData("UTC+5", "tz:300"),
+				InlineKeyboardButton.WithCallbackData("UTC+6", "tz:360")
+			],
+			[
+				InlineKeyboardButton.WithCallbackData("UTC+7", "tz:420"),
+				InlineKeyboardButton.WithCallbackData("UTC+8", "tz:480"),
+				InlineKeyboardButton.WithCallbackData("UTC+9", "tz:540")
+			],
+			[InlineKeyboardButton.WithCallbackData("⌨️ Ввести вручную", "tz:custom")],
+			[InlineKeyboardButton.WithCallbackData("⬅️ Назад", "cfg:back")]
 		]);
 
 	private static string Flag(bool enabled) => enabled ? "✅" : "⬜️";
@@ -772,6 +1024,12 @@ internal sealed class BotInboxUpdateHandler(
 			return true;
 		}
 
+		if (trimmed == ManageButtonText)
+		{
+			action = MenuAction.Manage;
+			return true;
+		}
+
 		if (trimmed == SettingsButtonText)
 		{
 			action = MenuAction.Settings;
@@ -796,8 +1054,14 @@ internal sealed class BotInboxUpdateHandler(
 			case "/schedule":
 				action = MenuAction.Schedule;
 				return true;
+			case "/manage":
+				action = MenuAction.Manage;
+				return true;
 			case "/settings":
 				action = MenuAction.Settings;
+				return true;
+			case "/cancel":
+				action = MenuAction.Cancel;
 				return true;
 			default:
 				return false;
@@ -855,7 +1119,9 @@ internal sealed class BotInboxUpdateHandler(
 	{
 		Start,
 		Schedule,
-		Settings
+		Manage,
+		Settings,
+		Cancel
 	}
 
 	private enum SavePostStatus

@@ -42,6 +42,11 @@ public sealed class TelegramBotInboxSettings : BaseEntity
 	/// </summary>
 	public bool StripFormatting { get; set; }
 
+	/// <summary>
+	///     Смещение часового пояса бота относительно UTC в минутах
+	/// </summary>
+	public int TimeZoneOffsetMinutes { get; set; }
+
 	#region Навигация
 
 	/// <summary>

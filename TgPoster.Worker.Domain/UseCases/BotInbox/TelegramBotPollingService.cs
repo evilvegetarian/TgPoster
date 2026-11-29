@@ -30,7 +30,9 @@ internal sealed class TelegramBotPollingService(
 	[
 		new() { Command = "start", Description = "Открыть меню и кнопки" },
 		new() { Command = "schedule", Description = "Выбрать активное расписание" },
-		new() { Command = "settings", Description = "Настройки обработки постов" }
+		new() { Command = "manage", Description = "Настройка расписания, очереди и подписи" },
+		new() { Command = "settings", Description = "Настройки обработки и часовой пояс" },
+		new() { Command = "cancel", Description = "Отменить текущий ввод" }
 	];
 
 	private readonly Dictionary<Guid, RunningBotWorker> runningBots = [];

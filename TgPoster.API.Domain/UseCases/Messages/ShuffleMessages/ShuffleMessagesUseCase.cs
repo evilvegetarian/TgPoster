@@ -1,6 +1,6 @@
 using MediatR;
 using Security.IdentityServices;
-using TgPoster.API.Domain.Services;
+using Shared.Services;
 using TgPoster.Exceptions.NotFound;
 
 namespace TgPoster.API.Domain.UseCases.Messages.ShuffleMessages;

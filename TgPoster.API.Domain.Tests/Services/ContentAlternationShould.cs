@@ -1,5 +1,5 @@
+using Shared.Services;
 using Shouldly;
-using TgPoster.API.Domain.Services;
 
 namespace TgPoster.API.Domain.Tests.Services;
 

@@ -1,3 +1,6 @@
+using Hangfire;
+using Hangfire.Common;
+using Hangfire.States;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shared.Services;
@@ -9,6 +12,7 @@ using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
 using TgPoster.Worker.Domain.UseCases.BotInbox;
+using SenderWorker = TgPoster.Worker.Domain.UseCases.SenderMessageWorker.SenderMessageWorker;
 
 namespace TgPoster.Worker.Domain.Tests.BotInbox;
 
@@ -23,7 +27,9 @@ public sealed class BotInboxUpdateHandlerShould
 	private readonly BotPollingTarget bot;
 	private readonly Mock<IBotInboxStorage> storage = new();
 	private readonly Mock<ITelegramBotClient> botClient = new();
+	private readonly Mock<IBackgroundJobClient> jobs = new();
 	private readonly PendingBotPostStore pendingStore;
+	private readonly BotConversationStateStore stateStore;
 	private readonly BotInboxUpdateHandler sut;
 
 	private readonly List<SendMessageRequest> sentMessages = [];
@@ -38,7 +44,9 @@ public sealed class BotInboxUpdateHandlerShould
 	{
 		bot = new BotPollingTarget(botId, "encrypted", OwnerChatId, "test_bot");
 		var fakeTime = new FakeTimeProvider(FixedNow);
+		var timePostingService = new TimePostingService();
 		pendingStore = new PendingBotPostStore(fakeTime);
+		stateStore = new BotConversationStateStore(fakeTime);
 
 		scheduleTimes = new Dictionary<DayOfWeek, List<TimeOnly>>
 		{
@@ -89,10 +97,19 @@ public sealed class BotInboxUpdateHandlerShould
 				answeredCallbacks.Add((AnswerCallbackQueryRequest)req))
 			.ReturnsAsync(true);
 
+		var managementHandler = new BotScheduleManagementHandler(
+			storage.Object,
+			timePostingService,
+			stateStore,
+			fakeTime);
+
 		sut = new BotInboxUpdateHandler(
 			storage.Object,
-			new TimePostingService(),
+			timePostingService,
 			pendingStore,
+			stateStore,
+			managementHandler,
+			jobs.Object,
 			fakeTime,
 			NullLogger<BotInboxUpdateHandler>.Instance);
 	}
@@ -155,7 +172,11 @@ public sealed class BotInboxUpdateHandlerShould
 		var replyMarkup = sentMessages[0].ReplyMarkup.ShouldBeOfType<ReplyKeyboardMarkup>();
 		replyMarkup.ResizeKeyboard.ShouldBe(true);
 		replyMarkup.Keyboard.SelectMany(r => r).Select(b => b.Text)
-			.ShouldBe([BotInboxUpdateHandler.ScheduleButtonText, BotInboxUpdateHandler.SettingsButtonText]);
+			.ShouldBe([
+				BotInboxUpdateHandler.ScheduleButtonText,
+				BotInboxUpdateHandler.ManageButtonText,
+				BotInboxUpdateHandler.SettingsButtonText
+			]);
 
 		var inlineMarkup = sentMessages[1].ReplyMarkup.ShouldBeOfType<InlineKeyboardMarkup>();
 		inlineMarkup.InlineKeyboard.SelectMany(r => r).Select(b => b.CallbackData)
@@ -184,7 +205,7 @@ public sealed class BotInboxUpdateHandlerShould
 	[Fact]
 	public async Task ToggleAndResetSettingsWhileKeepingActiveSchedule_WhenSettingsCallbacksClicked()
 	{
-		currentSettings = currentSettings with { ActiveScheduleId = scheduleAId };
+		currentSettings = currentSettings with { ActiveScheduleId = scheduleAId, TimeZoneOffsetMinutes = 180 };
 
 		await sut.HandleUpdateAsync(botClient.Object, bot, CreateCallbackUpdate("cfg:links"), CancellationToken.None);
 		await sut.HandleUpdateAsync(botClient.Object, bot, CreateCallbackUpdate("cfg:media"), CancellationToken.None);
@@ -192,12 +213,14 @@ public sealed class BotInboxUpdateHandlerShould
 		currentSettings.RemoveLinks.ShouldBeTrue();
 		currentSettings.RemoveMedia.ShouldBeTrue();
 		currentSettings.ActiveScheduleId.ShouldBe(scheduleAId);
+		currentSettings.TimeZoneOffsetMinutes.ShouldBe(180);
 
 		await sut.HandleUpdateAsync(botClient.Object, bot, CreateCallbackUpdate("cfg:reset"), CancellationToken.None);
 
 		currentSettings.RemoveLinks.ShouldBeFalse();
 		currentSettings.RemoveMedia.ShouldBeFalse();
 		currentSettings.ActiveScheduleId.ShouldBe(scheduleAId);
+		currentSettings.TimeZoneOffsetMinutes.ShouldBe(180);
 	}
 
 	[Fact]
@@ -489,6 +512,99 @@ public sealed class BotInboxUpdateHandlerShould
 
 		editedMessages.ShouldHaveSingleItem().Text.ShouldContain("отменено");
 		pendingStore.TryTake(botId, pendingId, out _).ShouldBeFalse();
+	}
+
+	[Fact]
+	public async Task DisplayPostTimeInBotTimeZoneAndShowPublishNowButton_WhenOffsetConfigured()
+	{
+		currentSettings = BotInboxSettingsDto.Default with
+		{
+			ActiveScheduleId = scheduleAId,
+			TimeZoneOffsetMinutes = 180
+		};
+		var createdId = Guid.NewGuid();
+		storage.Setup(s => s.CreateMessageAsync(
+				scheduleAId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync(createdId);
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Пост в UTC+3", 81),
+			CancellationToken.None);
+
+		var reply = sentMessages.ShouldHaveSingleItem();
+		// Слот 12:00 UTC при смещении +180 мин должен показаться как 15:00 (UTC+3)
+		reply.Text.ShouldContain("30.11.2026 15:00 (UTC+3)");
+		var callbacks = reply.ReplyMarkup.ShouldBeOfType<InlineKeyboardMarkup>()
+			.InlineKeyboard.SelectMany(r => r).Select(b => b.CallbackData).ToList();
+		callbacks.ShouldContain($"now:{createdId:N}");
+		callbacks.ShouldContain($"del:{createdId:N}");
+	}
+
+	[Fact]
+	public async Task EnqueueImmediateSendOrAlert_WhenPublishNowCallbackClicked()
+	{
+		var msgId = Guid.NewGuid();
+		storage.Setup(s => s.PrepareMessageForImmediateSendAsync(
+				botId, msgId, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync(true);
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreateCallbackUpdate($"now:{msgId:N}"),
+			CancellationToken.None);
+
+		editedMessages.ShouldHaveSingleItem().Text.ShouldContain("отправляется");
+		jobs.Verify(j => j.Create(
+			It.Is<Job>(job => job.Type == typeof(SenderWorker)
+			                  && job.Method.Name == nameof(SenderWorker.SendMessageAsync)
+			                  && Equals(job.Args[0], msgId)),
+			It.IsAny<EnqueuedState>()), Times.Once);
+
+		storage.Setup(s => s.PrepareMessageForImmediateSendAsync(
+				botId, msgId, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync(false);
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreateCallbackUpdate($"now:{msgId:N}"),
+			CancellationToken.None);
+
+		answeredCallbacks.Last().ShowAlert.ShouldBe(true);
+	}
+
+	[Fact]
+	public async Task SelectAndEnterCustomTimeZone_WhenTimeZoneCallbacksUsed()
+	{
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreateCallbackUpdate("tz:180"), CancellationToken.None);
+
+		currentSettings.TimeZoneOffsetMinutes.ShouldBe(180);
+		answeredCallbacks.Last().Text.ShouldNotBeNull().ShouldContain("UTC+3");
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreateCallbackUpdate("tz:custom"), CancellationToken.None);
+		stateStore.TryGet(botId, OwnerChatId, out var state).ShouldBeTrue();
+		state!.Kind.ShouldBe(BotInputKind.TimeZoneOffset);
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("+5", 82),
+			CancellationToken.None);
+
+		currentSettings.TimeZoneOffsetMinutes.ShouldBe(300);
+		stateStore.TryGet(botId, OwnerChatId, out _).ShouldBeFalse();
+		sentMessages.Last().Text.ShouldContain("UTC+5");
+	}
+
+	[Fact]
+	public async Task CancelAwaitingInput_WhenCancelCallbackOrCommandUsed()
+	{
+		stateStore.Set(botId, OwnerChatId, BotInputKind.TimeZoneOffset);
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreateCallbackUpdate("inp:cancel"), CancellationToken.None);
+
+		stateStore.TryGet(botId, OwnerChatId, out _).ShouldBeFalse();
+		editedMessages.ShouldHaveSingleItem().Text.ShouldContain("отменён");
+
+		stateStore.Set(botId, OwnerChatId, BotInputKind.TimeZoneOffset);
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("/cancel", 83),
+			CancellationToken.None);
+
+		stateStore.TryGet(botId, OwnerChatId, out _).ShouldBeFalse();
+		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("отменён");
 	}
 
 	private void SetupExecuteInLock()

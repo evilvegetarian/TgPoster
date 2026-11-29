@@ -18,6 +18,14 @@ public interface IBotInboxStorage
 	Task<List<BotInboxScheduleItem>> GetActiveSchedulesAsync(Guid botId, CancellationToken ct);
 
 	/// <summary>
+	///     Возвращает все расписания бота с параметрами подписи и активности
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<List<BotScheduleDetails>> GetAllBotSchedulesAsync(Guid botId, CancellationToken ct);
+
+	/// <summary>
 	///     Возвращает активное расписание бота по идентификатору
 	/// </summary>
 	/// <param name="botId"></param>
@@ -25,6 +33,15 @@ public interface IBotInboxStorage
 	/// <param name="ct"></param>
 	/// <returns></returns>
 	Task<BotInboxScheduleItem?> GetActiveScheduleAsync(Guid botId, Guid scheduleId, CancellationToken ct);
+
+	/// <summary>
+	///     Возвращает подробную информацию о расписании бота (включая подпись)
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="scheduleId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<BotScheduleDetails?> GetScheduleDetailsAsync(Guid botId, Guid scheduleId, CancellationToken ct);
 
 	/// <summary>
 	///     Возвращает настройки приёма постов для бота
@@ -65,6 +82,36 @@ public interface IBotInboxStorage
 	Task<Dictionary<DayOfWeek, List<TimeOnly>>> GetScheduleTimeAsync(Guid scheduleId, CancellationToken ct);
 
 	/// <summary>
+	///     Полностью заменяет недельную сетку времени публикаций расписания (в UTC)
+	/// </summary>
+	/// <param name="scheduleId"></param>
+	/// <param name="utcDays"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task ReplaceScheduleDaysAsync(
+		Guid scheduleId,
+		IReadOnlyDictionary<DayOfWeek, List<TimeOnly>> utcDays,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	///     Обновляет подпись канала и признак её включения у расписания
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="scheduleId"></param>
+	/// <param name="signatureFooter"></param>
+	/// <param name="signatureEnabled"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task UpdateScheduleSignatureAsync(
+		Guid botId,
+		Guid scheduleId,
+		string? signatureFooter,
+		bool signatureEnabled,
+		CancellationToken ct
+	);
+
+	/// <summary>
 	///     Возвращает занятые времена публикаций расписания после указанного момента
 	/// </summary>
 	/// <param name="scheduleId"></param>
@@ -72,6 +119,39 @@ public interface IBotInboxStorage
 	/// <param name="ct"></param>
 	/// <returns></returns>
 	Task<List<DateTimeOffset>> GetOccupiedTimesAsync(Guid scheduleId, DateTimeOffset from, CancellationToken ct);
+
+	/// <summary>
+	///     Возвращает идентификаторы запланированных постов в статусе Register после указанного момента, упорядоченные по времени
+	/// </summary>
+	/// <param name="scheduleId"></param>
+	/// <param name="from"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<List<Guid>> GetPlannedMessageIdsAsync(Guid scheduleId, DateTimeOffset from, CancellationToken ct);
+
+	/// <summary>
+	///     Возвращает данные запланированных постов для перемешивания очереди
+	/// </summary>
+	/// <param name="scheduleId"></param>
+	/// <param name="from"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<List<BotScheduleShuffleSlot>> GetPlannedShuffleSlotsAsync(
+		Guid scheduleId,
+		DateTimeOffset from,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	///     Обновляет время публикации для указанного списка сообщений
+	/// </summary>
+	/// <param name="updates"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task UpdateMessageTimesAsync(
+		IReadOnlyList<(Guid Id, DateTimeOffset TimePosting)> updates,
+		CancellationToken ct
+	);
 
 	/// <summary>
 	///     Создаёт подтверждённый пост в расписании
@@ -98,4 +178,19 @@ public interface IBotInboxStorage
 	/// <param name="ct"></param>
 	/// <returns></returns>
 	Task<bool> DeletePendingMessageAsync(Guid botId, Guid messageId, CancellationToken ct);
+
+	/// <summary>
+	///     Переводит ожидающий пост в статус InHandle со временем немедленной отправки
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="messageId"></param>
+	/// <param name="sendAt"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> PrepareMessageForImmediateSendAsync(
+		Guid botId,
+		Guid messageId,
+		DateTimeOffset sendAt,
+		CancellationToken ct
+	);
 }

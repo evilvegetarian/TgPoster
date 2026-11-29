@@ -1,4 +1,4 @@
-namespace TgPoster.API.Domain.Services;
+namespace Shared.Services;
 
 /// <summary>
 /// Тип содержимого поста при чередовании
@@ -13,7 +13,7 @@ public enum ContentKind
 /// <summary>
 /// Случайная раскладка постов, в которой подряд идёт ограниченное число постов одного типа и одного источника
 /// </summary>
-internal static class ContentAlternation
+public static class ContentAlternation
 {
 	// Сколько состояний перебора можно пройти, прежде чем считать раскладку без нарушний ненайденной
 	private const int SearchBudget = 100_000;

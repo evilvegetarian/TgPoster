@@ -36,7 +36,8 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 			RemoveMentions: true,
 			RemoveHashtags: false,
 			RemoveMedia: false,
-			StripFormatting: true);
+			StripFormatting: true,
+			TimeZoneOffsetMinutes: 300);
 		await sut.SaveSettingsAsync(bot.Id, updated, ct);
 
 		var stored = await sut.GetSettingsAsync(bot.Id, ct);
@@ -149,5 +150,64 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 		(await context.Messages.AnyAsync(x => x.Id == ownRegister.Id, ct)).ShouldBeFalse();
 		(await context.Messages.AnyAsync(x => x.Id == ownSent.Id, ct)).ShouldBeTrue();
 		(await context.Messages.AnyAsync(x => x.Id == foreignRegister.Id, ct)).ShouldBeTrue();
+	}
+
+	[Fact]
+	public async Task ReplaceScheduleDaysAsync_ShouldCreateSoftDeleteAndRestoreDays()
+	{
+		var schedule = await new ScheduleBuilder(context).CreateAsync(ct);
+
+		await sut.ReplaceScheduleDaysAsync(schedule.Id, new Dictionary<DayOfWeek, List<TimeOnly>>
+		{
+			[DayOfWeek.Monday] = [new TimeOnly(10, 0), new TimeOnly(18, 0)],
+			[DayOfWeek.Tuesday] = [new TimeOnly(12, 0)]
+		}, ct);
+
+		var afterFirst = await sut.GetScheduleTimeAsync(schedule.Id, ct);
+		afterFirst.Keys.ShouldBe([DayOfWeek.Monday, DayOfWeek.Tuesday], ignoreOrder: true);
+
+		await sut.ReplaceScheduleDaysAsync(schedule.Id, new Dictionary<DayOfWeek, List<TimeOnly>>
+		{
+			[DayOfWeek.Monday] = [new TimeOnly(9, 0)]
+		}, ct);
+
+		var afterDelete = await sut.GetScheduleTimeAsync(schedule.Id, ct);
+		afterDelete.Keys.ShouldBe([DayOfWeek.Monday]);
+
+		await sut.ReplaceScheduleDaysAsync(schedule.Id, new Dictionary<DayOfWeek, List<TimeOnly>>
+		{
+			[DayOfWeek.Monday] = [new TimeOnly(9, 0)],
+			[DayOfWeek.Tuesday] = [new TimeOnly(14, 0)]
+		}, ct);
+
+		var afterRestore = await sut.GetScheduleTimeAsync(schedule.Id, ct);
+		afterRestore[DayOfWeek.Tuesday].ShouldBe([new TimeOnly(14, 0)]);
+	}
+
+	[Fact]
+	public async Task UpdateScheduleSignatureAndPrepareImmediateSend()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var activeSchedule = await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(true).CreateAsync(ct);
+		var pausedSchedule = await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(false).CreateAsync(ct);
+
+		await sut.UpdateScheduleSignatureAsync(bot.Id, activeSchedule.Id, "<b>Подпись</b>", true, ct);
+		var details = await sut.GetScheduleDetailsAsync(bot.Id, activeSchedule.Id, ct);
+		details.ShouldNotBeNull();
+		details.SignatureFooter.ShouldBe("<b>Подпись</b>");
+		details.SignatureEnabled.ShouldBeTrue();
+
+		var activeMsg = await new MessageBuilder(context)
+			.WithSchedule(activeSchedule).WithStatus(MessageStatus.Register).WithIsVerified(true).CreateAsync();
+		var pausedMsg = await new MessageBuilder(context)
+			.WithSchedule(pausedSchedule).WithStatus(MessageStatus.Register).WithIsVerified(true).CreateAsync();
+		var sendAt = DateTimeOffset.UtcNow.AddSeconds(-5);
+
+		(await sut.PrepareMessageForImmediateSendAsync(bot.Id, activeMsg.Id, sendAt, ct)).ShouldBeTrue();
+		(await sut.PrepareMessageForImmediateSendAsync(bot.Id, pausedMsg.Id, sendAt, ct)).ShouldBeFalse();
+
+		var reloaded = await context.Messages.AsNoTracking().SingleAsync(x => x.Id == activeMsg.Id, ct);
+		reloaded.Status.ShouldBe(MessageStatus.InHandle);
+		reloaded.TimePosting.ShouldBe(sendAt, TimeSpan.FromMilliseconds(1));
 	}
 }

@@ -27,12 +27,43 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 			.ToListAsync(ct);
 	}
 
+	public Task<List<BotScheduleDetails>> GetAllBotSchedulesAsync(Guid botId, CancellationToken ct)
+	{
+		return context.Schedules
+			.AsNoTracking()
+			.Where(x => x.TelegramBotId == botId)
+			.OrderBy(x => x.Name)
+			.Select(x => new BotScheduleDetails(
+				x.Id,
+				x.Name,
+				x.ChannelName,
+				x.IsActive,
+				x.SignatureFooter,
+				x.SignatureEnabled))
+			.ToListAsync(ct);
+	}
+
 	public Task<BotInboxScheduleItem?> GetActiveScheduleAsync(Guid botId, Guid scheduleId, CancellationToken ct)
 	{
 		return context.Schedules
 			.AsNoTracking()
 			.Where(x => x.TelegramBotId == botId && x.Id == scheduleId && x.IsActive)
 			.Select(x => new BotInboxScheduleItem(x.Id, x.Name, x.ChannelName))
+			.FirstOrDefaultAsync(ct);
+	}
+
+	public Task<BotScheduleDetails?> GetScheduleDetailsAsync(Guid botId, Guid scheduleId, CancellationToken ct)
+	{
+		return context.Schedules
+			.AsNoTracking()
+			.Where(x => x.TelegramBotId == botId && x.Id == scheduleId)
+			.Select(x => new BotScheduleDetails(
+				x.Id,
+				x.Name,
+				x.ChannelName,
+				x.IsActive,
+				x.SignatureFooter,
+				x.SignatureEnabled))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -48,7 +79,8 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				x.RemoveMentions,
 				x.RemoveHashtags,
 				x.RemoveMedia,
-				x.StripFormatting))
+				x.StripFormatting,
+				x.TimeZoneOffsetMinutes))
 			.FirstOrDefaultAsync(ct);
 
 		return settings ?? BotInboxSettingsDto.Default;
@@ -80,6 +112,7 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		entity.RemoveHashtags = settings.RemoveHashtags;
 		entity.RemoveMedia = settings.RemoveMedia;
 		entity.StripFormatting = settings.StripFormatting;
+		entity.TimeZoneOffsetMinutes = settings.TimeZoneOffsetMinutes;
 
 		await context.SaveChangesAsync(ct);
 		return settings;
@@ -111,6 +144,71 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 			.ToDictionaryAsync(x => x.DayOfWeek, x => x.TimePostings.OrderBy(time => time).ToList(), ct);
 	}
 
+	public async Task ReplaceScheduleDaysAsync(
+		Guid scheduleId,
+		IReadOnlyDictionary<DayOfWeek, List<TimeOnly>> utcDays,
+		CancellationToken ct
+	)
+	{
+		// У Day составной ключ (ScheduleId, DayOfWeek) и soft-delete: восстанавливаем ранее удалённые строки вместо INSERT
+		var existing = await context.Days
+			.IgnoreQueryFilters()
+			.Where(x => x.ScheduleId == scheduleId)
+			.ToListAsync(ct);
+
+		var byDay = existing.ToDictionary(x => x.DayOfWeek);
+
+		foreach (var day in Enum.GetValues<DayOfWeek>())
+		{
+			if (utcDays.TryGetValue(day, out var times) && times.Count > 0)
+			{
+				var sorted = times.Distinct().Order().ToList();
+				if (byDay.TryGetValue(day, out var entity))
+				{
+					entity.TimePostings = sorted;
+					entity.Deleted = null;
+					entity.DeletedById = null;
+				}
+				else
+				{
+					await context.Days.AddAsync(new Day
+					{
+						Id = guidFactory.New(),
+						ScheduleId = scheduleId,
+						DayOfWeek = day,
+						TimePostings = sorted
+					}, ct);
+				}
+			}
+			else if (byDay.TryGetValue(day, out var entity) && !entity.Deleted.HasValue)
+			{
+				context.Days.Remove(entity);
+			}
+		}
+
+		await context.SaveChangesAsync(ct);
+	}
+
+	public async Task UpdateScheduleSignatureAsync(
+		Guid botId,
+		Guid scheduleId,
+		string? signatureFooter,
+		bool signatureEnabled,
+		CancellationToken ct
+	)
+	{
+		var schedule = await context.Schedules
+			.FirstOrDefaultAsync(x => x.Id == scheduleId && x.TelegramBotId == botId, ct);
+		if (schedule is null)
+		{
+			return;
+		}
+
+		schedule.SignatureFooter = signatureFooter;
+		schedule.SignatureEnabled = signatureEnabled;
+		await context.SaveChangesAsync(ct);
+	}
+
 	public Task<List<DateTimeOffset>> GetOccupiedTimesAsync(
 		Guid scheduleId,
 		DateTimeOffset from,
@@ -126,6 +224,66 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 			            || x.Status == MessageStatus.Sending)
 			.Select(x => x.TimePosting)
 			.ToListAsync(ct);
+	}
+
+	public Task<List<Guid>> GetPlannedMessageIdsAsync(Guid scheduleId, DateTimeOffset from, CancellationToken ct)
+	{
+		return context.Messages
+			.AsNoTracking()
+			.Where(x => x.ScheduleId == scheduleId)
+			.Where(x => x.TimePosting > from)
+			.Where(x => x.Status == MessageStatus.Register)
+			.OrderBy(x => x.TimePosting)
+			.Select(x => x.Id)
+			.ToListAsync(ct);
+	}
+
+	public Task<List<BotScheduleShuffleSlot>> GetPlannedShuffleSlotsAsync(
+		Guid scheduleId,
+		DateTimeOffset from,
+		CancellationToken ct
+	)
+	{
+		return context.Messages
+			.AsNoTracking()
+			.Where(x => x.ScheduleId == scheduleId)
+			.Where(x => x.TimePosting > from)
+			.Where(x => x.Status == MessageStatus.Register)
+			.OrderBy(x => x.TimePosting)
+			.Select(x => new BotScheduleShuffleSlot(
+				x.Id,
+				x.TimePosting,
+				x.MessageFiles.Any(f => f.ParentFileId == null && f.FileType == FileTypes.Video),
+				x.MessageFiles.Any(f => f.ParentFileId == null && f.FileType == FileTypes.Photo),
+				x.ChannelParsingSettingId))
+			.ToListAsync(ct);
+	}
+
+	public async Task UpdateMessageTimesAsync(
+		IReadOnlyList<(Guid Id, DateTimeOffset TimePosting)> updates,
+		CancellationToken ct
+	)
+	{
+		if (updates.Count == 0)
+		{
+			return;
+		}
+
+		var ids = updates.Select(u => u.Id).ToList();
+		var entities = await context.Messages
+			.Where(x => ids.Contains(x.Id))
+			.ToListAsync(ct);
+
+		var byId = entities.ToDictionary(x => x.Id);
+		foreach (var (id, timePosting) in updates)
+		{
+			if (byId.TryGetValue(id, out var message))
+			{
+				message.TimePosting = timePosting;
+			}
+		}
+
+		await context.SaveChangesAsync(ct);
 	}
 
 	public async Task<Guid> CreateMessageAsync(
@@ -203,6 +361,33 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		}
 
 		context.Messages.Remove(message);
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<bool> PrepareMessageForImmediateSendAsync(
+		Guid botId,
+		Guid messageId,
+		DateTimeOffset sendAt,
+		CancellationToken ct
+	)
+	{
+		var message = await context.Messages
+			.FirstOrDefaultAsync(
+				x => x.Id == messageId
+				     && x.Schedule.TelegramBotId == botId
+				     && x.Status == MessageStatus.Register
+				     && x.IsVerified
+				     && x.Schedule.IsActive,
+				ct);
+
+		if (message is null)
+		{
+			return false;
+		}
+
+		message.TimePosting = sendAt;
+		message.Status = MessageStatus.InHandle;
 		await context.SaveChangesAsync(ct);
 		return true;
 	}

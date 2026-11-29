@@ -6,6 +6,23 @@ public sealed record BotPollingTarget(Guid BotId, string EncryptedToken, long Ow
 
 public sealed record BotInboxScheduleItem(Guid Id, string Name, string ChannelName);
 
+public sealed record BotScheduleDetails(
+	Guid Id,
+	string Name,
+	string ChannelName,
+	bool IsActive,
+	string? SignatureFooter,
+	bool SignatureEnabled
+);
+
+public sealed record BotScheduleShuffleSlot(
+	Guid Id,
+	DateTimeOffset TimePosting,
+	bool HasVideo,
+	bool HasPhoto,
+	Guid? ChannelParsingSettingId
+);
+
 public sealed record BotInboxSettingsDto(
 	Guid? ActiveScheduleId,
 	bool RemoveText,
@@ -13,10 +30,11 @@ public sealed record BotInboxSettingsDto(
 	bool RemoveMentions,
 	bool RemoveHashtags,
 	bool RemoveMedia,
-	bool StripFormatting
+	bool StripFormatting,
+	int TimeZoneOffsetMinutes = 0
 )
 {
-	public static BotInboxSettingsDto Default { get; } = new(null, false, false, false, false, false, false);
+	public static BotInboxSettingsDto Default { get; } = new(null, false, false, false, false, false, false, 0);
 
 	public bool HasAnyFilter =>
 		RemoveText
