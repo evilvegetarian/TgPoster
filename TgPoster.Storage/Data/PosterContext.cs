@@ -14,6 +14,7 @@ internal class PosterContext(
 	public DbSet<Day> Days { get; set; }
 	public DbSet<Schedule> Schedules { get; set; }
 	public DbSet<TelegramBot> TelegramBots { get; set; }
+	public DbSet<TelegramBotInboxSettings> TelegramBotInboxSettings => Set<TelegramBotInboxSettings>();
 	public DbSet<Message> Messages { get; set; }
 	public DbSet<SocialAccount> SocialAccounts { get; set; }
 	public DbSet<CrossPostTarget> CrossPostTargets { get; set; }

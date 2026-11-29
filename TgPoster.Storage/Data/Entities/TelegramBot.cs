@@ -31,4 +31,9 @@ public sealed class TelegramBot : BaseEntity
 	///     Все расписания телеграм бота.
 	/// </summary>
 	public ICollection<Schedule> Schedules { get; set; } = [];
+
+	/// <summary>
+	///     Настройки приёма постов через бота
+	/// </summary>
+	public TelegramBotInboxSettings? InboxSettings { get; set; }
 }

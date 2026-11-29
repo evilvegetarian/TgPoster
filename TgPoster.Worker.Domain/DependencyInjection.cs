@@ -12,6 +12,7 @@ using Shared.Services;
 using TgPoster.Worker.Domain.ConfigModels;
 using TgPoster.Worker.Domain.Services.ScheduleAlerts;
 using TgPoster.Worker.Domain.UseCases;
+using TgPoster.Worker.Domain.UseCases.BotInbox;
 using TgPoster.Worker.Domain.UseCases.ClassifyChannel;
 using TgPoster.Worker.Domain.UseCases.CleanupChannels;
 using TgPoster.Worker.Domain.UseCases.CleanupS3Files;
@@ -92,6 +93,10 @@ public static class DependencyInjection
 		services.AddScoped<ResumeRepostImportJobsWorker>();
 		services.AddScoped<ResumeChannelCleanupJobsWorker>();
 		services.AddScoped<HangfireNextRunProvider>();
+		services.AddSingleton<PendingBotPostStore>();
+		services.AddSingleton<BotMediaGroupBuffer>();
+		services.AddScoped<BotInboxUpdateHandler>();
+		services.AddHostedService<TelegramBotPollingService>();
 
 		return services;
 	}

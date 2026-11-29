@@ -1,0 +1,153 @@
+using Microsoft.EntityFrameworkCore;
+using Shouldly;
+using TgPoster.Storage.Data;
+using TgPoster.Storage.Data.Enum;
+using TgPoster.Storage.Storages;
+using TgPoster.Storage.Tests.Builders;
+using TgPoster.Worker.Domain.UseCases.BotInbox;
+
+namespace TgPoster.Storage.Tests.Tests;
+
+public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
+{
+	private readonly PosterContext context;
+	private readonly CancellationToken ct = CancellationToken.None;
+	private readonly BotInboxStorage sut;
+
+	public BotInboxStorageShould(StorageTestFixture fixture)
+	{
+		context = fixture.GetDbContext();
+		sut = new BotInboxStorage(context, new GuidFactory());
+	}
+
+	[Fact]
+	public async Task GetAndUpsertSettings_WhenCalledForBot()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).CreateAsync(ct);
+
+		var initial = await sut.GetSettingsAsync(bot.Id, ct);
+		initial.ShouldBe(BotInboxSettingsDto.Default);
+
+		var updated = new BotInboxSettingsDto(
+			schedule.Id,
+			RemoveText: false,
+			RemoveLinks: true,
+			RemoveMentions: true,
+			RemoveHashtags: false,
+			RemoveMedia: false,
+			StripFormatting: true);
+		await sut.SaveSettingsAsync(bot.Id, updated, ct);
+
+		var stored = await sut.GetSettingsAsync(bot.Id, ct);
+		stored.ShouldBe(updated);
+
+		var reset = BotInboxSettingsDto.Default with { ActiveScheduleId = null };
+		await sut.SaveSettingsAsync(bot.Id, reset, ct);
+
+		var afterReset = await sut.GetSettingsAsync(bot.Id, ct);
+		afterReset.ShouldBe(reset);
+		var rowCount = await context.TelegramBotInboxSettings.CountAsync(x => x.TelegramBotId == bot.Id, ct);
+		rowCount.ShouldBe(1);
+	}
+
+	[Fact]
+	public async Task GetActiveSchedulesAsync_ShouldReturnOnlyActiveSchedulesOfTargetBot()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var otherBot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var active = await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(true).CreateAsync(ct);
+		await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(false).CreateAsync(ct);
+		await new ScheduleBuilder(context).WithTelegramBot(otherBot).WithIsActive(true).CreateAsync(ct);
+
+		var result = await sut.GetActiveSchedulesAsync(bot.Id, ct);
+
+		result.Select(x => x.Id).ShouldBe([active.Id]);
+	}
+
+	[Fact]
+	public async Task CreateMessageAsync_ShouldCreateVerifiedMessageWithMediaAndThumbnails()
+	{
+		var schedule = await new ScheduleBuilder(context).CreateAsync(ct);
+		var timePosting = DateTimeOffset.UtcNow.AddHours(3);
+		List<BotInboxMediaItem> media =
+		[
+			new("photo-1", "image/jpeg", false, null, null),
+			new("video-1", "video/mp4", true, TimeSpan.FromSeconds(30), "thumb-1")
+		];
+
+		var messageId = await sut.CreateMessageAsync(schedule.Id, "<b>Пост</b>", timePosting, media, ct);
+
+		var message = await context.Messages
+			.AsNoTracking()
+			.Include(x => x.MessageFiles)
+			.SingleAsync(x => x.Id == messageId, ct);
+
+		message.ScheduleId.ShouldBe(schedule.Id);
+		message.TextMessage.ShouldBe("<b>Пост</b>");
+		message.IsVerified.ShouldBeTrue();
+		message.Status.ShouldBe(MessageStatus.Register);
+		message.CrossPostEnabled.ShouldBeTrue();
+		message.TimePosting.ShouldBe(timePosting, TimeSpan.FromMilliseconds(1));
+
+		var mainFiles = message.MessageFiles.Where(f => f.ParentFileId is null).OrderBy(f => f.Order).ToList();
+		mainFiles.Count.ShouldBe(2);
+		mainFiles[0].TgFileId.ShouldBe("photo-1");
+		mainFiles[0].FileType.ShouldBe(FileTypes.Photo);
+		mainFiles[1].TgFileId.ShouldBe("video-1");
+		mainFiles[1].FileType.ShouldBe(FileTypes.Video);
+		mainFiles[1].Duration.ShouldBe(TimeSpan.FromSeconds(30));
+
+		var thumb = message.MessageFiles.Single(f => f.ParentFileId == mainFiles[1].Id);
+		thumb.TgFileId.ShouldBe("thumb-1");
+		thumb.FileType.ShouldBe(FileTypes.Thumbnail);
+	}
+
+	[Fact]
+	public async Task GetOccupiedTimesAsync_ShouldIncludeRegisterInHandleSendingAfterFrom()
+	{
+		var schedule = await new ScheduleBuilder(context).CreateAsync(ct);
+		var from = DateTimeOffset.UtcNow;
+		var reg = await new MessageBuilder(context)
+			.WithSchedule(schedule).WithStatus(MessageStatus.Register).WithTimeMessage(from.AddHours(1)).CreateAsync();
+		var inHandle = await new MessageBuilder(context)
+			.WithSchedule(schedule).WithStatus(MessageStatus.InHandle).WithTimeMessage(from.AddHours(2)).CreateAsync();
+		var sending = await new MessageBuilder(context)
+			.WithSchedule(schedule).WithStatus(MessageStatus.Sending).WithTimeMessage(from.AddHours(3)).CreateAsync();
+		await new MessageBuilder(context)
+			.WithSchedule(schedule).WithStatus(MessageStatus.Send).WithTimeMessage(from.AddHours(4)).CreateAsync();
+		await new MessageBuilder(context)
+			.WithSchedule(schedule).WithStatus(MessageStatus.Cancel).WithTimeMessage(from.AddHours(5)).CreateAsync();
+
+		var result = await sut.GetOccupiedTimesAsync(schedule.Id, from, ct);
+
+		result.Count.ShouldBe(3);
+		result.ShouldContain(x => Math.Abs((x - reg.TimePosting).TotalMilliseconds) < 1);
+		result.ShouldContain(x => Math.Abs((x - inHandle.TimePosting).TotalMilliseconds) < 1);
+		result.ShouldContain(x => Math.Abs((x - sending.TimePosting).TotalMilliseconds) < 1);
+	}
+
+	[Fact]
+	public async Task DeletePendingMessageAsync_ShouldDeleteOnlyRegisterMessageOwnedByBot()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var otherBot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).CreateAsync(ct);
+		var otherSchedule = await new ScheduleBuilder(context).WithTelegramBot(otherBot).CreateAsync(ct);
+
+		var ownRegister = await new MessageBuilder(context)
+			.WithSchedule(schedule).WithStatus(MessageStatus.Register).CreateAsync();
+		var ownSent = await new MessageBuilder(context)
+			.WithSchedule(schedule).WithStatus(MessageStatus.Send).CreateAsync();
+		var foreignRegister = await new MessageBuilder(context)
+			.WithSchedule(otherSchedule).WithStatus(MessageStatus.Register).CreateAsync();
+
+		(await sut.DeletePendingMessageAsync(bot.Id, ownRegister.Id, ct)).ShouldBeTrue();
+		(await sut.DeletePendingMessageAsync(bot.Id, ownSent.Id, ct)).ShouldBeFalse();
+		(await sut.DeletePendingMessageAsync(bot.Id, foreignRegister.Id, ct)).ShouldBeFalse();
+
+		(await context.Messages.AnyAsync(x => x.Id == ownRegister.Id, ct)).ShouldBeFalse();
+		(await context.Messages.AnyAsync(x => x.Id == ownSent.Id, ct)).ShouldBeTrue();
+		(await context.Messages.AnyAsync(x => x.Id == foreignRegister.Id, ct)).ShouldBeTrue();
+	}
+}

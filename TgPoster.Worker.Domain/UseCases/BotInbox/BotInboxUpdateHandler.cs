@@ -1,0 +1,865 @@
+using System.Globalization;
+using Microsoft.Extensions.Logging;
+using Shared.Services;
+using Telegram.Bot;
+using Telegram.Bot.Exceptions;
+using Telegram.Bot.Types;
+using Telegram.Bot.Types.Enums;
+using Telegram.Bot.Types.ReplyMarkups;
+using TgPoster.Exceptions.BadRequest;
+
+namespace TgPoster.Worker.Domain.UseCases.BotInbox;
+
+internal sealed class BotInboxUpdateHandler(
+	IBotInboxStorage storage,
+	TimePostingService timePostingService,
+	PendingBotPostStore pendingStore,
+	TimeProvider timeProvider,
+	ILogger<BotInboxUpdateHandler> logger
+)
+{
+	internal const string ScheduleButtonText = "📅 Расписание";
+	internal const string SettingsButtonText = "⚙️ Настройки";
+
+	private static readonly TimeSpan OverdueMargin = TimeSpan.FromMinutes(2);
+
+	/// <summary>
+	///     Обрабатывает входящее обновление Telegram-бота (сообщение или нажатие inline-кнопки)
+	/// </summary>
+	/// <param name="botClient"></param>
+	/// <param name="bot"></param>
+	/// <param name="update"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	public async Task HandleUpdateAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		Update update,
+		CancellationToken ct
+	)
+	{
+		if (update.CallbackQuery is { } callback)
+		{
+			await HandleCallbackAsync(botClient, bot, callback, ct);
+			return;
+		}
+
+		if (update.Message is not { } message)
+		{
+			return;
+		}
+
+		if (message.Chat.Type != ChatType.Private || message.Chat.Id != bot.OwnerChatId)
+		{
+			return;
+		}
+
+		if (message.ForwardOrigin is null && TryParseMenuAction(message.Text, out var action))
+		{
+			switch (action)
+			{
+				case MenuAction.Start:
+					await SendStartAsync(botClient, bot, message.Chat.Id, ct);
+					return;
+				case MenuAction.Schedule:
+					await SendScheduleMenuAsync(botClient, bot, message.Chat.Id, ct);
+					return;
+				case MenuAction.Settings:
+					await SendSettingsMenuAsync(botClient, bot, message.Chat.Id, ct);
+					return;
+			}
+		}
+
+		await HandlePostGroupAsync(botClient, bot, [message], ct);
+	}
+
+	/// <summary>
+	///     Обрабатывает одиночный пост или собранный медиа-альбом от владельца бота
+	/// </summary>
+	/// <param name="botClient"></param>
+	/// <param name="bot"></param>
+	/// <param name="messages"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	public async Task HandlePostGroupAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		IReadOnlyList<Message> messages,
+		CancellationToken ct
+	)
+	{
+		if (messages.Count == 0)
+		{
+			return;
+		}
+
+		var ordered = messages.OrderBy(m => m.MessageId).ToList();
+		var firstMessage = ordered[0];
+		if (firstMessage.Chat.Type != ChatType.Private || firstMessage.Chat.Id != bot.OwnerChatId)
+		{
+			return;
+		}
+
+		var (rawText, entities) = ExtractTextAndEntities(ordered);
+		var media = ExtractMedia(ordered);
+
+		if (string.IsNullOrWhiteSpace(rawText) && media.Count == 0)
+		{
+			await botClient.SendMessage(
+				firstMessage.Chat.Id,
+				"⚠️ Поддерживаются текст, фото, видео и альбомы",
+				replyParameters: new ReplyParameters { MessageId = firstMessage.MessageId },
+				cancellationToken: ct);
+			return;
+		}
+
+		var schedules = await storage.GetActiveSchedulesAsync(bot.BotId, ct);
+		if (schedules.Count == 0)
+		{
+			await botClient.SendMessage(
+				firstMessage.Chat.Id,
+				"⚠️ У этого бота нет активных расписаний",
+				replyParameters: new ReplyParameters { MessageId = firstMessage.MessageId },
+				cancellationToken: ct);
+			return;
+		}
+
+		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+
+		if (settings.ActiveScheduleId is { } activeScheduleId)
+		{
+			var activeSchedule = schedules.FirstOrDefault(s => s.Id == activeScheduleId);
+			if (activeSchedule is not null)
+			{
+				var result = await SavePostToScheduleAsync(
+					bot.BotId,
+					activeSchedule.Id,
+					rawText,
+					entities,
+					media,
+					settings,
+					ct);
+
+				await SendSaveResultReplyAsync(
+					botClient,
+					firstMessage.Chat.Id,
+					firstMessage.MessageId,
+					result,
+					settings,
+					ct);
+				return;
+			}
+
+			// Выбранное ранее расписание удалено или деактивировано — сбрасываем и спрашиваем заново
+			settings = await storage.SaveSettingsAsync(bot.BotId, settings with { ActiveScheduleId = null }, ct);
+		}
+
+		var pending = pendingStore.Add(
+			bot.BotId,
+			firstMessage.Chat.Id,
+			firstMessage.MessageId,
+			rawText,
+			entities,
+			media);
+
+		var promptText = BuildChooseSchedulePrompt(settings);
+		var keyboard = BuildPendingScheduleKeyboard(pending.Id, schedules);
+
+		await botClient.SendMessage(
+			firstMessage.Chat.Id,
+			promptText,
+			replyParameters: new ReplyParameters { MessageId = firstMessage.MessageId },
+			replyMarkup: keyboard,
+			cancellationToken: ct);
+	}
+
+	private async Task HandleCallbackAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		CallbackQuery callback,
+		CancellationToken ct
+	)
+	{
+		if (callback.Message is not { Chat: { Type: ChatType.Private } chat } || chat.Id != bot.OwnerChatId)
+		{
+			return;
+		}
+
+		var data = callback.Data;
+		if (string.IsNullOrWhiteSpace(data))
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
+			return;
+		}
+
+		if (data == "sch:ask")
+		{
+			var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+			var updated = await storage.SaveSettingsAsync(bot.BotId, settings with { ActiveScheduleId = null }, ct);
+			var schedules = await storage.GetActiveSchedulesAsync(bot.BotId, ct);
+
+			await SafeEditMessageAsync(
+				botClient,
+				chat.Id,
+				callback.Message.MessageId,
+				BuildScheduleMenuText(schedules, updated),
+				BuildScheduleMenuKeyboard(schedules, updated),
+				ct);
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Включён выбор для каждого поста", ct: ct);
+			return;
+		}
+
+		if (data.StartsWith("sch:", StringComparison.Ordinal)
+		    && Guid.TryParseExact(data.AsSpan(4), "N", out var selectedScheduleId))
+		{
+			var schedule = await storage.GetActiveScheduleAsync(bot.BotId, selectedScheduleId, ct);
+			var schedules = await storage.GetActiveSchedulesAsync(bot.BotId, ct);
+			var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+
+			if (schedule is null)
+			{
+				if (settings.ActiveScheduleId == selectedScheduleId)
+				{
+					settings = await storage.SaveSettingsAsync(bot.BotId, settings with { ActiveScheduleId = null }, ct);
+				}
+
+				await SafeEditMessageAsync(
+					botClient,
+					chat.Id,
+					callback.Message.MessageId,
+					BuildScheduleMenuText(schedules, settings),
+					BuildScheduleMenuKeyboard(schedules, settings),
+					ct);
+				await SafeAnswerCallbackAsync(botClient, callback.Id, "Расписание не найдено или неактивно", true, ct);
+				return;
+			}
+
+			var updated = await storage.SaveSettingsAsync(
+				bot.BotId,
+				settings with { ActiveScheduleId = schedule.Id },
+				ct);
+
+			await SafeEditMessageAsync(
+				botClient,
+				chat.Id,
+				callback.Message.MessageId,
+				BuildScheduleMenuText(schedules, updated),
+				BuildScheduleMenuKeyboard(schedules, updated),
+				ct);
+			await SafeAnswerCallbackAsync(botClient, callback.Id, $"Активное расписание: {schedule.Name}", ct: ct);
+			return;
+		}
+
+		if (data.StartsWith("cfg:", StringComparison.Ordinal))
+		{
+			await HandleSettingsCallbackAsync(botClient, bot, callback, chat.Id, data, ct);
+			return;
+		}
+
+		if (data.StartsWith("ps:", StringComparison.Ordinal))
+		{
+			await HandlePendingScheduleSelectAsync(botClient, bot, callback, chat.Id, data, ct);
+			return;
+		}
+
+		if (data.StartsWith("pc:", StringComparison.Ordinal))
+		{
+			var pendingId = data[3..];
+			pendingStore.TryTake(bot.BotId, pendingId, out _);
+			await SafeEditMessageAsync(
+				botClient,
+				chat.Id,
+				callback.Message.MessageId,
+				"❌ Добавление поста отменено",
+				null,
+				ct);
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Отменено", ct: ct);
+			return;
+		}
+
+		if (data.StartsWith("del:", StringComparison.Ordinal)
+		    && Guid.TryParseExact(data.AsSpan(4), "N", out var messageId))
+		{
+			var deleted = await storage.DeletePendingMessageAsync(bot.BotId, messageId, ct);
+			if (deleted)
+			{
+				await SafeEditMessageAsync(
+					botClient,
+					chat.Id,
+					callback.Message.MessageId,
+					"🗑 Пост удалён из очереди",
+					null,
+					ct);
+				await SafeAnswerCallbackAsync(botClient, callback.Id, "Пост удалён", ct: ct);
+			}
+			else
+			{
+				await SafeAnswerCallbackAsync(botClient, callback.Id, "Пост уже отправлен или удалён", true, ct);
+			}
+
+			return;
+		}
+
+		await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
+	}
+
+	private async Task HandleSettingsCallbackAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		CallbackQuery callback,
+		long chatId,
+		string data,
+		CancellationToken ct
+	)
+	{
+		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		var (updated, answerText) = data switch
+		{
+			"cfg:text" => (settings with { RemoveText = !settings.RemoveText },
+				!settings.RemoveText ? "Текст будет удаляться" : "Текст будет сохраняться"),
+			"cfg:links" => (settings with { RemoveLinks = !settings.RemoveLinks },
+				!settings.RemoveLinks ? "Ссылки будут удаляться" : "Ссылки будут сохраняться"),
+			"cfg:mentions" => (settings with { RemoveMentions = !settings.RemoveMentions },
+				!settings.RemoveMentions ? "Упоминания будут удаляться" : "Упоминания будут сохраняться"),
+			"cfg:hashtags" => (settings with { RemoveHashtags = !settings.RemoveHashtags },
+				!settings.RemoveHashtags ? "Хэштеги будут удаляться" : "Хэштеги будут сохраняться"),
+			"cfg:media" => (settings with { RemoveMedia = !settings.RemoveMedia },
+				!settings.RemoveMedia ? "Медиа будут удаляться" : "Медиа будут сохраняться"),
+			"cfg:format" => (settings with { StripFormatting = !settings.StripFormatting },
+				!settings.StripFormatting ? "Форматирование будет убираться" : "Форматирование сохраняется"),
+			"cfg:reset" => (BotInboxSettingsDto.Default with { ActiveScheduleId = settings.ActiveScheduleId },
+				"Настройки обработки сброшены"),
+			_ => (settings, string.Empty)
+		};
+
+		if (string.IsNullOrEmpty(answerText))
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
+			return;
+		}
+
+		var saved = await storage.SaveSettingsAsync(bot.BotId, updated, ct);
+		await SafeEditMessageAsync(
+			botClient,
+			chatId,
+			callback.Message!.MessageId,
+			BuildSettingsMenuText(),
+			BuildSettingsKeyboard(saved),
+			ct);
+		await SafeAnswerCallbackAsync(botClient, callback.Id, answerText, ct: ct);
+	}
+
+	private async Task HandlePendingScheduleSelectAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		CallbackQuery callback,
+		long chatId,
+		string data,
+		CancellationToken ct
+	)
+	{
+		var parts = data.Split(':', StringSplitOptions.RemoveEmptyEntries);
+		if (parts.Length != 3 || !Guid.TryParseExact(parts[2], "N", out var scheduleId))
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Некорректная кнопка", true, ct);
+			return;
+		}
+
+		if (!pendingStore.TryTake(bot.BotId, parts[1], out var post) || post is null)
+		{
+			await SafeEditMessageAsync(
+				botClient,
+				chatId,
+				callback.Message!.MessageId,
+				"⚠️ Пост устарел или уже обработан. Перешлите его ещё раз",
+				null,
+				ct);
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Пост устарел", true, ct);
+			return;
+		}
+
+		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		var result = await SavePostToScheduleAsync(
+			bot.BotId,
+			scheduleId,
+			post.RawText,
+			post.Entities,
+			post.Media,
+			settings,
+			ct);
+
+		var (text, markup) = FormatSaveResultMessage(result, settings);
+		await SafeEditMessageAsync(botClient, chatId, callback.Message!.MessageId, text, markup, ct);
+
+		var alert = result.Status == SavePostStatus.Success ? "Пост добавлен" : text;
+		await SafeAnswerCallbackAsync(botClient, callback.Id, alert, result.Status != SavePostStatus.Success, ct);
+	}
+
+	private async Task SendStartAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		CancellationToken ct
+	)
+	{
+		var replyKeyboard = new ReplyKeyboardMarkup([
+			[new KeyboardButton(ScheduleButtonText), new KeyboardButton(SettingsButtonText)]
+		])
+		{
+			ResizeKeyboard = true
+		};
+
+		await botClient.SendMessage(
+			chatId,
+			"Бот готов принимать посты. Перешлите или отправьте сюда текст, фото, видео или альбом.\n\n"
+			+ "Используйте кнопки ниже, чтобы заранее выбрать расписание или настроить фильтры контента.",
+			replyMarkup: replyKeyboard,
+			cancellationToken: ct);
+
+		await SendScheduleMenuAsync(botClient, bot, chatId, ct);
+	}
+
+	private async Task SendScheduleMenuAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		CancellationToken ct
+	)
+	{
+		var schedules = await storage.GetActiveSchedulesAsync(bot.BotId, ct);
+		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+
+		if (schedules.Count == 0)
+		{
+			await botClient.SendMessage(
+				chatId,
+				"⚠️ У этого бота пока нет активных расписаний",
+				cancellationToken: ct);
+			return;
+		}
+
+		await botClient.SendMessage(
+			chatId,
+			BuildScheduleMenuText(schedules, settings),
+			replyMarkup: BuildScheduleMenuKeyboard(schedules, settings),
+			cancellationToken: ct);
+	}
+
+	private async Task SendSettingsMenuAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		CancellationToken ct
+	)
+	{
+		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+
+		await botClient.SendMessage(
+			chatId,
+			BuildSettingsMenuText(),
+			replyMarkup: BuildSettingsKeyboard(settings),
+			cancellationToken: ct);
+	}
+
+	private async Task<SavePostResult> SavePostToScheduleAsync(
+		Guid botId,
+		Guid scheduleId,
+		string? rawText,
+		IReadOnlyList<MessageEntity>? entities,
+		IReadOnlyList<BotInboxMediaItem> media,
+		BotInboxSettingsDto settings,
+		CancellationToken ct
+	)
+	{
+		var formattedText = TelegramMessageTextFormatter.Format(rawText, entities, settings);
+		IReadOnlyList<BotInboxMediaItem> filteredMedia = settings.RemoveMedia ? [] : media;
+
+		if (string.IsNullOrWhiteSpace(formattedText) && filteredMedia.Count == 0)
+		{
+			return SavePostResult.EmptyAfterFilters();
+		}
+
+		return await storage.ExecuteInScheduleLockAsync(scheduleId, async innerCt =>
+		{
+			var schedule = await storage.GetActiveScheduleAsync(botId, scheduleId, innerCt);
+			if (schedule is null)
+			{
+				return SavePostResult.ScheduleUnavailable();
+			}
+
+			var scheduleTime = await storage.GetScheduleTimeAsync(scheduleId, innerCt);
+			if (scheduleTime.Count == 0)
+			{
+				return SavePostResult.NoFreeSlots(schedule.Name);
+			}
+
+			var now = timeProvider.GetUtcNow();
+			var occupied = await storage.GetOccupiedTimesAsync(scheduleId, now, innerCt);
+
+			List<DateTimeOffset> slots;
+			try
+			{
+				slots = timePostingService.GetFreeSlots(1, scheduleTime, occupied, now.Add(OverdueMargin));
+			}
+			catch (NotFoundTimeException)
+			{
+				return SavePostResult.NoFreeSlots(schedule.Name);
+			}
+
+			if (slots.Count == 0)
+			{
+				return SavePostResult.NoFreeSlots(schedule.Name);
+			}
+
+			var slot = slots[0];
+			var messageId = await storage.CreateMessageAsync(scheduleId, formattedText, slot, filteredMedia, innerCt);
+			return SavePostResult.Success(messageId, slot, schedule.Name);
+		}, ct);
+	}
+
+	private static async Task SendSaveResultReplyAsync(
+		ITelegramBotClient botClient,
+		long chatId,
+		int replyToMessageId,
+		SavePostResult result,
+		BotInboxSettingsDto settings,
+		CancellationToken ct
+	)
+	{
+		var (text, markup) = FormatSaveResultMessage(result, settings);
+		await botClient.SendMessage(
+			chatId,
+			text,
+			replyParameters: new ReplyParameters { MessageId = replyToMessageId },
+			replyMarkup: markup,
+			cancellationToken: ct);
+	}
+
+	private static (string Text, InlineKeyboardMarkup? Markup) FormatSaveResultMessage(
+		SavePostResult result,
+		BotInboxSettingsDto settings
+	)
+	{
+		switch (result.Status)
+		{
+			case SavePostStatus.Success:
+			{
+				var timeStr = result.TimePosting!.Value.UtcDateTime.ToString("dd.MM.yyyy HH:mm",
+					CultureInfo.InvariantCulture);
+				var text = $"✅ Пост добавлен в «{result.ScheduleName}»\n🕒 {timeStr} UTC";
+				var filtersSummary = BuildActiveFiltersSummary(settings);
+				if (filtersSummary is not null)
+				{
+					text = $"{text}\n{filtersSummary}";
+				}
+
+				var keyboard = new InlineKeyboardMarkup(
+					InlineKeyboardButton.WithCallbackData("🗑 Удалить", $"del:{result.MessageId!.Value:N}"));
+				return (text, keyboard);
+			}
+			case SavePostStatus.EmptyAfterFilters:
+				return ("⚠️ Пост не добавлен: после применения настроек обработки не осталось ни текста, ни медиа",
+					null);
+			case SavePostStatus.ScheduleUnavailable:
+				return ("⚠️ Выбранное расписание больше не активно или удалено", null);
+			case SavePostStatus.NoFreeSlots:
+				return ($"⚠️ В расписании «{result.ScheduleName}» не найдено свободных слотов времени", null);
+			default:
+				return ("⚠️ Не удалось добавить пост", null);
+		}
+	}
+
+	private static string BuildScheduleMenuText(
+		IReadOnlyList<BotInboxScheduleItem> schedules,
+		BotInboxSettingsDto settings
+	)
+	{
+		var active = settings.ActiveScheduleId is { } id
+			? schedules.FirstOrDefault(s => s.Id == id)
+			: null;
+
+		return active is not null
+			? $"📅 Активное расписание: «{active.Name}» ({active.ChannelName})\nНовые посты сразу добавляются в него.\n\nВыберите другое расписание или режим выбора:"
+			: "📅 Активное расписание не выбрано — бот спрашивает, куда добавить каждый пост.\n\nВыберите расписание, чтобы добавлять посты без лишних вопросов:";
+	}
+
+	private static InlineKeyboardMarkup BuildScheduleMenuKeyboard(
+		IReadOnlyList<BotInboxScheduleItem> schedules,
+		BotInboxSettingsDto settings
+	)
+	{
+		List<InlineKeyboardButton[]> rows = [];
+		foreach (var sch in schedules)
+		{
+			var prefix = settings.ActiveScheduleId == sch.Id ? "✅ " : string.Empty;
+			rows.Add([
+				InlineKeyboardButton.WithCallbackData($"{prefix}{sch.Name} ({sch.ChannelName})", $"sch:{sch.Id:N}")
+			]);
+		}
+
+		var askPrefix = settings.ActiveScheduleId is null ? "✅ " : string.Empty;
+		rows.Add([
+			InlineKeyboardButton.WithCallbackData($"{askPrefix}❓ Спрашивать каждый пост", "sch:ask")
+		]);
+
+		return new InlineKeyboardMarkup(rows);
+	}
+
+	private static string BuildSettingsMenuText() =>
+		"⚙️ Настройки обработки входящих постов\nПереключатели применяются ко всем новым постам:";
+
+	private static InlineKeyboardMarkup BuildSettingsKeyboard(BotInboxSettingsDto s) =>
+		new([
+			[InlineKeyboardButton.WithCallbackData($"{Flag(s.RemoveText)} Удалять весь текст", "cfg:text")],
+			[InlineKeyboardButton.WithCallbackData($"{Flag(s.RemoveLinks)} Удалять ссылки", "cfg:links")],
+			[InlineKeyboardButton.WithCallbackData($"{Flag(s.RemoveMentions)} Удалять упоминания (@)", "cfg:mentions")],
+			[InlineKeyboardButton.WithCallbackData($"{Flag(s.RemoveHashtags)} Удалять хэштеги (#)", "cfg:hashtags")],
+			[InlineKeyboardButton.WithCallbackData($"{Flag(s.RemoveMedia)} Удалять медиа", "cfg:media")],
+			[InlineKeyboardButton.WithCallbackData($"{Flag(s.StripFormatting)} Убирать форматирование", "cfg:format")],
+			[InlineKeyboardButton.WithCallbackData("🔄 Сбросить всё", "cfg:reset")]
+		]);
+
+	private static string Flag(bool enabled) => enabled ? "✅" : "⬜️";
+
+	private static InlineKeyboardMarkup BuildPendingScheduleKeyboard(
+		string pendingId,
+		IReadOnlyList<BotInboxScheduleItem> schedules
+	)
+	{
+		List<InlineKeyboardButton[]> rows = [];
+		foreach (var sch in schedules)
+		{
+			rows.Add([
+				InlineKeyboardButton.WithCallbackData($"{sch.Name} ({sch.ChannelName})", $"ps:{pendingId}:{sch.Id:N}")
+			]);
+		}
+
+		rows.Add([InlineKeyboardButton.WithCallbackData("❌ Отмена", $"pc:{pendingId}")]);
+		return new InlineKeyboardMarkup(rows);
+	}
+
+	private static string BuildChooseSchedulePrompt(BotInboxSettingsDto settings)
+	{
+		var text = "Куда добавить этот пост?";
+		var filtersSummary = BuildActiveFiltersSummary(settings);
+		if (filtersSummary is not null)
+		{
+			text = $"{text}\n{filtersSummary}";
+		}
+
+		return $"{text}\n\nЧтобы добавлять пачкой без выбора — нажмите «{ScheduleButtonText}».";
+	}
+
+	private static string? BuildActiveFiltersSummary(BotInboxSettingsDto s)
+	{
+		if (!s.HasAnyFilter)
+		{
+			return null;
+		}
+
+		List<string> active = [];
+		if (s.RemoveText)
+		{
+			active.Add("удаление текста");
+		}
+		else
+		{
+			if (s.RemoveLinks)
+			{
+				active.Add("без ссылок");
+			}
+
+			if (s.RemoveMentions)
+			{
+				active.Add("без упоминаний");
+			}
+
+			if (s.RemoveHashtags)
+			{
+				active.Add("без хэштегов");
+			}
+
+			if (s.StripFormatting)
+			{
+				active.Add("без разметки");
+			}
+		}
+
+		if (s.RemoveMedia)
+		{
+			active.Add("без медиа");
+		}
+
+		return active.Count > 0 ? $"Фильтры: {string.Join(", ", active)}" : null;
+	}
+
+	private static (string? RawText, IReadOnlyList<MessageEntity>? Entities) ExtractTextAndEntities(
+		IReadOnlyList<Message> messages
+	)
+	{
+		foreach (var message in messages)
+		{
+			if (!string.IsNullOrEmpty(message.Text))
+			{
+				return (message.Text, message.Entities);
+			}
+
+			if (!string.IsNullOrEmpty(message.Caption))
+			{
+				return (message.Caption, message.CaptionEntities);
+			}
+		}
+
+		return (null, null);
+	}
+
+	private static List<BotInboxMediaItem> ExtractMedia(IReadOnlyList<Message> messages)
+	{
+		List<BotInboxMediaItem> media = [];
+		foreach (var message in messages)
+		{
+			if (message.Photo is { Length: > 0 } photos)
+			{
+				var largest = photos.OrderByDescending(p => p.FileSize).First();
+				media.Add(new BotInboxMediaItem(largest.FileId, "image/jpeg", false, null, null));
+			}
+			else if (message.Video is { } video)
+			{
+				var mimeType = string.IsNullOrWhiteSpace(video.MimeType) ? "video/mp4" : video.MimeType;
+				TimeSpan? duration = video.Duration > 0 ? TimeSpan.FromSeconds(video.Duration) : null;
+				media.Add(new BotInboxMediaItem(video.FileId, mimeType, true, duration, video.Thumbnail?.FileId));
+			}
+		}
+
+		return media;
+	}
+
+	private static bool TryParseMenuAction(string? text, out MenuAction action)
+	{
+		action = default;
+		if (string.IsNullOrWhiteSpace(text))
+		{
+			return false;
+		}
+
+		var trimmed = text.Trim();
+		if (trimmed == ScheduleButtonText)
+		{
+			action = MenuAction.Schedule;
+			return true;
+		}
+
+		if (trimmed == SettingsButtonText)
+		{
+			action = MenuAction.Settings;
+			return true;
+		}
+
+		if (!trimmed.StartsWith('/'))
+		{
+			return false;
+		}
+
+		var firstToken = trimmed.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries)[0];
+		var atIndex = firstToken.IndexOf('@');
+		var command = (atIndex >= 0 ? firstToken[..atIndex] : firstToken).ToLowerInvariant();
+
+		switch (command)
+		{
+			case "/start":
+			case "/menu":
+				action = MenuAction.Start;
+				return true;
+			case "/schedule":
+				action = MenuAction.Schedule;
+				return true;
+			case "/settings":
+				action = MenuAction.Settings;
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	private async Task SafeEditMessageAsync(
+		ITelegramBotClient botClient,
+		long chatId,
+		int messageId,
+		string text,
+		InlineKeyboardMarkup? markup,
+		CancellationToken ct
+	)
+	{
+		try
+		{
+			await botClient.EditMessageText(
+				chatId,
+				messageId,
+				text,
+				replyMarkup: markup,
+				cancellationToken: ct);
+		}
+		catch (ApiRequestException ex) when (ex.Message.Contains("message is not modified",
+			StringComparison.OrdinalIgnoreCase))
+		{
+			logger.LogDebug("Сообщение {MessageId} не изменено при обновлении меню", messageId);
+		}
+	}
+
+	private async Task SafeAnswerCallbackAsync(
+		ITelegramBotClient botClient,
+		string callbackQueryId,
+		string? text = null,
+		bool showAlert = false,
+		CancellationToken ct = default
+	)
+	{
+		try
+		{
+			await botClient.AnswerCallbackQuery(
+				callbackQueryId,
+				text: text,
+				showAlert: showAlert,
+				cancellationToken: ct);
+		}
+		catch (Exception ex) when (ex is not OperationCanceledException)
+		{
+			logger.LogDebug(ex, "Не удалось ответить на callback {CallbackQueryId}", callbackQueryId);
+		}
+	}
+
+	private enum MenuAction
+	{
+		Start,
+		Schedule,
+		Settings
+	}
+
+	private enum SavePostStatus
+	{
+		Success,
+		EmptyAfterFilters,
+		ScheduleUnavailable,
+		NoFreeSlots
+	}
+
+	private sealed record SavePostResult(
+		SavePostStatus Status,
+		Guid? MessageId,
+		DateTimeOffset? TimePosting,
+		string? ScheduleName
+	)
+	{
+		public static SavePostResult Success(Guid messageId, DateTimeOffset timePosting, string scheduleName) =>
+			new(SavePostStatus.Success, messageId, timePosting, scheduleName);
+
+		public static SavePostResult EmptyAfterFilters() =>
+			new(SavePostStatus.EmptyAfterFilters, null, null, null);
+
+		public static SavePostResult ScheduleUnavailable() =>
+			new(SavePostStatus.ScheduleUnavailable, null, null, null);
+
+		public static SavePostResult NoFreeSlots(string scheduleName) =>
+			new(SavePostStatus.NoFreeSlots, null, null, scheduleName);
+	}
+}
