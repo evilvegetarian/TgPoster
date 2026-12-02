@@ -71,3 +71,15 @@ public sealed record PendingBotPost(
 	IReadOnlyList<BotInboxMediaItem> Media,
 	DateTimeOffset CreatedAtUtc
 );
+
+public sealed record BotScheduleQueueStats(
+	Guid ScheduleId,
+	int PlannedCount,
+	DateTimeOffset? NextPlannedAtUtc,
+	DateTimeOffset? LastPlannedAtUtc,
+	int ErrorCount,
+	int AwaitingApprovalCount
+)
+{
+	public static BotScheduleQueueStats Empty(Guid scheduleId) => new(scheduleId, 0, null, null, 0, 0);
+}

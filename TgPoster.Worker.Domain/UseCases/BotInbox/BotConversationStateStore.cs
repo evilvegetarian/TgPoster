@@ -2,19 +2,12 @@ using System.Collections.Concurrent;
 
 namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
-internal enum BotInputKind
-{
-	DayTimes,
-	SignatureText,
-	TimeZone,
-	TimeJitter
-}
-
 internal sealed record BotConversationState(
-	BotInputKind Kind,
+	string InputKey,
 	Guid? ScheduleId,
-	IReadOnlyList<DayOfWeek>? TargetDays,
-	string? TargetLabel,
+	int? PromptMessageId,
+	string? ReturnCallbackData,
+	object? Payload,
 	DateTimeOffset CreatedAtUtc
 );
 
@@ -28,24 +21,27 @@ internal sealed class BotConversationStateStore(TimeProvider timeProvider)
 	/// </summary>
 	/// <param name="botId"></param>
 	/// <param name="chatId"></param>
-	/// <param name="kind"></param>
+	/// <param name="inputKey"></param>
 	/// <param name="scheduleId"></param>
-	/// <param name="targetDays"></param>
-	/// <param name="targetLabel"></param>
+	/// <param name="promptMessageId"></param>
+	/// <param name="returnCallbackData"></param>
+	/// <param name="payload"></param>
 	public void Set(
 		Guid botId,
 		long chatId,
-		BotInputKind kind,
+		string inputKey,
 		Guid? scheduleId = null,
-		IReadOnlyList<DayOfWeek>? targetDays = null,
-		string? targetLabel = null
+		int? promptMessageId = null,
+		string? returnCallbackData = null,
+		object? payload = null
 	)
 	{
 		states[(botId, chatId)] = new BotConversationState(
-			kind,
+			inputKey,
 			scheduleId,
-			targetDays,
-			targetLabel,
+			promptMessageId,
+			returnCallbackData,
+			payload,
 			timeProvider.GetUtcNow());
 	}
 
@@ -74,6 +70,16 @@ internal sealed class BotConversationStateStore(TimeProvider timeProvider)
 		state = existing;
 		return true;
 	}
+
+	/// <summary>
+	///     Сбрасывает состояние ожидания ввода и возвращает сброшенное состояние, если оно было
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="chatId"></param>
+	/// <param name="cleared"></param>
+	/// <returns></returns>
+	public bool Clear(Guid botId, long chatId, out BotConversationState? cleared) =>
+		states.TryRemove((botId, chatId), out cleared);
 
 	/// <summary>
 	///     Сбрасывает состояние ожидания ввода для чата владельца бота

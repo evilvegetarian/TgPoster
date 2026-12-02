@@ -243,4 +243,71 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 		active.ShouldNotBeNull();
 		active.TimeZoneId.ShouldBe("Europe/Berlin");
 	}
+
+	[Fact]
+	public async Task GetBotAndScheduleQueueStatsAsync_ShouldCountPlannedErrorsAndAwaitingApproval()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var otherBot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var scheduleA = await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(true).CreateAsync(ct);
+		var scheduleB = await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(false).CreateAsync(ct);
+		var foreignSchedule = await new ScheduleBuilder(context).WithTelegramBot(otherBot).CreateAsync(ct);
+
+		var now = DateTimeOffset.UtcNow;
+		var nextAt = now.AddHours(2);
+		var lastAt = now.AddDays(2);
+
+		await new MessageBuilder(context).WithSchedule(scheduleA).WithStatus(MessageStatus.Register)
+			.WithIsVerified(true).WithTimeMessage(nextAt).CreateAsync();
+		await new MessageBuilder(context).WithSchedule(scheduleA).WithStatus(MessageStatus.InHandle)
+			.WithIsVerified(true).WithTimeMessage(lastAt).CreateAsync();
+		await new MessageBuilder(context).WithSchedule(scheduleA).WithStatus(MessageStatus.Register)
+			.WithIsVerified(false).WithTimeMessage(now.AddHours(4)).CreateAsync();
+		await new MessageBuilder(context).WithSchedule(scheduleA).WithStatus(MessageStatus.Error)
+			.WithTimeMessage(now.AddHours(-1)).CreateAsync();
+		// Прошлые, отправленные и отменённые посты в запланированные не попадают
+		await new MessageBuilder(context).WithSchedule(scheduleA).WithStatus(MessageStatus.Register)
+			.WithIsVerified(true).WithTimeMessage(now.AddMinutes(-10)).CreateAsync();
+		await new MessageBuilder(context).WithSchedule(scheduleA).WithStatus(MessageStatus.Send)
+			.WithIsVerified(true).WithTimeMessage(now.AddHours(6)).CreateAsync();
+		await new MessageBuilder(context).WithSchedule(foreignSchedule).WithStatus(MessageStatus.Register)
+			.WithIsVerified(true).WithTimeMessage(now.AddHours(3)).CreateAsync();
+
+		var botStats = await sut.GetBotQueueStatsAsync(bot.Id, now, ct);
+
+		botStats.Keys.ShouldBe([scheduleA.Id, scheduleB.Id], ignoreOrder: true);
+		var statsA = botStats[scheduleA.Id];
+		statsA.PlannedCount.ShouldBe(2);
+		statsA.NextPlannedAtUtc!.Value.ShouldBe(nextAt, TimeSpan.FromMilliseconds(1));
+		statsA.LastPlannedAtUtc!.Value.ShouldBe(lastAt, TimeSpan.FromMilliseconds(1));
+		statsA.ErrorCount.ShouldBe(1);
+		statsA.AwaitingApprovalCount.ShouldBe(1);
+
+		botStats[scheduleB.Id].ShouldBe(BotScheduleQueueStats.Empty(scheduleB.Id));
+
+		var singleStats = await sut.GetScheduleQueueStatsAsync(bot.Id, scheduleA.Id, now, ct);
+		singleStats.PlannedCount.ShouldBe(2);
+		singleStats.ErrorCount.ShouldBe(1);
+		singleStats.AwaitingApprovalCount.ShouldBe(1);
+	}
+
+	[Fact]
+	public async Task SetScheduleActiveAsync_ShouldToggleOwnScheduleAndReturnNullForForeign()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var otherBot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(true).CreateAsync(ct);
+		var foreignSchedule = await new ScheduleBuilder(context).WithTelegramBot(otherBot).WithIsActive(true).CreateAsync(ct);
+
+		var paused = await sut.SetScheduleActiveAsync(bot.Id, schedule.Id, false, ct);
+		paused.ShouldBe(false);
+		(await sut.GetScheduleDetailsAsync(bot.Id, schedule.Id, ct))!.IsActive.ShouldBeFalse();
+
+		var resumed = await sut.SetScheduleActiveAsync(bot.Id, schedule.Id, true, ct);
+		resumed.ShouldBe(true);
+		(await sut.GetScheduleDetailsAsync(bot.Id, schedule.Id, ct))!.IsActive.ShouldBeTrue();
+
+		var foreignResult = await sut.SetScheduleActiveAsync(bot.Id, foreignSchedule.Id, false, ct);
+		foreignResult.ShouldBeNull();
+	}
 }

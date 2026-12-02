@@ -28,11 +28,11 @@ internal sealed class TelegramBotPollingService(
 
 	private static readonly BotCommand[] BotCommands =
 	[
-		new() { Command = "start", Description = "Открыть меню и кнопки" },
-		new() { Command = "schedule", Description = "Выбрать активное расписание" },
-		new() { Command = "manage", Description = "Настройка расписания, очереди и подписи" },
-		new() { Command = "settings", Description = "Настройки обработки и часовой пояс" },
-		new() { Command = "cancel", Description = "Отменить текущий ввод" }
+		new() { Command = "menu", Description = "Открыть главный пульт" },
+		new() { Command = "channels", Description = "Каналы и расписания" },
+		new() { Command = "inbox", Description = "Приём постов и фильтры" },
+		new() { Command = "cancel", Description = "Отменить текущий ввод" },
+		new() { Command = "start", Description = "Перезапустить меню и кнопки" }
 	];
 
 	private readonly Dictionary<Guid, RunningBotWorker> runningBots = [];

@@ -429,4 +429,94 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		await context.SaveChangesAsync(ct);
 		return true;
 	}
+
+	public async Task<Dictionary<Guid, BotScheduleQueueStats>> GetBotQueueStatsAsync(
+		Guid botId,
+		DateTimeOffset now,
+		CancellationToken ct
+	)
+	{
+		var stats = await context.Schedules
+			.AsNoTracking()
+			.Where(s => s.TelegramBotId == botId)
+			.Select(s => new BotScheduleQueueStats(
+				s.Id,
+				s.Messages.Count(m =>
+					(m.Status == MessageStatus.Register || m.Status == MessageStatus.InHandle)
+					&& m.IsVerified
+					&& m.TimePosting > now),
+				s.Messages
+					.Where(m => (m.Status == MessageStatus.Register || m.Status == MessageStatus.InHandle)
+					            && m.IsVerified
+					            && m.TimePosting > now)
+					.Min(m => (DateTimeOffset?)m.TimePosting),
+				s.Messages
+					.Where(m => (m.Status == MessageStatus.Register || m.Status == MessageStatus.InHandle)
+					            && m.IsVerified
+					            && m.TimePosting > now)
+					.Max(m => (DateTimeOffset?)m.TimePosting),
+				s.Messages.Count(m => m.Status == MessageStatus.Error),
+				s.Messages.Count(m =>
+					m.Status == MessageStatus.Register
+					&& !m.IsVerified
+					&& m.TimePosting > now)))
+			.ToListAsync(ct);
+
+		return stats.ToDictionary(x => x.ScheduleId);
+	}
+
+	public async Task<BotScheduleQueueStats> GetScheduleQueueStatsAsync(
+		Guid botId,
+		Guid scheduleId,
+		DateTimeOffset now,
+		CancellationToken ct
+	)
+	{
+		var stats = await context.Schedules
+			.AsNoTracking()
+			.Where(s => s.TelegramBotId == botId && s.Id == scheduleId)
+			.Select(s => new BotScheduleQueueStats(
+				s.Id,
+				s.Messages.Count(m =>
+					(m.Status == MessageStatus.Register || m.Status == MessageStatus.InHandle)
+					&& m.IsVerified
+					&& m.TimePosting > now),
+				s.Messages
+					.Where(m => (m.Status == MessageStatus.Register || m.Status == MessageStatus.InHandle)
+					            && m.IsVerified
+					            && m.TimePosting > now)
+					.Min(m => (DateTimeOffset?)m.TimePosting),
+				s.Messages
+					.Where(m => (m.Status == MessageStatus.Register || m.Status == MessageStatus.InHandle)
+					            && m.IsVerified
+					            && m.TimePosting > now)
+					.Max(m => (DateTimeOffset?)m.TimePosting),
+				s.Messages.Count(m => m.Status == MessageStatus.Error),
+				s.Messages.Count(m =>
+					m.Status == MessageStatus.Register
+					&& !m.IsVerified
+					&& m.TimePosting > now)))
+			.FirstOrDefaultAsync(ct);
+
+		return stats ?? BotScheduleQueueStats.Empty(scheduleId);
+	}
+
+	public async Task<bool?> SetScheduleActiveAsync(
+		Guid botId,
+		Guid scheduleId,
+		bool isActive,
+		CancellationToken ct
+	)
+	{
+		var schedule = await context.Schedules
+			.FirstOrDefaultAsync(x => x.Id == scheduleId && x.TelegramBotId == botId, ct);
+		if (schedule is null)
+		{
+			return null;
+		}
+
+		schedule.IsActive = isActive;
+		await context.SaveChangesAsync(ct);
+		return isActive;
+	}
 }

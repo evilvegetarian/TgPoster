@@ -1,0 +1,139 @@
+using Hangfire;
+using TgPoster.Worker.Domain.UseCases.BotInbox.Ui;
+using SenderWorker = TgPoster.Worker.Domain.UseCases.SenderMessageWorker.SenderMessageWorker;
+
+namespace TgPoster.Worker.Domain.UseCases.BotInbox.Modules;
+
+internal sealed class PostActionsBotModule(
+	IBotInboxStorage storage,
+	PendingBotPostStore pendingStore,
+	InboxBotModule inboxModule,
+	IBackgroundJobClient backgroundJobClient,
+	BotUiClient ui,
+	TimeProvider timeProvider
+) : IBotCallbackModule
+{
+	public string RoutePrefix => BotNavigation.PostRoute;
+
+	public async Task HandleCallbackAsync(BotCallbackContext ctx, CancellationToken ct)
+	{
+		switch (ctx.Data.Action)
+		{
+			case "sel":
+			{
+				await HandleSelectScheduleAsync(ctx, ct);
+				return;
+			}
+			case "can":
+			{
+				var pendingId = ctx.Data.Arg(0);
+				if (!string.IsNullOrEmpty(pendingId))
+				{
+					pendingStore.TryTake(ctx.Bot.BotId, pendingId, out _);
+				}
+
+				await ui.EditHtmlAsync(
+					ctx.BotClient,
+					ctx.ChatId,
+					ctx.MessageId,
+					"❌ Добавление поста отменено.",
+					ct: ct);
+				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Отменено", ct: ct);
+				return;
+			}
+			case "del" when ctx.Data.TryGetGuidArg(0, out var messageId):
+			{
+				var deleted = await storage.DeletePendingMessageAsync(ctx.Bot.BotId, messageId, ct);
+				if (deleted)
+				{
+					await ui.EditHtmlAsync(
+						ctx.BotClient,
+						ctx.ChatId,
+						ctx.MessageId,
+						"🗑 Пост удалён из очереди.",
+						ct: ct);
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост удалён", ct: ct);
+				}
+				else
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост уже отправлен или удалён", true, ct);
+				}
+
+				return;
+			}
+			case "now" when ctx.Data.TryGetGuidArg(0, out var immediateMessageId):
+			{
+				var prepared = await storage.PrepareMessageForImmediateSendAsync(
+					ctx.Bot.BotId,
+					immediateMessageId,
+					timeProvider.GetUtcNow().AddSeconds(-1),
+					ct);
+				if (prepared)
+				{
+					backgroundJobClient.Enqueue<SenderWorker>(w => w.SendMessageAsync(immediateMessageId));
+					await ui.EditHtmlAsync(
+						ctx.BotClient,
+						ctx.ChatId,
+						ctx.MessageId,
+						"⚡ Пост отправляется в канал…",
+						ct: ct);
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост отправляется", ct: ct);
+				}
+				else
+				{
+					await ui.AnswerCallbackAsync(
+						ctx.BotClient,
+						ctx.Callback.Id,
+						"Пост уже отправлен, удалён или расписание на паузе",
+						true,
+						ct);
+				}
+
+				return;
+			}
+			default:
+				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Некорректная кнопка", true, ct);
+				return;
+		}
+	}
+
+	private async Task HandleSelectScheduleAsync(BotCallbackContext ctx, CancellationToken ct)
+	{
+		var pendingId = ctx.Data.Arg(0);
+		if (string.IsNullOrEmpty(pendingId) || !ctx.Data.TryGetGuidArg(1, out var scheduleId))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Некорректная кнопка", true, ct);
+			return;
+		}
+
+		if (!pendingStore.TryTake(ctx.Bot.BotId, pendingId, out var post) || post is null)
+		{
+			await ui.EditHtmlAsync(
+				ctx.BotClient,
+				ctx.ChatId,
+				ctx.MessageId,
+				"⚠️ Пост устарел или уже обработан. Перешлите его ещё раз.",
+				ct: ct);
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост устарел", true, ct);
+			return;
+		}
+
+		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+		var result = await inboxModule.SavePostToScheduleAsync(
+			ctx.Bot.BotId,
+			scheduleId,
+			post.RawText,
+			post.Entities,
+			post.Media,
+			settings,
+			ct);
+
+		var (text, markup) = InboxBotModule.FormatSaveResultMessage(result, settings);
+		await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
+
+		var alert = result.Status == SavePostStatus.Success
+			? "Пост добавлен"
+			: "Не удалось добавить пост";
+		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, alert, result.Status != SavePostStatus.Success, ct);
+	}
+}

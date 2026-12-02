@@ -223,4 +223,47 @@ public interface IBotInboxStorage
 		DateTimeOffset sendAt,
 		CancellationToken ct
 	);
+
+	/// <summary>
+	///     Возвращает статистику очередей по всем расписаниям бота
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="now"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<Dictionary<Guid, BotScheduleQueueStats>> GetBotQueueStatsAsync(
+		Guid botId,
+		DateTimeOffset now,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	///     Возвращает статистику очереди указанного расписания бота
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="scheduleId"></param>
+	/// <param name="now"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<BotScheduleQueueStats> GetScheduleQueueStatsAsync(
+		Guid botId,
+		Guid scheduleId,
+		DateTimeOffset now,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	///     Изменяет признак активности расписания (пауза или возобновление)
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="scheduleId"></param>
+	/// <param name="isActive"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool?> SetScheduleActiveAsync(
+		Guid botId,
+		Guid scheduleId,
+		bool isActive,
+		CancellationToken ct
+	);
 }
