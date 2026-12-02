@@ -111,4 +111,40 @@ public sealed class BotScheduleTimeHelperShould
 		backToLocal.ShouldContainKey(DayOfWeek.Sunday);
 		backToLocal[DayOfWeek.Sunday].ShouldBe([new TimeOnly(23, 0)]);
 	}
+
+	[Theory]
+	[InlineData(0, "выкл")]
+	[InlineData(-5, "выкл")]
+	[InlineData(15, "±15 мин")]
+	public void FormatTimeJitterCorrectly(int minutes, string expected)
+	{
+		BotScheduleTimeHelper.FormatTimeJitter(minutes).ShouldBe(expected);
+	}
+
+	[Theory]
+	[InlineData("0", true, 0)]
+	[InlineData("выкл", true, 0)]
+	[InlineData("off", true, 0)]
+	[InlineData("15", true, 15)]
+	[InlineData("±15 мин", true, 15)]
+	[InlineData("+-10m", true, 10)]
+	[InlineData("+60", true, 60)]
+	[InlineData("-5", false, 0)]
+	[InlineData("61", false, 0)]
+	[InlineData("abc", false, 0)]
+	public void ParseTimeJitter(string input, bool expectedSuccess, int expectedMinutes)
+	{
+		var ok = BotScheduleTimeHelper.TryParseTimeJitter(input, out var minutes, out var error);
+
+		ok.ShouldBe(expectedSuccess);
+		if (expectedSuccess)
+		{
+			error.ShouldBeNull();
+			minutes.ShouldBe(expectedMinutes);
+		}
+		else
+		{
+			error.ShouldNotBeNullOrWhiteSpace();
+		}
+	}
 }

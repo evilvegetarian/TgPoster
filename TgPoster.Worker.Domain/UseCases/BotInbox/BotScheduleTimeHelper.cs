@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Shared.Services;
 
 namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
@@ -30,6 +31,61 @@ internal static partial class BotScheduleTimeHelper
 
 	[GeneratedRegex(@"^(\d{1,4})\s*(ч|h|час|часа|часов|м|m|мин|min)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex StepUnitRegex();
+
+	[GeneratedRegex(@"^(?:±|\+-|\+)?\s*(\d{1,3})\s*(?:м|мин|m|min)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	private static partial Regex JitterRegex();
+
+	/// <summary>
+	///     Форматирует случайный разброс времени публикации в человекочитаемую строку
+	/// </summary>
+	/// <param name="minutes"></param>
+	/// <returns></returns>
+	public static string FormatTimeJitter(int minutes) =>
+		minutes <= 0 ? "выкл" : $"±{minutes} мин";
+
+	/// <summary>
+	///     Разбирает пользовательский ввод разброса времени публикации (от 0 до 60 минут)
+	/// </summary>
+	/// <param name="input"></param>
+	/// <param name="minutes"></param>
+	/// <param name="error"></param>
+	/// <returns></returns>
+	public static bool TryParseTimeJitter(string? input, out int minutes, out string? error)
+	{
+		minutes = 0;
+		error = null;
+
+		if (string.IsNullOrWhiteSpace(input))
+		{
+			error = $"Укажите целое число от 0 до {TimePostingService.MaxTimeJitterMinutes} (например: 15 или 0 для отключения)";
+			return false;
+		}
+
+		var trimmed = input.Trim();
+		if (string.Equals(trimmed, "выкл", StringComparison.OrdinalIgnoreCase)
+		    || string.Equals(trimmed, "off", StringComparison.OrdinalIgnoreCase))
+		{
+			minutes = 0;
+			return true;
+		}
+
+		var match = JitterRegex().Match(trimmed);
+		if (!match.Success
+		    || !int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+		{
+			error = $"Некорректное значение. Укажите число от 0 до {TimePostingService.MaxTimeJitterMinutes} (например: 15 или ±10 мин)";
+			return false;
+		}
+
+		if (parsed < 0 || parsed > TimePostingService.MaxTimeJitterMinutes)
+		{
+			error = $"Разброс должен быть от 0 до {TimePostingService.MaxTimeJitterMinutes} минут";
+			return false;
+		}
+
+		minutes = parsed;
+		return true;
+	}
 
 	/// <summary>
 	///     Форматирует смещение часового пояса в человекочитаемую строку (например, UTC+3)

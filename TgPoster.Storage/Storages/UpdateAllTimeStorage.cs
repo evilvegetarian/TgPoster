@@ -31,6 +31,14 @@ internal sealed class UpdateAllTimeStorage(PosterContext context) : IUpdateAllTi
 			.ToDictionaryAsync(x => x.DayOfWeek, d => d.TimePostings.ToList(), ct);
 	}
 
+	public Task<int> GetTimeJitterMinutesAsync(Guid scheduleId, CancellationToken ct)
+	{
+		return context.Schedules
+			.Where(x => x.Id == scheduleId)
+			.Select(x => x.TimeJitterMinutes)
+			.FirstOrDefaultAsync(ct);
+	}
+
 	public async Task UpdateTimeAsync(List<Guid> messageIds, List<DateTimeOffset> times, CancellationToken ct)
 	{
 		var entities = await context.Messages

@@ -23,7 +23,7 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 			.AsNoTracking()
 			.Where(x => x.TelegramBotId == botId && x.IsActive)
 			.OrderBy(x => x.Name)
-			.Select(x => new BotInboxScheduleItem(x.Id, x.Name, x.ChannelName))
+			.Select(x => new BotInboxScheduleItem(x.Id, x.Name, x.ChannelName, x.TimeJitterMinutes))
 			.ToListAsync(ct);
 	}
 
@@ -39,7 +39,8 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				x.ChannelName,
 				x.IsActive,
 				x.SignatureFooter,
-				x.SignatureEnabled))
+				x.SignatureEnabled,
+				x.TimeJitterMinutes))
 			.ToListAsync(ct);
 	}
 
@@ -48,7 +49,7 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		return context.Schedules
 			.AsNoTracking()
 			.Where(x => x.TelegramBotId == botId && x.Id == scheduleId && x.IsActive)
-			.Select(x => new BotInboxScheduleItem(x.Id, x.Name, x.ChannelName))
+			.Select(x => new BotInboxScheduleItem(x.Id, x.Name, x.ChannelName, x.TimeJitterMinutes))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -63,7 +64,8 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				x.ChannelName,
 				x.IsActive,
 				x.SignatureFooter,
-				x.SignatureEnabled))
+				x.SignatureEnabled,
+				x.TimeJitterMinutes))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -206,6 +208,24 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 
 		schedule.SignatureFooter = signatureFooter;
 		schedule.SignatureEnabled = signatureEnabled;
+		await context.SaveChangesAsync(ct);
+	}
+
+	public async Task UpdateScheduleTimeJitterAsync(
+		Guid botId,
+		Guid scheduleId,
+		int timeJitterMinutes,
+		CancellationToken ct
+	)
+	{
+		var schedule = await context.Schedules
+			.FirstOrDefaultAsync(x => x.Id == scheduleId && x.TelegramBotId == botId, ct);
+		if (schedule is null)
+		{
+			return;
+		}
+
+		schedule.TimeJitterMinutes = timeJitterMinutes;
 		await context.SaveChangesAsync(ct);
 	}
 

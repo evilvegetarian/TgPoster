@@ -6,6 +6,7 @@ using Shouldly;
 using TgPoster.API.Domain.ConfigModels;
 using TgPoster.API.Domain.UseCases.Schedules.CreateSchedule;
 using TgPoster.API.Domain.UseCases.Schedules.UpdateSchedule;
+using TgPoster.Exceptions.BadRequest;
 using TgPoster.Exceptions.NotFound;
 
 namespace TgPoster.API.Domain.Tests.Schedule;
@@ -54,7 +55,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await Should.ThrowAsync<YouTubeAccountNotFoundException>(() => sut.Handle(command, CancellationToken.None));
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(),
-			It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<bool?>(),
+			It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<bool?>(), It.IsAny<int?>(),
 			It.IsAny<CancellationToken>()), Times.Never);
 	}
 
@@ -70,6 +71,34 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await sut.Handle(command, CancellationToken.None);
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, command.Name, command.YouTubeAccountId,
-			null, null, null, It.IsAny<CancellationToken>()), Times.Once);
+			null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(15)]
+	[InlineData(60)]
+	public async Task UpdateSavesValidTimeJitter(int jitterMinutes)
+	{
+		var command = new UpdateScheduleCommand(Guid.NewGuid(), null, null, null, null, null, jitterMinutes);
+		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
+
+		await sut.Handle(command, CancellationToken.None);
+
+		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, null, null,
+			null, null, null, jitterMinutes, It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Theory]
+	[InlineData(-1)]
+	[InlineData(61)]
+	public async Task UpdateThrowsInvalidTimeJitter_WhenOutOfRange(int jitterMinutes)
+	{
+		var command = new UpdateScheduleCommand(Guid.NewGuid(), null, null, null, null, null, jitterMinutes);
+		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
+
+		await Should.ThrowAsync<InvalidTimeJitterException>(() => sut.Handle(command, CancellationToken.None));
+
+		updateStorage.VerifyNoOtherCalls();
 	}
 }

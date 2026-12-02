@@ -121,7 +121,7 @@ public class ScheduleController(ISender sender) : ControllerBase
 	)
 	{
 		await sender.Send(new UpdateScheduleCommand(id, request.Name, request.YouTubeAccountId, request.TelegramBotId,
-			request.SignatureFooter, request.SignatureEnabled), ct);
+			request.SignatureFooter, request.SignatureEnabled, request.TimeJitterMinutes), ct);
 		return NoContent();
 	}
 }

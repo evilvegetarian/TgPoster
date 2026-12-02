@@ -71,6 +71,11 @@ public sealed record ScheduleResponse
 	///     Признак того, что подпись добавляется к постам
 	/// </summary>
 	public required bool SignatureEnabled { get; init; }
+
+	/// <summary>
+	///     Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)
+	/// </summary>
+	public required int TimeJitterMinutes { get; init; }
 }
 
 public sealed record ScheduleListResponse

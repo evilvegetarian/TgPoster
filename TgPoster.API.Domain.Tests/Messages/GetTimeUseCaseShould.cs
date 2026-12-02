@@ -35,6 +35,30 @@ public sealed class GetTimeUseCaseShould
 		var response = await sut.Handle(new GetTimeCommand(scheduleId), CancellationToken.None);
 
 		response.PostingTimes.ShouldNotBeEmpty();
+		storage.Verify(x => x.GetTimeJitterMinutesAsync(scheduleId, It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task ApplyScheduleTimeJitter_WhenCalculatingTimes()
+	{
+		var scheduleId = Guid.NewGuid();
+		storage.Setup(x => x.ExistScheduleAsync(scheduleId, userId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(true);
+		storage.Setup(x => x.GetTime(scheduleId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(DateTimeOffset.UtcNow.AddDays(1));
+		storage.Setup(x => x.GetScheduleTimeAsync(scheduleId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(Enum.GetValues<DayOfWeek>().ToDictionary(x => x, _ => new List<TimeOnly> { new(12, 0) }));
+		storage.Setup(x => x.GetTimeJitterMinutesAsync(scheduleId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(15);
+
+		var response = await sut.Handle(new GetTimeCommand(scheduleId), CancellationToken.None);
+
+		response.PostingTimes.ShouldNotBeEmpty();
+		foreach (var dt in response.PostingTimes)
+		{
+			var slotBase = new DateTimeOffset(dt.UtcDateTime.Date, TimeSpan.Zero).AddHours(12);
+			dt.ShouldBeInRange(slotBase.AddMinutes(-15), slotBase.AddMinutes(15));
+		}
 	}
 
 	[Fact]

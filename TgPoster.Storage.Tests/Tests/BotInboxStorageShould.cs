@@ -210,4 +210,21 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 		reloaded.Status.ShouldBe(MessageStatus.InHandle);
 		reloaded.TimePosting.ShouldBe(sendAt, TimeSpan.FromMilliseconds(1));
 	}
+
+	[Fact]
+	public async Task UpdateScheduleTimeJitterAsync_ShouldPersistAndReadInDetailsAndActiveSchedule()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(true).CreateAsync(ct);
+
+		await sut.UpdateScheduleTimeJitterAsync(bot.Id, schedule.Id, 20, ct);
+
+		var details = await sut.GetScheduleDetailsAsync(bot.Id, schedule.Id, ct);
+		details.ShouldNotBeNull();
+		details.TimeJitterMinutes.ShouldBe(20);
+
+		var active = await sut.GetActiveScheduleAsync(bot.Id, schedule.Id, ct);
+		active.ShouldNotBeNull();
+		active.TimeJitterMinutes.ShouldBe(20);
+	}
 }

@@ -12,6 +12,8 @@ public interface ICreateMessagesFromFilesUseCaseStorage
 		CancellationToken ct
 	);
 
+	Task<int> GetTimeJitterMinutesAsync(Guid scheduleId, CancellationToken ct);
+
 	Task CreateMessagesAsync(
 		Guid requestScheduleId,
 		List<MediaFileResult> files,

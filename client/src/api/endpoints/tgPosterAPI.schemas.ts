@@ -1870,6 +1870,7 @@ export interface ScheduleResponse {
   /** @nullable */
   signatureFooter?: string | null;
   signatureEnabled: boolean;
+  timeJitterMinutes: number;
 }
 
 /**
@@ -2384,6 +2385,13 @@ export interface UpdateScheduleRequest {
    * @nullable
    */
   signatureEnabled?: boolean | null;
+  /**
+   * Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)
+   * @minimum 0
+   * @maximum 60
+   * @nullable
+   */
+  timeJitterMinutes?: number | null;
 }
 
 /**

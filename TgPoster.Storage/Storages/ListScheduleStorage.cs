@@ -26,7 +26,8 @@ internal sealed class ListScheduleStorage(PosterContext context) : IListSchedule
 					x.Messages.Count(m => m.Status == MessageStatus.Register && m.TimePosting > DateTime.Now),
 				LastPostDate = x.Messages.Max(m => (DateTimeOffset?)m.TimePosting),
 				SignatureFooter = x.SignatureFooter,
-				SignatureEnabled = x.SignatureEnabled
+				SignatureEnabled = x.SignatureEnabled,
+				TimeJitterMinutes = x.TimeJitterMinutes
 			}).ToListAsync(ct);
 	}
 }

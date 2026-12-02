@@ -112,6 +112,21 @@ public interface IBotInboxStorage
 	);
 
 	/// <summary>
+	///     Обновляет случайный разброс времени публикации расписания в минутах
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="scheduleId"></param>
+	/// <param name="timeJitterMinutes"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task UpdateScheduleTimeJitterAsync(
+		Guid botId,
+		Guid scheduleId,
+		int timeJitterMinutes,
+		CancellationToken ct
+	);
+
+	/// <summary>
 	///     Возвращает занятые времена публикаций расписания после указанного момента
 	/// </summary>
 	/// <param name="scheduleId"></param>

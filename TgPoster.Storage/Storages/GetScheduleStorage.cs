@@ -24,7 +24,8 @@ internal sealed class GetScheduleStorage(PosterContext context) : IGetScheduleSt
 				PendingPostCount =
 					x.Messages.Count(m => m.Status == MessageStatus.Register && m.TimePosting > DateTime.Now),
 				SignatureFooter = x.SignatureFooter,
-				SignatureEnabled = x.SignatureEnabled
+				SignatureEnabled = x.SignatureEnabled,
+				TimeJitterMinutes = x.TimeJitterMinutes
 			})
 			.FirstOrDefaultAsync(ct);
 	}

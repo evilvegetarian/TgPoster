@@ -28,6 +28,14 @@ internal sealed class ApproveMessagesStorage(PosterContext context) : IApproveMe
 			.ToDictionaryAsync(x => x.DayOfWeek, x => x.TimePostings.OrderBy(time => time).ToList(), ct);
 	}
 
+	public Task<int> GetTimeJitterMinutesAsync(Guid scheduleId, CancellationToken ct)
+	{
+		return context.Schedules
+			.Where(x => x.Id == scheduleId)
+			.Select(x => x.TimeJitterMinutes)
+			.FirstOrDefaultAsync(ct);
+	}
+
 	public Task<List<DateTimeOffset>> GetOccupiedTimesAsync(Guid scheduleId, DateTimeOffset from, CancellationToken ct)
 	{
 		return context.Messages

@@ -1742,6 +1742,11 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Property<Guid>("TelegramBotId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("TimeJitterMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTimeOffset?>("Updated")
                         .HasColumnType("timestamp with time zone");
 

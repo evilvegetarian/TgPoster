@@ -41,6 +41,14 @@ internal sealed class CreateMessagesFromFilesUseCaseStorage(PosterContext contex
 			.ToDictionaryAsync(x => x.DayOfWeek, x => x.TimePostings.ToList(), ct);
 	}
 
+	public Task<int> GetTimeJitterMinutesAsync(Guid scheduleId, CancellationToken ct)
+	{
+		return context.Schedules
+			.Where(x => x.Id == scheduleId)
+			.Select(x => x.TimeJitterMinutes)
+			.FirstOrDefaultAsync(ct);
+	}
+
 	public async Task CreateMessagesAsync(
 		Guid scheduleId,
 		List<MediaFileResult> files,

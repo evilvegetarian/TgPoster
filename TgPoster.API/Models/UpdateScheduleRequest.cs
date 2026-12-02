@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Shared.Services;
 
 namespace TgPoster.API.Models;
 
@@ -34,4 +35,10 @@ public sealed class UpdateScheduleRequest
 	///     Признак того, что подпись добавляется к постам (опционально)
 	/// </summary>
 	public bool? SignatureEnabled { get; init; }
+
+	/// <summary>
+	///     Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)
+	/// </summary>
+	[Range(0, TimePostingService.MaxTimeJitterMinutes)]
+	public int? TimeJitterMinutes { get; init; }
 }

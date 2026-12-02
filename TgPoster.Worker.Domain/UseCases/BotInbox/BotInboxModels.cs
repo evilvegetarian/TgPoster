@@ -4,7 +4,7 @@ namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
 public sealed record BotPollingTarget(Guid BotId, string EncryptedToken, long OwnerChatId, string Name);
 
-public sealed record BotInboxScheduleItem(Guid Id, string Name, string ChannelName);
+public sealed record BotInboxScheduleItem(Guid Id, string Name, string ChannelName, int TimeJitterMinutes = 0);
 
 public sealed record BotScheduleDetails(
 	Guid Id,
@@ -12,7 +12,8 @@ public sealed record BotScheduleDetails(
 	string ChannelName,
 	bool IsActive,
 	string? SignatureFooter,
-	bool SignatureEnabled
+	bool SignatureEnabled,
+	int TimeJitterMinutes = 0
 );
 
 public sealed record BotScheduleShuffleSlot(

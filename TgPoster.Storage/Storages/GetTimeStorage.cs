@@ -27,4 +27,12 @@ internal sealed class GetTimeStorage(PosterContext context) : IGetTimeStorage
 			.Where(x => x.ScheduleId == scheduleId)
 			.ToDictionaryAsync(x => x.DayOfWeek, x => x.TimePostings.ToList(), ct);
 	}
+
+	public Task<int> GetTimeJitterMinutesAsync(Guid scheduleId, CancellationToken ct)
+	{
+		return context.Schedules
+			.Where(x => x.Id == scheduleId)
+			.Select(x => x.TimeJitterMinutes)
+			.FirstOrDefaultAsync(ct);
+	}
 }

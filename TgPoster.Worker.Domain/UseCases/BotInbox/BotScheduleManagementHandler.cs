@@ -181,11 +181,29 @@ internal sealed class BotScheduleManagementHandler(
 			return true;
 		}
 
+		if (TryParseGuidSuffix(data, "mgj:", out var mgjId))
+		{
+			await ShowJitterMenuAsync(botClient, bot, chatId, message.MessageId, callback.Id, mgjId, ct);
+			return true;
+		}
+
+		if (data.StartsWith("mjs:", StringComparison.Ordinal))
+		{
+			await HandleSetJitterPresetAsync(botClient, bot, chatId, message.MessageId, callback, data, ct);
+			return true;
+		}
+
+		if (TryParseGuidSuffix(data, "mjc:", out var mjcId))
+		{
+			await HandleStartJitterInputAsync(botClient, bot, chatId, callback, mjcId, ct);
+			return true;
+		}
+
 		return false;
 	}
 
 	/// <summary>
-	///     Обрабатывает текстовый ввод пользователя для настройки дней/времени или подписи канала
+	///     Обрабатывает текстовый ввод пользователя для настройки дней/времени, подписи канала или сдвига времени
 	/// </summary>
 	/// <param name="botClient"></param>
 	/// <param name="bot"></param>
@@ -208,6 +226,9 @@ internal sealed class BotScheduleManagementHandler(
 				break;
 			case BotInputKind.SignatureText:
 				await HandleSignatureInputAsync(botClient, bot, message, state, ct);
+				break;
+			case BotInputKind.TimeJitter:
+				await HandleJitterInputAsync(botClient, bot, message, state, ct);
 				break;
 		}
 	}
@@ -433,7 +454,8 @@ internal sealed class BotScheduleManagementHandler(
 				return RecalculateOutcome.EmptyQueue(details.Name);
 			}
 
-			var times = timePostingService.GetTimeForPosting(messageIds.Count, utcGrid, now.Add(OverdueMargin));
+			var times = timePostingService.GetTimeForPosting(
+				messageIds.Count, utcGrid, now.Add(OverdueMargin), details.TimeJitterMinutes);
 			var updates = messageIds
 				.Zip(times, (id, time) => (id, time))
 				.ToList();
@@ -656,6 +678,151 @@ internal sealed class BotScheduleManagementHandler(
 		await SafeAnswerCallbackAsync(botClient, callback.Id, "Подпись очищена", ct: ct);
 	}
 
+	private async Task ShowJitterMenuAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		int messageId,
+		string callbackId,
+		Guid scheduleId,
+		CancellationToken ct
+	)
+	{
+		var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await SafeAnswerCallbackAsync(botClient, callbackId, "Расписание не найдено", true, ct);
+			return;
+		}
+
+		await SafeEditMessageAsync(
+			botClient,
+			chatId,
+			messageId,
+			BuildJitterMenuText(details),
+			BuildJitterMenuKeyboard(details.Id),
+			ct);
+		await SafeAnswerCallbackAsync(botClient, callbackId, ct: ct);
+	}
+
+	private async Task HandleSetJitterPresetAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		int messageId,
+		CallbackQuery callback,
+		string data,
+		CancellationToken ct
+	)
+	{
+		var parts = data.Split(':', StringSplitOptions.RemoveEmptyEntries);
+		if (parts.Length != 3
+		    || !Guid.TryParseExact(parts[1], "N", out var scheduleId)
+		    || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var minutes)
+		    || minutes > TimePostingService.MaxTimeJitterMinutes)
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Некорректная кнопка", true, ct);
+			return;
+		}
+
+		var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Расписание не найдено", true, ct);
+			return;
+		}
+
+		await storage.UpdateScheduleTimeJitterAsync(bot.BotId, scheduleId, minutes, ct);
+		var updated = details with { TimeJitterMinutes = minutes };
+
+		await SafeEditMessageAsync(
+			botClient,
+			chatId,
+			messageId,
+			BuildJitterMenuText(updated),
+			BuildJitterMenuKeyboard(scheduleId),
+			ct);
+
+		var notice = minutes == 0 ? "Сдвиг времени выключен" : $"Сдвиг времени: ±{minutes} мин";
+		await SafeAnswerCallbackAsync(botClient, callback.Id, notice, ct: ct);
+	}
+
+	private async Task HandleStartJitterInputAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		CallbackQuery callback,
+		Guid scheduleId,
+		CancellationToken ct
+	)
+	{
+		var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Расписание не найдено", true, ct);
+			return;
+		}
+
+		stateStore.Set(bot.BotId, chatId, BotInputKind.TimeJitter, scheduleId);
+
+		await botClient.SendMessage(
+			chatId,
+			$"🎲 Введите случайный сдвиг времени для «{details.Name}» в минутах "
+			+ $"(от 0 до {TimePostingService.MaxTimeJitterMinutes}, например `15` или `0` чтобы выключить):",
+			replyMarkup: BuildCancelKeyboard(),
+			cancellationToken: ct);
+		await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
+	}
+
+	private async Task HandleJitterInputAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		Message message,
+		BotConversationState state,
+		CancellationToken ct
+	)
+	{
+		if (state.ScheduleId is not { } scheduleId)
+		{
+			stateStore.Clear(bot.BotId, message.Chat.Id);
+			return;
+		}
+
+		if (!BotScheduleTimeHelper.TryParseTimeJitter(message.Text, out var minutes, out var error))
+		{
+			await botClient.SendMessage(
+				message.Chat.Id,
+				$"⚠️ {error}",
+				replyMarkup: BuildCancelKeyboard(),
+				cancellationToken: ct);
+			return;
+		}
+
+		stateStore.Clear(bot.BotId, message.Chat.Id);
+
+		var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await botClient.SendMessage(message.Chat.Id, "⚠️ Расписание не найдено", cancellationToken: ct);
+			return;
+		}
+
+		await storage.UpdateScheduleTimeJitterAsync(bot.BotId, scheduleId, minutes, ct);
+
+		var keyboard = new InlineKeyboardMarkup([
+			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", $"mgr:{scheduleId:N}")],
+			[InlineKeyboardButton.WithCallbackData("🛠 К управлению", $"mng:{scheduleId:N}")]
+		]);
+
+		var label = BotScheduleTimeHelper.FormatTimeJitter(minutes);
+		await botClient.SendMessage(
+			message.Chat.Id,
+			$"✅ Сдвиг времени для «{details.Name}»: {label}\n"
+			+ "Новое значение будет применяться к новым постам и при пересчёте очереди.",
+			replyMarkup: keyboard,
+			cancellationToken: ct);
+	}
+
 	private async Task HandleDayTimesInputAsync(
 		ITelegramBotClient botClient,
 		BotPollingTarget bot,
@@ -800,10 +967,11 @@ internal sealed class BotScheduleManagementHandler(
 		var signature = details.SignatureEnabled && !string.IsNullOrWhiteSpace(details.SignatureFooter)
 			? "включена"
 			: string.IsNullOrWhiteSpace(details.SignatureFooter) ? "не задана" : "выключена";
+		var jitter = BotScheduleTimeHelper.FormatTimeJitter(details.TimeJitterMinutes);
 		var tz = BotScheduleTimeHelper.FormatOffset(offsetMinutes);
 
 		return $"🛠 «{details.Name}» ({details.ChannelName})\n"
-		       + $"Статус: {status} | Подпись: {signature} | Пояс: {tz}\n\n"
+		       + $"Статус: {status} | Подпись: {signature} | Сдвиг: {jitter} | Пояс: {tz}\n\n"
 		       + $"{BotScheduleTimeHelper.FormatScheduleGrid(localGrid)}";
 	}
 
@@ -812,6 +980,7 @@ internal sealed class BotScheduleManagementHandler(
 		List<InlineKeyboardButton[]> rows =
 		[
 			[InlineKeyboardButton.WithCallbackData("🕒 Настроить дни и время", $"mgd:{scheduleId:N}")],
+			[InlineKeyboardButton.WithCallbackData("🎲 Сдвиг времени (±мин)", $"mgj:{scheduleId:N}")],
 			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", $"mgr:{scheduleId:N}")],
 			[InlineKeyboardButton.WithCallbackData("🔀 Перемешать очередь", $"mgs:{scheduleId:N}")],
 			[InlineKeyboardButton.WithCallbackData("✍️ Подпись канала", $"mgt:{scheduleId:N}")]
@@ -901,6 +1070,31 @@ internal sealed class BotScheduleManagementHandler(
 		rows.Add([InlineKeyboardButton.WithCallbackData("⬅️ Назад", $"mng:{details.Id:N}")]);
 		return new InlineKeyboardMarkup(rows);
 	}
+
+	private static string BuildJitterMenuText(BotScheduleDetails details)
+	{
+		var label = BotScheduleTimeHelper.FormatTimeJitter(details.TimeJitterMinutes);
+		return $"🎲 Сдвиг времени «{details.Name}»\n"
+		       + $"Текущее значение: {label}\n\n"
+		       + $"Новые посты сдвигаются случайно в пределах ±N минут от слота (максимум {TimePostingService.MaxTimeJitterMinutes} мин, соседние слоты не перекрываются).";
+	}
+
+	private static InlineKeyboardMarkup BuildJitterMenuKeyboard(Guid scheduleId) =>
+		new([
+			[
+				InlineKeyboardButton.WithCallbackData("Выкл (0)", $"mjs:{scheduleId:N}:0"),
+				InlineKeyboardButton.WithCallbackData("±5 мин", $"mjs:{scheduleId:N}:5"),
+				InlineKeyboardButton.WithCallbackData("±10 мин", $"mjs:{scheduleId:N}:10"),
+				InlineKeyboardButton.WithCallbackData("±15 мин", $"mjs:{scheduleId:N}:15")
+			],
+			[
+				InlineKeyboardButton.WithCallbackData("±20 мин", $"mjs:{scheduleId:N}:20"),
+				InlineKeyboardButton.WithCallbackData("±30 мин", $"mjs:{scheduleId:N}:30"),
+				InlineKeyboardButton.WithCallbackData("✏️ Своё", $"mjc:{scheduleId:N}")
+			],
+			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", $"mgr:{scheduleId:N}")],
+			[InlineKeyboardButton.WithCallbackData("⬅️ Назад", $"mng:{scheduleId:N}")]
+		]);
 
 	private static InlineKeyboardMarkup BuildCancelKeyboard() =>
 		new(InlineKeyboardButton.WithCallbackData("❌ Отмена", "inp:cancel"));

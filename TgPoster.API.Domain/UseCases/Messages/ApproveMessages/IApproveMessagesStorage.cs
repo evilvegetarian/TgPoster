@@ -20,6 +20,14 @@ public interface IApproveMessagesStorage
 	Task<Dictionary<DayOfWeek, List<TimeOnly>>> GetScheduleTimeAsync(Guid scheduleId, CancellationToken ct);
 
 	/// <summary>
+	/// Случайный разброс времени публикации расписания в минутах
+	/// </summary>
+	/// <param name="scheduleId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<int> GetTimeJitterMinutesAsync(Guid scheduleId, CancellationToken ct);
+
+	/// <summary>
 	/// Время запланированных и отправляемых постов расписания позже указанного момента
 	/// </summary>
 	/// <param name="scheduleId"></param>

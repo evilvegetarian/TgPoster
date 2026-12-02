@@ -41,6 +41,9 @@ internal class ScheduleConfiguration : BaseEntityConfiguration<Schedule>
 		builder.Property(x => x.SignatureEnabled)
 			.HasDefaultValue(false);
 
+		builder.Property(x => x.TimeJitterMinutes)
+			.HasDefaultValue(0);
+
 		builder.HasOne(x => x.TelegramBot)
 			.WithMany(x => x.Schedules)
 			.HasForeignKey(x => x.TelegramBotId);

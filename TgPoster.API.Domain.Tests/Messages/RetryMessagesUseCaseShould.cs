@@ -163,6 +163,39 @@ public sealed class RetryMessagesUseCaseShould
 		VerifyNotRescheduled();
 	}
 
+	[Fact]
+	public async Task UseScheduleTimeJitterAndLookBackOccupiedTimes_WhenRetryingToNextFreeSlot()
+	{
+		var scheduleId = Guid.NewGuid();
+		var failed = Failed(scheduleId, DateTimeOffset.UtcNow.AddHours(-1));
+		SetupMessages(failed);
+		storage
+			.Setup(x => x.GetScheduleTimeAsync(scheduleId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(EveryDaySchedule);
+		storage
+			.Setup(x => x.GetTimeJitterMinutesAsync(scheduleId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(20);
+		DateTimeOffset? occupiedFrom = null;
+		storage
+			.Setup(x => x.GetOccupiedTimesAsync(scheduleId, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync((Guid _, DateTimeOffset value, CancellationToken _) =>
+			{
+				occupiedFrom = value;
+				return [];
+			});
+		CaptureRescheduled();
+		var before = DateTimeOffset.UtcNow;
+
+		var result = await sut.Handle(
+			new RetryMessagesCommand([failed.Id], RetryMode.NextFreeSlot),
+			CancellationToken.None);
+
+		var after = DateTimeOffset.UtcNow;
+		occupiedFrom.ShouldNotBeNull();
+		occupiedFrom.Value.ShouldBeInRange(before.AddMinutes(-20), after.AddMinutes(-20));
+		result.Items.ShouldHaveSingleItem().Id.ShouldBe(failed.Id);
+	}
+
 	private static RetryMessageInfo Failed(Guid scheduleId, DateTimeOffset timePosting) =>
 		new(Guid.NewGuid(), scheduleId, true, timePosting);
 

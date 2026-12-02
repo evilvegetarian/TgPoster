@@ -45,6 +45,11 @@ public sealed class Schedule : BaseEntity
 	public bool SignatureEnabled { get; set; }
 
 	/// <summary>
+	///     Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)
+	/// </summary>
+	public int TimeJitterMinutes { get; set; }
+
+	/// <summary>
 	///     Канал на который будет отправляться сообщения
 	/// </summary>
 	public Guid? YouTubeAccountId { get; set; }

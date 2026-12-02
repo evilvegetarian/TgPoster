@@ -63,6 +63,11 @@ public sealed class BotScheduleManagementHandlerShould
 			.Callback<Guid, Guid, string?, bool, CancellationToken>((_, _, footer, enabled, _) =>
 				scheduleDetails = scheduleDetails with { SignatureFooter = footer, SignatureEnabled = enabled })
 			.Returns(Task.CompletedTask);
+		storage.Setup(s => s.UpdateScheduleTimeJitterAsync(
+				botId, scheduleId, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+			.Callback<Guid, Guid, int, CancellationToken>((_, _, minutes, _) =>
+				scheduleDetails = scheduleDetails with { TimeJitterMinutes = minutes })
+			.Returns(Task.CompletedTask);
 		storage.Setup(s => s.GetPlannedMessageIdsAsync(scheduleId, It.IsAny<DateTimeOffset>(),
 				It.IsAny<CancellationToken>()))
 			.ReturnsAsync(() => plannedIds);
@@ -246,6 +251,66 @@ public sealed class BotScheduleManagementHandlerShould
 
 		stateStore.TryGet(botId, OwnerChatId, out _).ShouldBeTrue();
 		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("максимум 1024");
+	}
+
+	[Fact]
+	public async Task ShowJitterInCardAndConfigureViaMenuPresetsAndManualInput()
+	{
+		scheduleDetails = scheduleDetails with { TimeJitterMinutes = 10 };
+
+		await sut.OpenManageMenuAsync(botClient.Object, bot, OwnerChatId, CancellationToken.None);
+		sentMessages.Last().Text.ShouldContain("Сдвиг: ±10 мин");
+
+		await sut.TryHandleCallbackAsync(botClient.Object, bot, CreateCallback($"mgj:{scheduleId:N}"),
+			CancellationToken.None);
+		editedMessages.Last().Text.ShouldContain("Текущее значение: ±10 мин");
+
+		await sut.TryHandleCallbackAsync(botClient.Object, bot, CreateCallback($"mjs:{scheduleId:N}:15"),
+			CancellationToken.None);
+		scheduleDetails.TimeJitterMinutes.ShouldBe(15);
+		editedMessages.Last().Text.ShouldContain("Текущее значение: ±15 мин");
+
+		await sut.TryHandleCallbackAsync(botClient.Object, bot, CreateCallback($"mjc:{scheduleId:N}"),
+			CancellationToken.None);
+		stateStore.TryGet(botId, OwnerChatId, out var state).ShouldBeTrue();
+		state!.Kind.ShouldBe(BotInputKind.TimeJitter);
+
+		await sut.HandleInputAsync(botClient.Object, bot, CreateTextMessage("99"), state, CancellationToken.None);
+		stateStore.TryGet(botId, OwnerChatId, out _).ShouldBeTrue();
+		sentMessages.Last().Text.ShouldContain("от 0 до 60");
+
+		await sut.HandleInputAsync(botClient.Object, bot, CreateTextMessage("25"), state, CancellationToken.None);
+		stateStore.TryGet(botId, OwnerChatId, out _).ShouldBeFalse();
+		scheduleDetails.TimeJitterMinutes.ShouldBe(25);
+		sentMessages.Last().Text.ShouldContain("±25 мин");
+	}
+
+	[Fact]
+	public async Task RecalculateQueueTimesWithJitter_WhenTimeJitterConfigured()
+	{
+		var targetDate = DateTimeOffset.UtcNow.UtcDateTime.Date.AddDays(1);
+		scheduleDetails = scheduleDetails with { TimeJitterMinutes = 15 };
+		utcDays[targetDate.DayOfWeek] = [new TimeOnly(12, 0), new TimeOnly(15, 0)];
+		var m1 = Guid.NewGuid();
+		var m2 = Guid.NewGuid();
+		plannedIds = [m1, m2];
+
+		IReadOnlyList<(Guid Id, DateTimeOffset TimePosting)>? captured = null;
+		storage.Setup(s => s.UpdateMessageTimesAsync(
+				It.IsAny<IReadOnlyList<(Guid Id, DateTimeOffset TimePosting)>>(),
+				It.IsAny<CancellationToken>()))
+			.Callback<IReadOnlyList<(Guid Id, DateTimeOffset TimePosting)>, CancellationToken>((u, _) => captured = u)
+			.Returns(Task.CompletedTask);
+
+		await sut.TryHandleCallbackAsync(botClient.Object, bot, CreateCallback($"mgr:{scheduleId:N}"),
+			CancellationToken.None);
+
+		captured.ShouldNotBeNull();
+		captured.Count.ShouldBe(2);
+		var slot1 = new DateTimeOffset(targetDate, TimeSpan.Zero).AddHours(12);
+		var slot2 = new DateTimeOffset(targetDate, TimeSpan.Zero).AddHours(15);
+		captured[0].TimePosting.ShouldBeInRange(slot1.AddMinutes(-15), slot1.AddMinutes(15));
+		captured[1].TimePosting.ShouldBeInRange(slot2.AddMinutes(-15), slot2.AddMinutes(15));
 	}
 
 	private static CallbackQuery CreateCallback(string data) => new()

@@ -716,8 +716,8 @@ internal sealed class BotInboxUpdateHandler(
 			}
 
 			var now = timeProvider.GetUtcNow();
-			var occupied = await storage.GetOccupiedTimesAsync(scheduleId, now, innerCt);
-			var slot = FindNearestFreeSlot(scheduleTime, occupied, now.Add(OverdueMargin));
+			var occupied = await storage.GetOccupiedTimesAsync(scheduleId, now.AddMinutes(-schedule.TimeJitterMinutes), innerCt);
+			var slot = FindNearestFreeSlot(scheduleTime, occupied, now.Add(OverdueMargin), schedule.TimeJitterMinutes);
 			if (slot is null)
 			{
 				logger.LogWarning(
@@ -735,7 +735,8 @@ internal sealed class BotInboxUpdateHandler(
 	private DateTimeOffset? FindNearestFreeSlot(
 		Dictionary<DayOfWeek, List<TimeOnly>> scheduleTime,
 		IReadOnlyCollection<DateTimeOffset> occupied,
-		DateTimeOffset from
+		DateTimeOffset from,
+		int jitterMinutes
 	)
 	{
 		var searchFrom = from;
@@ -743,7 +744,7 @@ internal sealed class BotInboxUpdateHandler(
 
 		while (true)
 		{
-			var slots = timePostingService.GetFreeSlots(1, scheduleTime, occupied, searchFrom);
+			var slots = timePostingService.GetFreeSlots(1, scheduleTime, occupied, searchFrom, jitterMinutes);
 			if (slots.Count > 0)
 			{
 				return slots[0];

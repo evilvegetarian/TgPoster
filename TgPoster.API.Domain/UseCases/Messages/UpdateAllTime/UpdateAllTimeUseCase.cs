@@ -24,8 +24,10 @@ public class UpdateAllTimeUseCase(
 		}
 
 		var scheduleTime = await storage.GetScheduleTimeAsync(request.ScheduleId, ct);
+		var jitterMinutes = await storage.GetTimeJitterMinutesAsync(request.ScheduleId, ct);
 
-		var times = postingService.GetTimeForPosting(messages.Count, scheduleTime, DateTimeOffset.UtcNow);
+		var times = postingService.GetTimeForPosting(
+			messages.Count, scheduleTime, DateTimeOffset.UtcNow, jitterMinutes);
 		if (messages.Count != times.Count)
 		{
 			throw new Exception("время не равно количество. проблема");

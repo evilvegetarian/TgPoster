@@ -142,6 +142,7 @@ export function SchedulePage() {
     const [copyFromDay, setCopyFromDay] = useState<DayOfWeek | null>(null)
     const [copyTargetDays, setCopyTargetDays] = useState<DayOfWeek[]>([])
     const [signatureDraft, setSignatureDraft] = useState("")
+    const [timeJitterDraft, setTimeJitterDraft] = useState("0")
     const signatureRef = useRef<HTMLTextAreaElement>(null)
 
     const {
@@ -176,6 +177,7 @@ export function SchedulePage() {
 
     useEffect(() => {
         setSignatureDraft(editingSchedule?.signatureFooter ?? "")
+        setTimeJitterDraft(String(editingSchedule?.timeJitterMinutes ?? 0))
     }, [editingSchedule?.id])
 
 
@@ -452,6 +454,32 @@ export function SchedulePage() {
         );
     }
 
+    function saveTimeJitter(id: string) {
+        const trimmed = timeJitterDraft.trim();
+        const parsed = Number(trimmed);
+        if (trimmed === "" || !Number.isInteger(parsed) || parsed < 0 || parsed > 60) {
+            toast.error("Разброс должен быть от 0 до 60 минут");
+            return;
+        }
+
+        updateScheduleMutate(
+            {
+                id: id,
+                data: {
+                    timeJitterMinutes: parsed,
+                    youTubeAccountId: editingSchedule?.youTubeAccountId ?? null,
+                },
+            },
+            {
+                onSuccess: () => {
+                    toast.success(parsed === 0 ? "Сдвиг времени выключен" : `Сдвиг времени сохранён: ±${parsed} мин`);
+                    refetchSchedules();
+                    setEditingSchedule(prev => prev ? {...prev, timeJitterMinutes: parsed} : null);
+                },
+            }
+        );
+    }
+
     return (
         <div className="max-w-6xl mx-auto p-6 space-y-8">
             <header className="flex items-center justify-between">
@@ -545,6 +573,16 @@ export function SchedulePage() {
                                             Последний пост:
                                         </span>
                                         <span>{format(new Date(schedule.lastPostDate), "dd.MM.yyyy HH:mm", {locale: ru})}</span>
+                                    </div>
+                                )}
+
+                                {schedule.timeJitterMinutes > 0 && (
+                                    <div className="flex items-center justify-between text-sm">
+                                        <span className="text-muted-foreground flex items-center gap-1">
+                                            <Clock className="h-3.5 w-3.5"/>
+                                            Разброс времени:
+                                        </span>
+                                        <span>±{schedule.timeJitterMinutes} мин</span>
                                     </div>
                                 )}
 
@@ -819,6 +857,59 @@ export function SchedulePage() {
                                 </CardHeader>
 
                                 <CardContent className="space-y-6">
+                                    <div className="space-y-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                            <div className="space-y-1">
+                                                <Label htmlFor="edit-schedule-time-jitter" className="text-sm font-medium">
+                                                    Случайный сдвиг времени (± минут)
+                                                </Label>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Применяется к новым постам и при нажатии «Обновить время сообщений». Соседние слоты не перекрываются.
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <Input
+                                                    id="edit-schedule-time-jitter"
+                                                    type="number"
+                                                    min={0}
+                                                    max={60}
+                                                    value={timeJitterDraft}
+                                                    onChange={(e) => setTimeJitterDraft(e.target.value)}
+                                                    className="w-24"
+                                                    disabled={updateSchedulePending}
+                                                />
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    onClick={() => saveTimeJitter(editingSchedule.id)}
+                                                    disabled={
+                                                        updateSchedulePending
+                                                        || timeJitterDraft.trim() === String(editingSchedule.timeJitterMinutes)
+                                                    }
+                                                >
+                                                    <Save className="h-4 w-4 mr-2"/>
+                                                    Сохранить
+                                                </Button>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                            {[0, 5, 10, 15, 30].map((preset) => (
+                                                <Button
+                                                    key={preset}
+                                                    type="button"
+                                                    variant={timeJitterDraft.trim() === String(preset) ? "default" : "outline"}
+                                                    size="sm"
+                                                    onClick={() => setTimeJitterDraft(String(preset))}
+                                                    disabled={updateSchedulePending}
+                                                >
+                                                    {preset === 0 ? "Выкл" : `±${preset} мин`}
+                                                </Button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <Separator/>
+
                                     {daysFetching && !scheduleDays.length ? (
                                         <div className="flex items-center gap-2 text-muted-foreground">
                                             <Loader2 className="h-4 w-4 animate-spin"/>

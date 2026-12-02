@@ -20,8 +20,9 @@ internal sealed class GetTimeUseCase(
 
 		var time = await storage.GetTime(request.ScheduleId, ct);
 		var scheduleTime = await storage.GetScheduleTimeAsync(request.ScheduleId, ct);
+		var jitterMinutes = await storage.GetTimeJitterMinutesAsync(request.ScheduleId, ct);
 
-		var postingTime = timePostingService.GetTimeForPosting(100, scheduleTime, [time]);
+		var postingTime = timePostingService.GetTimeForPosting(100, scheduleTime, [time], jitterMinutes);
 		return new GetTimeResponse
 		{
 			PostingTimes = postingTime

@@ -209,6 +209,37 @@ public sealed class ApproveMessagesUseCaseShould
 		VerifyNotApproved();
 	}
 
+	[Fact]
+	public async Task UseScheduleTimeJitterAndLookBackOccupiedTimes_WhenApprovingOverdueMessage()
+	{
+		var scheduleId = Guid.NewGuid();
+		var overdue = Pending(scheduleId, DateTimeOffset.UtcNow.AddHours(-1));
+		SetupMessages(overdue);
+		storage
+			.Setup(x => x.GetScheduleTimeAsync(scheduleId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(EveryDaySchedule);
+		storage
+			.Setup(x => x.GetTimeJitterMinutesAsync(scheduleId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(15);
+		DateTimeOffset? occupiedFrom = null;
+		storage
+			.Setup(x => x.GetOccupiedTimesAsync(scheduleId, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync((Guid _, DateTimeOffset value, CancellationToken _) =>
+			{
+				occupiedFrom = value;
+				return [];
+			});
+		var timePostings = CaptureTimePostings();
+		var before = DateTimeOffset.UtcNow;
+
+		await sut.Handle(new ApproveMessagesCommand([overdue.Id]), CancellationToken.None);
+
+		var after = DateTimeOffset.UtcNow;
+		occupiedFrom.ShouldNotBeNull();
+		occupiedFrom.Value.ShouldBeInRange(before.AddMinutes(-15), after.AddMinutes(-15));
+		timePostings.ShouldContainKey(overdue.Id);
+	}
+
 	private static ApproveMessageInfo Pending(Guid scheduleId, DateTimeOffset timePosting) =>
 		new(Guid.NewGuid(), scheduleId, false, true, timePosting);
 

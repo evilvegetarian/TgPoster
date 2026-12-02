@@ -261,7 +261,8 @@ internal sealed class ProcessMessageConsumer(
 		{
 			var lastMessageTimePosting = await storage.GeLastMessageTimePostingAsync(scheduleId, ct);
 			var scheduleTime = await storage.GetScheduleTimeAsync(scheduleId, ct);
-			var postingTime = timePostingService.GetTimeForPosting(1, scheduleTime, lastMessageTimePosting);
+			var postingTime = timePostingService.GetTimeForPosting(
+				1, scheduleTime, lastMessageTimePosting, parameters.TimeJitterMinutes);
 			messageDto.TimePosting = postingTime.First();
 			await storage.CreateMessageAsync(messageDto, ct);
 		}

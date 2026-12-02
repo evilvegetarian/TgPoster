@@ -6,7 +6,8 @@ internal enum BotInputKind
 {
 	DayTimes,
 	SignatureText,
-	TimeZoneOffset
+	TimeZoneOffset,
+	TimeJitter
 }
 
 internal sealed record BotConversationState(

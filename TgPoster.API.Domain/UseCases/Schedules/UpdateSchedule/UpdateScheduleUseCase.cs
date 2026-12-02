@@ -1,6 +1,7 @@
 using MediatR;
 using Security.Cryptography;
 using Security.IdentityServices;
+using Shared.Services;
 using Shared.Telegram;
 using Shared.Utilities;
 using Telegram.Bot;
@@ -22,6 +23,11 @@ internal sealed class UpdateScheduleUseCase(
 	public async Task Handle(UpdateScheduleCommand request, CancellationToken ct)
 	{
 		var userId = provider.Current.UserId;
+
+		if (request.TimeJitterMinutes is < 0 or > TimePostingService.MaxTimeJitterMinutes)
+		{
+			throw new InvalidTimeJitterException(TimePostingService.MaxTimeJitterMinutes);
+		}
 
 		if (!PostSignatureComposer.IsValidTelegramHtml(request.SignatureFooter))
 		{
@@ -52,6 +58,6 @@ internal sealed class UpdateScheduleUseCase(
 		}
 
 		await storage.UpdateScheduleAsync(request.Id, userId, request.Name, request.YouTubeAccountId,
-			request.TelegramBotId, request.SignatureFooter, request.SignatureEnabled, ct);
+			request.TelegramBotId, request.SignatureFooter, request.SignatureEnabled, request.TimeJitterMinutes, ct);
 	}
 }

@@ -8,5 +8,6 @@ public sealed record UpdateScheduleCommand(
 	Guid? YouTubeAccountId,
 	Guid? TelegramBotId,
 	string? SignatureFooter,
-	bool? SignatureEnabled
+	bool? SignatureEnabled,
+	int? TimeJitterMinutes = null
 ) : IRequest;

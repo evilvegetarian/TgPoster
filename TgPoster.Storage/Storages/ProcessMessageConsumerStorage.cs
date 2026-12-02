@@ -35,7 +35,8 @@ internal sealed class ProcessMessageConsumerStorage(PosterContext context, GuidF
 				ModelOpenRouter =
 					ch.Schedule.OpenRouterSetting != null ? ch.Schedule.OpenRouterSetting.TokenHash : null,
 				Prompt = ch.Schedule.PromptSetting != null ? ch.Schedule.PromptSetting.TextPrompt : null,
-				TelegramSessionId = ch.TelegramSessionId
+				TelegramSessionId = ch.TelegramSessionId,
+				TimeJitterMinutes = ch.Schedule.TimeJitterMinutes
 			})
 			.FirstOrDefaultAsync(ct);
 	}

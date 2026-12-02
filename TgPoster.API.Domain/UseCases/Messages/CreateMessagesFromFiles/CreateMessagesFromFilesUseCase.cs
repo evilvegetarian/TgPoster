@@ -21,8 +21,10 @@ internal sealed class CreateMessagesFromFilesUseCase(
 		var files = await telegramService.GetFileMessageInTelegramByFile(bot, request.Files, chatId, ct);
 		var existTime = await storage.GetExistMessageTimePostingAsync(request.ScheduleId, ct);
 		var scheduleTime = await storage.GetScheduleTimeAsync(request.ScheduleId, ct);
+		var jitterMinutes = await storage.GetTimeJitterMinutesAsync(request.ScheduleId, ct);
 
-		var postingTime = timePostingService.GetTimeForPosting(request.Files.Count, scheduleTime, existTime);
+		var postingTime = timePostingService.GetTimeForPosting(
+			request.Files.Count, scheduleTime, existTime, jitterMinutes);
 
 		await storage.CreateMessagesAsync(request.ScheduleId, files, postingTime, ct);
 	}

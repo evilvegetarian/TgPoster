@@ -20,4 +20,5 @@ public class ParametersDto
 	public string? ModelOpenRouter { get; set; }
 	public string? Prompt { get; set; }
 	public required Guid TelegramSessionId { get; set; }
+	public int TimeJitterMinutes { get; init; }
 }

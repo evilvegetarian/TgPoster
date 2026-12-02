@@ -607,6 +607,38 @@ public sealed class BotInboxUpdateHandlerShould
 		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("отменён");
 	}
 
+	[Fact]
+	public async Task ApplyTimeJitterAndLookBackOccupiedTimes_WhenSavingBotPost()
+	{
+		currentSettings = currentSettings with { ActiveScheduleId = scheduleAId };
+		storage.Setup(s => s.GetActiveScheduleAsync(botId, scheduleAId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new BotInboxScheduleItem(scheduleAId, "Основной", "@main_channel", 15));
+
+		DateTimeOffset? occupiedFrom = null;
+		storage.Setup(s => s.GetOccupiedTimesAsync(scheduleAId, It.IsAny<DateTimeOffset>(),
+				It.IsAny<CancellationToken>()))
+			.ReturnsAsync((Guid _, DateTimeOffset from, CancellationToken _) =>
+			{
+				occupiedFrom = from;
+				return occupiedTimes;
+			});
+
+		DateTimeOffset? savedTime = null;
+		storage.Setup(s => s.CreateMessageAsync(scheduleAId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
+			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken>(
+				(_, _, time, _, _) => savedTime = time)
+			.ReturnsAsync(Guid.NewGuid());
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Пост со сдвигом", 84),
+			CancellationToken.None);
+
+		occupiedFrom.ShouldBe(FixedNow.AddMinutes(-15));
+		var baseSlot = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+		savedTime.ShouldNotBeNull();
+		savedTime.Value.ShouldBeInRange(baseSlot.AddMinutes(-15), baseSlot.AddMinutes(15));
+	}
+
 	private void SetupExecuteInLock()
 	{
 		storage.Setup(s => s.ExecuteInScheduleLockAsync(

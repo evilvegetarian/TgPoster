@@ -52,9 +52,11 @@ internal class ApproveMessagesUseCase(
 		{
 			var scheduleMessages = schedule.OrderBy(x => x.TimePosting).ToList();
 			var scheduleTime = await storage.GetScheduleTimeAsync(schedule.Key, ct);
-			var occupied = await storage.GetOccupiedTimesAsync(schedule.Key, now, ct);
+			var jitterMinutes = await storage.GetTimeJitterMinutesAsync(schedule.Key, ct);
+			var occupied = await storage.GetOccupiedTimesAsync(schedule.Key, now.AddMinutes(-jitterMinutes), ct);
 
-			var slots = timePostingService.GetFreeSlots(scheduleMessages.Count, scheduleTime, occupied, threshold);
+			var slots = timePostingService.GetFreeSlots(
+				scheduleMessages.Count, scheduleTime, occupied, threshold, jitterMinutes);
 			if (slots.Count < scheduleMessages.Count)
 			{
 				throw new NotFoundTimeException();
