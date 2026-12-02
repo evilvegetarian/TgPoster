@@ -127,6 +127,21 @@ public interface IBotInboxStorage
 	);
 
 	/// <summary>
+	///     Обновляет идентификатор часового пояса IANA у расписания
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="scheduleId"></param>
+	/// <param name="timeZoneId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task UpdateScheduleTimeZoneAsync(
+		Guid botId,
+		Guid scheduleId,
+		string timeZoneId,
+		CancellationToken ct
+	);
+
+	/// <summary>
 	///     Возвращает занятые времена публикаций расписания после указанного момента
 	/// </summary>
 	/// <param name="scheduleId"></param>

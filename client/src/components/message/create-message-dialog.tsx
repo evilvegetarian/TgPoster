@@ -1,4 +1,4 @@
-﻿import {useState} from "react";
+import {useState} from "react";
 import {Loader2, Plus} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
@@ -10,7 +10,7 @@ import {z} from "zod";
 import {Controller, useForm} from "react-hook-form";
 import {zodResolver} from "@hookform/resolvers/zod";
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from "@/components/ui/form";
-import {utcToLocalString} from "@/utils/convertLocalToIsoTime.tsx";
+import {localDateTimeToUtcIso, utcToLocalString} from "@/utils/convertLocalToIsoTime.tsx";
 import {TimeSuggestions} from "@/components/message/time-suggestions.tsx";
 import {MediaUploader} from "@/components/message/media-uploader.tsx";
 import {CrossPostToggle} from "@/components/cross-post/cross-post-toggle.tsx";
@@ -31,9 +31,10 @@ interface CreateMessageDialogProps {
     availableTimes?: string[] | null;
     onTimeSelect: (time: string) => void;
     onSuccess?: () => void;
+    timeZone?: string | null;
 }
 
-export function CreateMessageDialog({ scheduleId, availableTimes, onTimeSelect, onSuccess }: CreateMessageDialogProps) {
+export function CreateMessageDialog({ scheduleId, availableTimes, onTimeSelect, onSuccess, timeZone }: CreateMessageDialogProps) {
     const [open, setOpen] = useState(false);
 
     const form = useForm<CreateMessageFormValues>({
@@ -63,7 +64,7 @@ export function CreateMessageDialog({ scheduleId, availableTimes, onTimeSelect, 
     });
 
     const onSubmit = (values: CreateMessageFormValues) => {
-        const utcTimeForServer = new Date(values.timePosting).toISOString();
+        const utcTimeForServer = localDateTimeToUtcIso(values.timePosting, timeZone);
         createMessage.mutate({
             data: {
                 ScheduleId: values.scheduleId,
@@ -77,7 +78,7 @@ export function CreateMessageDialog({ scheduleId, availableTimes, onTimeSelect, 
     };
 
     const handleTimeSuggestionClick = (time: string) => {
-        form.setValue('timePosting', utcToLocalString(time), { shouldValidate: true, shouldDirty: true });
+        form.setValue('timePosting', utcToLocalString(time, timeZone), { shouldValidate: true, shouldDirty: true });
         onTimeSelect(time);
     };
 
@@ -164,6 +165,7 @@ export function CreateMessageDialog({ scheduleId, availableTimes, onTimeSelect, 
                             <TimeSuggestions
                                 availableTimes={availableTimes}
                                 onSelect={handleTimeSuggestionClick}
+                                timeZone={timeZone}
                             />
                         </div>
 

@@ -1,13 +1,11 @@
-﻿import {useEffect, useMemo, useRef, useState} from "react"
-import {format} from "date-fns"
-import {ru} from "date-fns/locale"
+import {useEffect, useMemo, useRef, useState} from "react"
 import {Button} from "@/components/ui/button.tsx"
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/components/ui/card.tsx"
 import {Input} from "@/components/ui/input.tsx"
 import {Label} from "@/components/ui/label.tsx"
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select.tsx"
 import {Badge} from "@/components/ui/badge.tsx"
-import {ArrowLeft, Bold, Calendar, Clock, Copy, EyeOff, FileText, Italic, Link2, Loader2, Plus, Power, PowerOff, Save, Settings, Trash2, X, Youtube,} from "lucide-react"
+import {ArrowLeft, Bold, Calendar, Clock, Copy, EyeOff, FileText, Globe, Italic, Link2, Loader2, Plus, Power, PowerOff, Save, Settings, Trash2, X, Youtube,} from "lucide-react"
 import {Checkbox} from "@/components/ui/checkbox.tsx"
 import {Separator} from "@/components/ui/separator.tsx"
 import {toast} from "sonner"
@@ -32,7 +30,9 @@ import {
 } from "@/components/ui/dialog.tsx"
 import {EditIiComponent} from "@/pages/edit-ii-component.tsx";
 import {usePutApiV1MessageScheduleIdTimes} from "@/api/endpoints/message/message.ts";
-import {convertLocalToIsoTime, convertUtcTimeToLocalTime} from "@/utils/convertLocalToIsoTime.tsx"
+import {convertLocalToIsoTime, convertUtcTimeToLocalTime, formatDateTimeInTimeZone} from "@/utils/convertLocalToIsoTime.tsx"
+import {TimeZoneSelect} from "@/components/schedule/time-zone-select.tsx"
+import {formatTimeZoneLabel} from "@/utils/timezones.ts"
 import {CreateScheduleComponent} from "@/pages/schedulepage/create-schedule-component.tsx";
 import {useGetApiV1Youtube} from "@/api/endpoints/you-tube-account/you-tube-account.ts";
 import {useGetApiV1TelegramBot} from "@/api/endpoints/telegram-bot/telegram-bot.ts";
@@ -160,13 +160,16 @@ export function SchedulePage() {
             return [];
         }
         return daysItems.map(day => {
-            const localTimePostings = day.timePostings?.sort().map(utcTime => convertUtcTimeToLocalTime(utcTime));
+            const localTimePostings = day.timePostings
+                ?.slice()
+                .sort()
+                .map(utcTime => convertUtcTimeToLocalTime(utcTime, editingSchedule?.timeZoneId));
             return {
                 ...day,
                 timePostings: localTimePostings
             };
         });
-    }, [scheduleDaysData]);
+    }, [scheduleDaysData, editingSchedule?.timeZoneId]);
 
     useEffect(() => {
         if (!isEditDialogOpen) {
@@ -239,7 +242,7 @@ export function SchedulePage() {
 
         if (timeMode === "single") {
             const time = newTimeSlot.time
-            const allTimes = [...currentTimes, time]?.map(time => convertLocalToIsoTime(time))
+            const allTimes = [...currentTimes, time]?.map(t => convertLocalToIsoTime(t, editingSchedule.timeZoneId))
             updateTimeMutate(
                 {
                     data: {
@@ -279,7 +282,7 @@ export function SchedulePage() {
                 const mins = (minutes % 60).toString().padStart(2, "0")
                 generatedTimes.push(`${hours}:${mins}`)
             }
-            const allTimes = [...currentTimes, ...generatedTimes]?.map(time => convertLocalToIsoTime(time))
+            const allTimes = [...currentTimes, ...generatedTimes]?.map(t => convertLocalToIsoTime(t, editingSchedule.timeZoneId))
 
             updateTimeMutate(
                 {
@@ -325,7 +328,7 @@ export function SchedulePage() {
         const sourceTimes = getTimesForDay(copyFromDay)
         if (sourceTimes.length === 0) return
 
-        const utcTimes = sourceTimes.map(time => convertLocalToIsoTime(time))
+        const utcTimes = sourceTimes.map(time => convertLocalToIsoTime(time, editingSchedule.timeZoneId))
 
         let completed = 0
         for (const targetDay of copyTargetDays) {
@@ -364,7 +367,7 @@ export function SchedulePage() {
         if (!existingDay) return
 
         const updatedTimes = (existingDay.timePostings || []).filter((time) => time !== timeToRemove)
-            .map(time => convertLocalToIsoTime(time))
+            .map(time => convertLocalToIsoTime(time, editingSchedule.timeZoneId))
 
         updateTimeMutate(
             {
@@ -480,6 +483,25 @@ export function SchedulePage() {
         );
     }
 
+    function updateTimeZone(id: string, timeZoneId: string) {
+        updateScheduleMutate(
+            {
+                id: id,
+                data: {
+                    timeZoneId,
+                    youTubeAccountId: editingSchedule?.youTubeAccountId ?? null,
+                },
+            },
+            {
+                onSuccess: () => {
+                    toast.success(`Часовой пояс: ${formatTimeZoneLabel(timeZoneId)}`);
+                    refetchSchedules();
+                    setEditingSchedule(prev => prev ? {...prev, timeZoneId} : null);
+                },
+            }
+        );
+    }
+
     return (
         <div className="max-w-6xl mx-auto p-6 space-y-8">
             <header className="flex items-center justify-between">
@@ -572,9 +594,17 @@ export function SchedulePage() {
                                             <Calendar className="h-3.5 w-3.5"/>
                                             Последний пост:
                                         </span>
-                                        <span>{format(new Date(schedule.lastPostDate), "dd.MM.yyyy HH:mm", {locale: ru})}</span>
+                                        <span>{formatDateTimeInTimeZone(schedule.lastPostDate, schedule.timeZoneId)}</span>
                                     </div>
                                 )}
+
+                                <div className="flex items-center justify-between text-sm">
+                                    <span className="text-muted-foreground flex items-center gap-1">
+                                        <Globe className="h-3.5 w-3.5"/>
+                                        Часовой пояс:
+                                    </span>
+                                    <span>{formatTimeZoneLabel(schedule.timeZoneId)}</span>
+                                </div>
 
                                 {schedule.timeJitterMinutes > 0 && (
                                     <div className="flex items-center justify-between text-sm">
@@ -734,6 +764,20 @@ export function SchedulePage() {
                                             ))}
                                         </SelectContent>
                                     </Select>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center justify-between rounded-lg border p-4">
+                                <div className="flex items-center gap-2 w-full">
+                                    <Label htmlFor="edit-schedule-timezone" className="text-sm min-w-fit">Часовой
+                                        пояс</Label>
+                                    <TimeZoneSelect
+                                        id="edit-schedule-timezone"
+                                        value={editingSchedule.timeZoneId}
+                                        onValueChange={(value) => updateTimeZone(editingSchedule.id, value)}
+                                        disabled={updateSchedulePending}
+                                        className="w-full"
+                                    />
                                 </div>
                             </div>
 

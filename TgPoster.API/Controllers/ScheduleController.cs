@@ -50,7 +50,7 @@ public class ScheduleController(ISender sender) : ControllerBase
 		var response =
 			await sender.Send(
 				new CreateScheduleCommand(request.Name, request.TelegramBotId, request.Channel,
-					request.YouTubeAccountId), ct);
+					request.YouTubeAccountId, request.TimeZoneId), ct);
 		return Created(Routes.Schedule.Create, response);
 	}
 
@@ -121,7 +121,7 @@ public class ScheduleController(ISender sender) : ControllerBase
 	)
 	{
 		await sender.Send(new UpdateScheduleCommand(id, request.Name, request.YouTubeAccountId, request.TelegramBotId,
-			request.SignatureFooter, request.SignatureEnabled, request.TimeJitterMinutes), ct);
+			request.SignatureFooter, request.SignatureEnabled, request.TimeJitterMinutes, request.TimeZoneId), ct);
 		return NoContent();
 	}
 }

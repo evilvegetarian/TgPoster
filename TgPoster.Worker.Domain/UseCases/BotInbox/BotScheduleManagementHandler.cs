@@ -1,5 +1,6 @@
 using System.Globalization;
 using Shared.Services;
+using Shared.Utilities;
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
@@ -63,12 +64,13 @@ internal sealed class BotScheduleManagementHandler(
 			return;
 		}
 
+		var now = timeProvider.GetUtcNow();
 		var utcGrid = await storage.GetScheduleTimeAsync(target.Id, ct);
-		var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, settings.TimeZoneOffsetMinutes);
+		var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, target.TimeZoneId, now);
 
 		await botClient.SendMessage(
 			chatId,
-			BuildScheduleCardText(target, localGrid, settings.TimeZoneOffsetMinutes),
+			BuildScheduleCardText(target, localGrid, now),
 			replyMarkup: BuildScheduleCardKeyboard(target.Id, schedules.Count > 1),
 			cancellationToken: ct);
 	}
@@ -199,11 +201,35 @@ internal sealed class BotScheduleManagementHandler(
 			return true;
 		}
 
+		if (TryParseGuidSuffix(data, "mgz:", out var mgzId))
+		{
+			await ShowTimeZoneRegionsMenuAsync(botClient, bot, chatId, message.MessageId, callback.Id, mgzId, ct);
+			return true;
+		}
+
+		if (data.StartsWith("mzr:", StringComparison.Ordinal))
+		{
+			await ShowTimeZoneCitiesMenuAsync(botClient, bot, chatId, message.MessageId, callback, data, ct);
+			return true;
+		}
+
+		if (data.StartsWith("mzs:", StringComparison.Ordinal))
+		{
+			await HandleSetTimeZonePresetAsync(botClient, bot, chatId, message.MessageId, callback, data, ct);
+			return true;
+		}
+
+		if (TryParseGuidSuffix(data, "mzc:", out var mzcId))
+		{
+			await HandleStartTimeZoneInputAsync(botClient, bot, chatId, callback, mzcId, ct);
+			return true;
+		}
+
 		return false;
 	}
 
 	/// <summary>
-	///     Обрабатывает текстовый ввод пользователя для настройки дней/времени, подписи канала или сдвига времени
+	///     Обрабатывает текстовый ввод пользователя для настройки дней/времени, подписи канала, сдвига времени или пояса
 	/// </summary>
 	/// <param name="botClient"></param>
 	/// <param name="bot"></param>
@@ -230,6 +256,9 @@ internal sealed class BotScheduleManagementHandler(
 			case BotInputKind.TimeJitter:
 				await HandleJitterInputAsync(botClient, bot, message, state, ct);
 				break;
+			case BotInputKind.TimeZone:
+				await HandleTimeZoneInputAsync(botClient, bot, message, state, ct);
+				break;
 		}
 	}
 
@@ -250,16 +279,16 @@ internal sealed class BotScheduleManagementHandler(
 			return;
 		}
 
-		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		var now = timeProvider.GetUtcNow();
 		var schedules = await storage.GetAllBotSchedulesAsync(bot.BotId, ct);
 		var utcGrid = await storage.GetScheduleTimeAsync(scheduleId, ct);
-		var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, settings.TimeZoneOffsetMinutes);
+		var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, details.TimeZoneId, now);
 
 		await SafeEditMessageAsync(
 			botClient,
 			chatId,
 			messageId,
-			BuildScheduleCardText(details, localGrid, settings.TimeZoneOffsetMinutes),
+			BuildScheduleCardText(details, localGrid, now),
 			BuildScheduleCardKeyboard(scheduleId, schedules.Count > 1),
 			ct);
 		await SafeAnswerCallbackAsync(botClient, callbackId, ct: ct);
@@ -282,10 +311,10 @@ internal sealed class BotScheduleManagementHandler(
 			return;
 		}
 
-		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		var now = timeProvider.GetUtcNow();
 		var utcGrid = await storage.GetScheduleTimeAsync(scheduleId, ct);
-		var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, settings.TimeZoneOffsetMinutes);
-		var tz = BotScheduleTimeHelper.FormatOffset(settings.TimeZoneOffsetMinutes);
+		var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, details.TimeZoneId, now);
+		var tz = BotScheduleTimeHelper.FormatTimeZoneLabel(details.TimeZoneId, now);
 
 		var text = $"🕒 Сетка публикаций «{details.Name}» ({tz})\n\n"
 		           + $"{BotScheduleTimeHelper.FormatScheduleGrid(localGrid)}\n\n"
@@ -324,8 +353,7 @@ internal sealed class BotScheduleManagementHandler(
 			return;
 		}
 
-		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
-		var tz = BotScheduleTimeHelper.FormatOffset(settings.TimeZoneOffsetMinutes);
+		var tz = BotScheduleTimeHelper.FormatTimeZoneLabel(details.TimeZoneId, timeProvider.GetUtcNow());
 
 		stateStore.Set(bot.BotId, chatId, BotInputKind.DayTimes, scheduleId, targetDays, label);
 
@@ -357,9 +385,8 @@ internal sealed class BotScheduleManagementHandler(
 			return;
 		}
 
-		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
 		var utcGrid = await storage.GetScheduleTimeAsync(scheduleId, ct);
-		var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, settings.TimeZoneOffsetMinutes);
+		var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, details.TimeZoneId, timeProvider.GetUtcNow());
 
 		var text = $"🗑 Очистка слотов «{details.Name}»\n\n"
 		           + $"{BotScheduleTimeHelper.FormatScheduleGrid(localGrid)}\n\n"
@@ -392,7 +419,7 @@ internal sealed class BotScheduleManagementHandler(
 			return;
 		}
 
-		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		var now = timeProvider.GetUtcNow();
 		var details = await storage.ExecuteInScheduleLockAsync(scheduleId, async innerCt =>
 		{
 			var d = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, innerCt);
@@ -402,13 +429,13 @@ internal sealed class BotScheduleManagementHandler(
 			}
 
 			var utcGrid = await storage.GetScheduleTimeAsync(scheduleId, innerCt);
-			var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, settings.TimeZoneOffsetMinutes);
+			var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, d.TimeZoneId, now);
 			foreach (var day in targetDays)
 			{
 				localGrid.Remove(day);
 			}
 
-			var updatedUtc = BotScheduleTimeHelper.ToUtcSchedule(localGrid, settings.TimeZoneOffsetMinutes);
+			var updatedUtc = BotScheduleTimeHelper.ToUtcSchedule(localGrid, d.TimeZoneId, now);
 			await storage.ReplaceScheduleDaysAsync(scheduleId, updatedUtc, innerCt);
 			return d;
 		}, ct);
@@ -431,8 +458,6 @@ internal sealed class BotScheduleManagementHandler(
 		CancellationToken ct
 	)
 	{
-		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
-
 		var outcome = await storage.ExecuteInScheduleLockAsync(scheduleId, async innerCt =>
 		{
 			var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, innerCt);
@@ -461,7 +486,7 @@ internal sealed class BotScheduleManagementHandler(
 				.ToList();
 			await storage.UpdateMessageTimesAsync(updates, innerCt);
 
-			return RecalculateOutcome.Success(details.Name, updates.Count, times[0], times[^1]);
+			return RecalculateOutcome.Success(details.Name, details.TimeZoneId, updates.Count, times[0], times[^1]);
 		}, ct);
 
 		switch (outcome.Status)
@@ -480,9 +505,9 @@ internal sealed class BotScheduleManagementHandler(
 			case RecalculateStatus.Success:
 			{
 				var firstStr = BotScheduleTimeHelper.FormatLocalDateTime(
-					outcome.FirstTime!.Value, settings.TimeZoneOffsetMinutes);
+					outcome.FirstTime!.Value, outcome.TimeZoneId);
 				var lastStr = BotScheduleTimeHelper.FormatLocalDateTime(
-					outcome.LastTime!.Value, settings.TimeZoneOffsetMinutes);
+					outcome.LastTime!.Value, outcome.TimeZoneId);
 
 				await botClient.SendMessage(
 					chatId,
@@ -823,6 +848,223 @@ internal sealed class BotScheduleManagementHandler(
 			cancellationToken: ct);
 	}
 
+	private async Task ShowTimeZoneRegionsMenuAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		int messageId,
+		string callbackId,
+		Guid scheduleId,
+		CancellationToken ct
+	)
+	{
+		var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await SafeAnswerCallbackAsync(botClient, callbackId, "Расписание не найдено", true, ct);
+			return;
+		}
+
+		var now = timeProvider.GetUtcNow();
+		var text = $"🌍 Часовой пояс «{details.Name}»\n"
+		           + $"Текущий: {BotScheduleTimeHelper.FormatTimeZoneLabel(details.TimeZoneId, now)}\n\n"
+		           + "Выберите регион или введите город/IANA вручную:";
+
+		await SafeEditMessageAsync(
+			botClient,
+			chatId,
+			messageId,
+			text,
+			BuildTimeZoneRegionsKeyboard(scheduleId),
+			ct);
+		await SafeAnswerCallbackAsync(botClient, callbackId, ct: ct);
+	}
+
+	private async Task ShowTimeZoneCitiesMenuAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		int messageId,
+		CallbackQuery callback,
+		string data,
+		CancellationToken ct
+	)
+	{
+		var parts = data.Split(':', StringSplitOptions.RemoveEmptyEntries);
+		if (parts.Length != 3 || !Guid.TryParseExact(parts[1], "N", out var scheduleId))
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Некорректная кнопка", true, ct);
+			return;
+		}
+
+		var region = TimeZoneCatalog.Regions.FirstOrDefault(r => string.Equals(r.Code, parts[2], StringComparison.Ordinal));
+		if (region is null)
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Неизвестный регион", true, ct);
+			return;
+		}
+
+		var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Расписание не найдено", true, ct);
+			return;
+		}
+
+		var now = timeProvider.GetUtcNow();
+		var text = $"🌍 Часовой пояс «{details.Name}» — {region.Title}\n"
+		           + $"Текущий: {BotScheduleTimeHelper.FormatTimeZoneLabel(details.TimeZoneId, now)}\n\n"
+		           + "Выберите город:";
+
+		await SafeEditMessageAsync(
+			botClient,
+			chatId,
+			messageId,
+			text,
+			BuildTimeZoneCitiesKeyboard(scheduleId, region.Code, details.TimeZoneId, now),
+			ct);
+		await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
+	}
+
+	private async Task HandleSetTimeZonePresetAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		int messageId,
+		CallbackQuery callback,
+		string data,
+		CancellationToken ct
+	)
+	{
+		var parts = data.Split(':', StringSplitOptions.RemoveEmptyEntries);
+		if (parts.Length != 3 || !Guid.TryParseExact(parts[1], "N", out var scheduleId))
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Некорректная кнопка", true, ct);
+			return;
+		}
+
+		string timeZoneId;
+		if (string.Equals(parts[2], "utc", StringComparison.Ordinal))
+		{
+			timeZoneId = TimeZoneCatalog.DefaultTimeZoneId;
+		}
+		else if (int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+		         && index >= 0 && index < TimeZoneCatalog.Presets.Count)
+		{
+			timeZoneId = TimeZoneCatalog.Presets[index].IanaId;
+		}
+		else
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Неизвестный часовой пояс", true, ct);
+			return;
+		}
+
+		var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Расписание не найдено", true, ct);
+			return;
+		}
+
+		await storage.UpdateScheduleTimeZoneAsync(bot.BotId, scheduleId, timeZoneId, ct);
+
+		var now = timeProvider.GetUtcNow();
+		var updated = details with { TimeZoneId = timeZoneId };
+		var schedules = await storage.GetAllBotSchedulesAsync(bot.BotId, ct);
+		var utcGrid = await storage.GetScheduleTimeAsync(scheduleId, ct);
+		var localGrid = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, timeZoneId, now);
+
+		await SafeEditMessageAsync(
+			botClient,
+			chatId,
+			messageId,
+			BuildScheduleCardText(updated, localGrid, now),
+			BuildScheduleCardKeyboard(scheduleId, schedules.Count > 1),
+			ct);
+		await SafeAnswerCallbackAsync(
+			botClient,
+			callback.Id,
+			$"Часовой пояс: {BotScheduleTimeHelper.FormatTimeZoneLabel(timeZoneId, now)}",
+			ct: ct);
+	}
+
+	private async Task HandleStartTimeZoneInputAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		long chatId,
+		CallbackQuery callback,
+		Guid scheduleId,
+		CancellationToken ct
+	)
+	{
+		var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await SafeAnswerCallbackAsync(botClient, callback.Id, "Расписание не найдено", true, ct);
+			return;
+		}
+
+		stateStore.Set(bot.BotId, chatId, BotInputKind.TimeZone, scheduleId);
+
+		await botClient.SendMessage(
+			chatId,
+			$"🌍 Введите часовой пояс для «{details.Name}».\n"
+			+ "Примеры: `Москва`, `Екатеринбург`, `Europe/Berlin`, `America/New_York`, `мск+2`, `+3`",
+			replyMarkup: BuildCancelKeyboard(),
+			cancellationToken: ct);
+		await SafeAnswerCallbackAsync(botClient, callback.Id, ct: ct);
+	}
+
+	private async Task HandleTimeZoneInputAsync(
+		ITelegramBotClient botClient,
+		BotPollingTarget bot,
+		Message message,
+		BotConversationState state,
+		CancellationToken ct
+	)
+	{
+		if (state.ScheduleId is not { } scheduleId)
+		{
+			stateStore.Clear(bot.BotId, message.Chat.Id);
+			return;
+		}
+
+		if (!BotScheduleTimeHelper.TryParseTimeZone(message.Text, out var timeZoneId))
+		{
+			await botClient.SendMessage(
+				message.Chat.Id,
+				"⚠️ Не удалось распознать часовой пояс. Примеры: `Москва`, `Екатеринбург`, `Europe/Berlin`, `America/New_York`, `мск+2`, `+3`, `UTC`",
+				replyMarkup: BuildCancelKeyboard(),
+				cancellationToken: ct);
+			return;
+		}
+
+		stateStore.Clear(bot.BotId, message.Chat.Id);
+
+		var details = await storage.GetScheduleDetailsAsync(bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await botClient.SendMessage(message.Chat.Id, "⚠️ Расписание не найдено", cancellationToken: ct);
+			return;
+		}
+
+		await storage.UpdateScheduleTimeZoneAsync(bot.BotId, scheduleId, timeZoneId, ct);
+
+		var keyboard = new InlineKeyboardMarkup([
+			[
+				InlineKeyboardButton.WithCallbackData("🛠 К управлению", $"mng:{scheduleId:N}"),
+				InlineKeyboardButton.WithCallbackData("🌍 К поясам", $"mgz:{scheduleId:N}")
+			]
+		]);
+
+		var label = BotScheduleTimeHelper.FormatTimeZoneLabel(timeZoneId, timeProvider.GetUtcNow());
+		await botClient.SendMessage(
+			message.Chat.Id,
+			$"✅ Часовой пояс для «{details.Name}» обновлён: {label}",
+			replyMarkup: keyboard,
+			cancellationToken: ct);
+	}
+
 	private async Task HandleDayTimesInputAsync(
 		ITelegramBotClient botClient,
 		BotPollingTarget bot,
@@ -848,7 +1090,7 @@ internal sealed class BotScheduleManagementHandler(
 		}
 
 		stateStore.Clear(bot.BotId, message.Chat.Id);
-		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		var now = timeProvider.GetUtcNow();
 
 		var (details, localGrid) = await storage.ExecuteInScheduleLockAsync(scheduleId, async innerCt =>
 		{
@@ -859,13 +1101,13 @@ internal sealed class BotScheduleManagementHandler(
 			}
 
 			var utcGrid = await storage.GetScheduleTimeAsync(scheduleId, innerCt);
-			var local = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, settings.TimeZoneOffsetMinutes);
+			var local = BotScheduleTimeHelper.ToLocalSchedule(utcGrid, d.TimeZoneId, now);
 			foreach (var day in targetDays)
 			{
 				local[day] = [.. parsedTimes];
 			}
 
-			var updatedUtc = BotScheduleTimeHelper.ToUtcSchedule(local, settings.TimeZoneOffsetMinutes);
+			var updatedUtc = BotScheduleTimeHelper.ToUtcSchedule(local, d.TimeZoneId, now);
 			await storage.ReplaceScheduleDaysAsync(scheduleId, updatedUtc, innerCt);
 			return (d, local);
 		}, ct);
@@ -876,7 +1118,7 @@ internal sealed class BotScheduleManagementHandler(
 			return;
 		}
 
-		var tz = BotScheduleTimeHelper.FormatOffset(settings.TimeZoneOffsetMinutes);
+		var tz = BotScheduleTimeHelper.FormatTimeZoneLabel(details.TimeZoneId, now);
 		var keyboard = new InlineKeyboardMarkup([
 			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", $"mgr:{scheduleId:N}")],
 			[InlineKeyboardButton.WithCallbackData("🛠 К управлению", $"mng:{scheduleId:N}")]
@@ -960,7 +1202,7 @@ internal sealed class BotScheduleManagementHandler(
 	private static string BuildScheduleCardText(
 		BotScheduleDetails details,
 		IReadOnlyDictionary<DayOfWeek, List<TimeOnly>> localGrid,
-		int offsetMinutes
+		DateTimeOffset utcNow
 	)
 	{
 		var status = details.IsActive ? "Активно" : "На паузе";
@@ -968,7 +1210,7 @@ internal sealed class BotScheduleManagementHandler(
 			? "включена"
 			: string.IsNullOrWhiteSpace(details.SignatureFooter) ? "не задана" : "выключена";
 		var jitter = BotScheduleTimeHelper.FormatTimeJitter(details.TimeJitterMinutes);
-		var tz = BotScheduleTimeHelper.FormatOffset(offsetMinutes);
+		var tz = BotScheduleTimeHelper.FormatTimeZoneLabel(details.TimeZoneId, utcNow);
 
 		return $"🛠 «{details.Name}» ({details.ChannelName})\n"
 		       + $"Статус: {status} | Подпись: {signature} | Сдвиг: {jitter} | Пояс: {tz}\n\n"
@@ -980,7 +1222,10 @@ internal sealed class BotScheduleManagementHandler(
 		List<InlineKeyboardButton[]> rows =
 		[
 			[InlineKeyboardButton.WithCallbackData("🕒 Настроить дни и время", $"mgd:{scheduleId:N}")],
-			[InlineKeyboardButton.WithCallbackData("🎲 Сдвиг времени (±мин)", $"mgj:{scheduleId:N}")],
+			[
+				InlineKeyboardButton.WithCallbackData("🎲 Сдвиг (±мин)", $"mgj:{scheduleId:N}"),
+				InlineKeyboardButton.WithCallbackData("🌍 Часовой пояс", $"mgz:{scheduleId:N}")
+			],
 			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", $"mgr:{scheduleId:N}")],
 			[InlineKeyboardButton.WithCallbackData("🔀 Перемешать очередь", $"mgs:{scheduleId:N}")],
 			[InlineKeyboardButton.WithCallbackData("✍️ Подпись канала", $"mgt:{scheduleId:N}")]
@@ -1096,6 +1341,53 @@ internal sealed class BotScheduleManagementHandler(
 			[InlineKeyboardButton.WithCallbackData("⬅️ Назад", $"mng:{scheduleId:N}")]
 		]);
 
+	private static InlineKeyboardMarkup BuildTimeZoneRegionsKeyboard(Guid scheduleId) =>
+		new([
+			[
+				InlineKeyboardButton.WithCallbackData("🇷🇺 Россия", $"mzr:{scheduleId:N}:ru"),
+				InlineKeyboardButton.WithCallbackData("🇪🇺 Европа", $"mzr:{scheduleId:N}:eu")
+			],
+			[
+				InlineKeyboardButton.WithCallbackData("🌎 Америка", $"mzr:{scheduleId:N}:am"),
+				InlineKeyboardButton.WithCallbackData("🌏 Азия / СНГ", $"mzr:{scheduleId:N}:as")
+			],
+			[
+				InlineKeyboardButton.WithCallbackData("🌐 UTC", $"mzs:{scheduleId:N}:utc"),
+				InlineKeyboardButton.WithCallbackData("⌨️ Ввести вручную", $"mzc:{scheduleId:N}")
+			],
+			[InlineKeyboardButton.WithCallbackData("⬅️ Назад", $"mng:{scheduleId:N}")]
+		]);
+
+	private static InlineKeyboardMarkup BuildTimeZoneCitiesKeyboard(
+		Guid scheduleId,
+		string regionCode,
+		string currentTimeZoneId,
+		DateTimeOffset utcNow
+	)
+	{
+		var presets = TimeZoneCatalog.GetPresetsByRegion(regionCode);
+		List<InlineKeyboardButton[]> rows = [];
+		for (var i = 0; i < presets.Count; i += 2)
+		{
+			List<InlineKeyboardButton> pair = [];
+			for (var j = 0; j < 2 && i + j < presets.Count; j++)
+			{
+				var (index, preset) = presets[i + j];
+				var prefix = string.Equals(currentTimeZoneId, preset.IanaId, StringComparison.OrdinalIgnoreCase)
+					? "✅ "
+					: string.Empty;
+				var offset = TimeZoneCatalog.GetUtcOffsetMinutes(preset.IanaId, utcNow);
+				var text = $"{prefix}{preset.City} ({TimeZoneCatalog.FormatOffset(offset)})";
+				pair.Add(InlineKeyboardButton.WithCallbackData(text, $"mzs:{scheduleId:N}:{index}"));
+			}
+
+			rows.Add([.. pair]);
+		}
+
+		rows.Add([InlineKeyboardButton.WithCallbackData("⬅️ К регионам", $"mgz:{scheduleId:N}")]);
+		return new InlineKeyboardMarkup(rows);
+	}
+
 	private static InlineKeyboardMarkup BuildCancelKeyboard() =>
 		new(InlineKeyboardButton.WithCallbackData("❌ Отмена", "inp:cancel"));
 
@@ -1194,24 +1486,27 @@ internal sealed class BotScheduleManagementHandler(
 	private sealed record RecalculateOutcome(
 		RecalculateStatus Status,
 		string ScheduleName,
+		string TimeZoneId,
 		int Count,
 		DateTimeOffset? FirstTime,
 		DateTimeOffset? LastTime
 	)
 	{
-		public static RecalculateOutcome NotFound() => new(RecalculateStatus.NotFound, string.Empty, 0, null, null);
+		public static RecalculateOutcome NotFound() =>
+			new(RecalculateStatus.NotFound, string.Empty, TimeZoneCatalog.DefaultTimeZoneId, 0, null, null);
 
 		public static RecalculateOutcome NoScheduleTime(string name) =>
-			new(RecalculateStatus.NoScheduleTime, name, 0, null, null);
+			new(RecalculateStatus.NoScheduleTime, name, TimeZoneCatalog.DefaultTimeZoneId, 0, null, null);
 
 		public static RecalculateOutcome EmptyQueue(string name) =>
-			new(RecalculateStatus.EmptyQueue, name, 0, null, null);
+			new(RecalculateStatus.EmptyQueue, name, TimeZoneCatalog.DefaultTimeZoneId, 0, null, null);
 
 		public static RecalculateOutcome Success(
 			string name,
+			string timeZoneId,
 			int count,
 			DateTimeOffset first,
 			DateTimeOffset last
-		) => new(RecalculateStatus.Success, name, count, first, last);
+		) => new(RecalculateStatus.Success, name, timeZoneId, count, first, last);
 	}
 }

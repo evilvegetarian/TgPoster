@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Shared.Utilities;
 
 namespace TgPoster.API.Models;
 
@@ -31,4 +32,10 @@ public sealed class CreateScheduleRequest
 	///     Идентификатор YouTube аккаунта (опционально)
 	/// </summary>
 	public Guid? YouTubeAccountId { get; init; }
+
+	/// <summary>
+	///     Часовой пояс расписания в формате IANA (опционально, по умолчанию UTC)
+	/// </summary>
+	[MaxLength(TimeZoneCatalog.MaxTimeZoneIdLength)]
+	public string? TimeZoneId { get; init; }
 }

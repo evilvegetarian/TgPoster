@@ -1,5 +1,6 @@
 using Moq;
 using Shared.Services;
+using Shared.Utilities;
 using Shouldly;
 using Telegram.Bot;
 using Telegram.Bot.Requests;
@@ -37,8 +38,8 @@ public sealed class BotScheduleManagementHandlerShould
 	public BotScheduleManagementHandlerShould()
 	{
 		bot = new BotPollingTarget(botId, "encrypted", OwnerChatId, "manage_bot");
-		currentSettings = BotInboxSettingsDto.Default with { ActiveScheduleId = scheduleId, TimeZoneOffsetMinutes = 180 };
-		scheduleDetails = new BotScheduleDetails(scheduleId, "Основной", "@main_ch", true, null, false);
+		currentSettings = BotInboxSettingsDto.Default with { ActiveScheduleId = scheduleId };
+		scheduleDetails = new BotScheduleDetails(scheduleId, "Основной", "@main_ch", true, null, false, 0, "Europe/Moscow");
 
 		var fakeTime = new FakeTimeProvider(FixedNow);
 		stateStore = new BotConversationStateStore(fakeTime);
@@ -67,6 +68,11 @@ public sealed class BotScheduleManagementHandlerShould
 				botId, scheduleId, It.IsAny<int>(), It.IsAny<CancellationToken>()))
 			.Callback<Guid, Guid, int, CancellationToken>((_, _, minutes, _) =>
 				scheduleDetails = scheduleDetails with { TimeJitterMinutes = minutes })
+			.Returns(Task.CompletedTask);
+		storage.Setup(s => s.UpdateScheduleTimeZoneAsync(
+				botId, scheduleId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+			.Callback<Guid, Guid, string, CancellationToken>((_, _, tz, _) =>
+				scheduleDetails = scheduleDetails with { TimeZoneId = tz })
 			.Returns(Task.CompletedTask);
 		storage.Setup(s => s.GetPlannedMessageIdsAsync(scheduleId, It.IsAny<DateTimeOffset>(),
 				It.IsAny<CancellationToken>()))
@@ -311,6 +317,62 @@ public sealed class BotScheduleManagementHandlerShould
 		var slot2 = new DateTimeOffset(targetDate, TimeSpan.Zero).AddHours(15);
 		captured[0].TimePosting.ShouldBeInRange(slot1.AddMinutes(-15), slot1.AddMinutes(15));
 		captured[1].TimePosting.ShouldBeInRange(slot2.AddMinutes(-15), slot2.AddMinutes(15));
+	}
+
+	[Fact]
+	public async Task SelectScheduleTimeZoneByRegionAndCityPreset()
+	{
+		await sut.TryHandleCallbackAsync(botClient.Object, bot, CreateCallback($"mgz:{scheduleId:N}"),
+			CancellationToken.None);
+
+		var regionMenu = editedMessages.Last();
+		var regionButtons = regionMenu.ReplyMarkup.ShouldBeOfType<InlineKeyboardMarkup>()
+			.InlineKeyboard.SelectMany(r => r).ToList();
+		regionButtons.ShouldContain(b => b.CallbackData == $"mzr:{scheduleId:N}:ru");
+		regionButtons.ShouldContain(b => b.CallbackData == $"mzr:{scheduleId:N}:eu");
+		regionButtons.ShouldContain(b => b.CallbackData == $"mzr:{scheduleId:N}:am");
+		regionButtons.ShouldContain(b => b.CallbackData == $"mzr:{scheduleId:N}:as");
+		regionButtons.ShouldContain(b => b.CallbackData == $"mzs:{scheduleId:N}:utc");
+		regionButtons.ShouldContain(b => b.CallbackData == $"mzc:{scheduleId:N}");
+
+		await sut.TryHandleCallbackAsync(botClient.Object, bot, CreateCallback($"mzr:{scheduleId:N}:ru"),
+			CancellationToken.None);
+		var ruButtons = editedMessages.Last().ReplyMarkup.ShouldBeOfType<InlineKeyboardMarkup>()
+			.InlineKeyboard.SelectMany(r => r).ToList();
+		ruButtons.ShouldContain(b => b.Text == "✅ Москва (UTC+3)");
+
+		await sut.TryHandleCallbackAsync(botClient.Object, bot, CreateCallback($"mzr:{scheduleId:N}:eu"),
+			CancellationToken.None);
+		var euButtons = editedMessages.Last().ReplyMarkup.ShouldBeOfType<InlineKeyboardMarkup>()
+			.InlineKeyboard.SelectMany(r => r).ToList();
+		var berlinButton = euButtons.FirstOrDefault(b => b.Text == "Берлин (UTC+1)");
+		berlinButton.ShouldNotBeNull();
+		berlinButton.CallbackData.ShouldNotBeNull().ShouldStartWith($"mzs:{scheduleId:N}:");
+
+		await sut.TryHandleCallbackAsync(botClient.Object, bot, CreateCallback(berlinButton.CallbackData!),
+			CancellationToken.None);
+
+		scheduleDetails.TimeZoneId.ShouldBe("Europe/Berlin");
+		editedMessages.Last().Text.ShouldContain("Берлин (UTC+1)");
+	}
+
+	[Fact]
+	public async Task ValidateAndSaveManualTimeZoneInput_WhenStartedFromScheduleMenu()
+	{
+		await sut.TryHandleCallbackAsync(botClient.Object, bot, CreateCallback($"mzc:{scheduleId:N}"),
+			CancellationToken.None);
+
+		stateStore.TryGet(botId, OwnerChatId, out var state).ShouldBeTrue();
+		state!.Kind.ShouldBe(BotInputKind.TimeZone);
+
+		await sut.HandleInputAsync(botClient.Object, bot, CreateTextMessage("неизвестный"), state, CancellationToken.None);
+		stateStore.TryGet(botId, OwnerChatId, out _).ShouldBeTrue();
+		sentMessages.Last().Text.ShouldContain("Не удалось распознать");
+
+		await sut.HandleInputAsync(botClient.Object, bot, CreateTextMessage("Екатеринбург"), state, CancellationToken.None);
+		stateStore.TryGet(botId, OwnerChatId, out _).ShouldBeFalse();
+		scheduleDetails.TimeZoneId.ShouldBe("Asia/Yekaterinburg");
+		sentMessages.Last().Text.ShouldContain("Екатеринбург (UTC+5)");
 	}
 
 	private static CallbackQuery CreateCallback(string data) => new()

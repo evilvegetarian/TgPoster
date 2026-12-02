@@ -13,6 +13,7 @@ public interface IUpdateScheduleStorage
 	/// <param name="signatureFooter">Подпись расписания: null оставляет прежнюю, пустая строка очищает</param>
 	/// <param name="signatureEnabled">Признак включения подписи, null оставляет прежний</param>
 	/// <param name="timeJitterMinutes">Случайный разброс времени публикации в минутах, null оставляет прежний</param>
+	/// <param name="timeZoneId">Идентификатор часового пояса IANA, null оставляет прежний</param>
 	/// <param name="ct">Токен отмены</param>
 	Task UpdateScheduleAsync(
 		Guid id,
@@ -23,6 +24,7 @@ public interface IUpdateScheduleStorage
 		string? signatureFooter,
 		bool? signatureEnabled,
 		int? timeJitterMinutes,
+		string? timeZoneId,
 		CancellationToken ct
 	);
 

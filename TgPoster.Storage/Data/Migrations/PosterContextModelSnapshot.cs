@@ -1747,6 +1747,13 @@ namespace TgPoster.Storage.Data.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
 
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasDefaultValue("UTC");
+
                     b.Property<DateTimeOffset?>("Updated")
                         .HasColumnType("timestamp with time zone");
 
@@ -1944,9 +1951,6 @@ namespace TgPoster.Storage.Data.Migrations
 
                     b.Property<Guid>("TelegramBotId")
                         .HasColumnType("uuid");
-
-                    b.Property<int>("TimeZoneOffsetMinutes")
-                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("Updated")
                         .HasColumnType("timestamp with time zone");

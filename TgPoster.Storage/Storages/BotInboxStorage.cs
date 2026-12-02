@@ -23,7 +23,7 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 			.AsNoTracking()
 			.Where(x => x.TelegramBotId == botId && x.IsActive)
 			.OrderBy(x => x.Name)
-			.Select(x => new BotInboxScheduleItem(x.Id, x.Name, x.ChannelName, x.TimeJitterMinutes))
+			.Select(x => new BotInboxScheduleItem(x.Id, x.Name, x.ChannelName, x.TimeJitterMinutes, x.TimeZoneId))
 			.ToListAsync(ct);
 	}
 
@@ -40,7 +40,8 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				x.IsActive,
 				x.SignatureFooter,
 				x.SignatureEnabled,
-				x.TimeJitterMinutes))
+				x.TimeJitterMinutes,
+				x.TimeZoneId))
 			.ToListAsync(ct);
 	}
 
@@ -49,7 +50,7 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		return context.Schedules
 			.AsNoTracking()
 			.Where(x => x.TelegramBotId == botId && x.Id == scheduleId && x.IsActive)
-			.Select(x => new BotInboxScheduleItem(x.Id, x.Name, x.ChannelName, x.TimeJitterMinutes))
+			.Select(x => new BotInboxScheduleItem(x.Id, x.Name, x.ChannelName, x.TimeJitterMinutes, x.TimeZoneId))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -65,7 +66,8 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				x.IsActive,
 				x.SignatureFooter,
 				x.SignatureEnabled,
-				x.TimeJitterMinutes))
+				x.TimeJitterMinutes,
+				x.TimeZoneId))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -81,8 +83,7 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				x.RemoveMentions,
 				x.RemoveHashtags,
 				x.RemoveMedia,
-				x.StripFormatting,
-				x.TimeZoneOffsetMinutes))
+				x.StripFormatting))
 			.FirstOrDefaultAsync(ct);
 
 		return settings ?? BotInboxSettingsDto.Default;
@@ -114,7 +115,6 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		entity.RemoveHashtags = settings.RemoveHashtags;
 		entity.RemoveMedia = settings.RemoveMedia;
 		entity.StripFormatting = settings.StripFormatting;
-		entity.TimeZoneOffsetMinutes = settings.TimeZoneOffsetMinutes;
 
 		await context.SaveChangesAsync(ct);
 		return settings;
@@ -226,6 +226,24 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		}
 
 		schedule.TimeJitterMinutes = timeJitterMinutes;
+		await context.SaveChangesAsync(ct);
+	}
+
+	public async Task UpdateScheduleTimeZoneAsync(
+		Guid botId,
+		Guid scheduleId,
+		string timeZoneId,
+		CancellationToken ct
+	)
+	{
+		var schedule = await context.Schedules
+			.FirstOrDefaultAsync(x => x.Id == scheduleId && x.TelegramBotId == botId, ct);
+		if (schedule is null)
+		{
+			return;
+		}
+
+		schedule.TimeZoneId = timeZoneId;
 		await context.SaveChangesAsync(ct);
 	}
 

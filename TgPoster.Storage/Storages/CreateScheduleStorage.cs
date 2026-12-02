@@ -14,6 +14,7 @@ internal sealed class CreateScheduleStorage(PosterContext context, GuidFactory g
 		long channelId,
 		string userNameChat,
 		Guid? youTubeAccountId,
+		string timeZoneId,
 		CancellationToken ct
 	)
 	{
@@ -26,7 +27,8 @@ internal sealed class CreateScheduleStorage(PosterContext context, GuidFactory g
 			ChannelId = channelId,
 			ChannelName = userNameChat,
 			IsActive = true,
-			YouTubeAccountId = youTubeAccountId
+			YouTubeAccountId = youTubeAccountId,
+			TimeZoneId = timeZoneId
 		};
 		await context.Schedules.AddAsync(schedule, ct);
 		await context.SaveChangesAsync(ct);

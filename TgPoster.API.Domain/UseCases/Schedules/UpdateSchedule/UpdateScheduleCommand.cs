@@ -9,5 +9,6 @@ public sealed record UpdateScheduleCommand(
 	Guid? TelegramBotId,
 	string? SignatureFooter,
 	bool? SignatureEnabled,
-	int? TimeJitterMinutes = null
+	int? TimeJitterMinutes = null,
+	string? TimeZoneId = null
 ) : IRequest;

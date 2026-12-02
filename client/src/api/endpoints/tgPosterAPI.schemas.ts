@@ -607,6 +607,12 @@ export interface CreateScheduleRequest {
    * @nullable
    */
   youTubeAccountId?: string | null;
+  /**
+   * Часовой пояс расписания в формате IANA (опционально, по умолчанию UTC)
+   * @maxLength 100
+   * @nullable
+   */
+  timeZoneId?: string | null;
 }
 
 export interface CreateScheduleResponse {
@@ -1871,6 +1877,7 @@ export interface ScheduleResponse {
   signatureFooter?: string | null;
   signatureEnabled: boolean;
   timeJitterMinutes: number;
+  timeZoneId: string;
 }
 
 /**
@@ -2392,6 +2399,12 @@ export interface UpdateScheduleRequest {
    * @nullable
    */
   timeJitterMinutes?: number | null;
+  /**
+   * Часовой пояс расписания в формате IANA (опционально)
+   * @maxLength 100
+   * @nullable
+   */
+  timeZoneId?: string | null;
 }
 
 /**

@@ -1,4 +1,4 @@
-﻿import {useState} from "react";
+import {useState} from "react";
 import {useForm} from "react-hook-form";
 import {zodResolver} from "@hookform/resolvers/zod";
 import {z} from "zod";
@@ -34,12 +34,15 @@ import {useGetApiV1TelegramBot} from "@/api/endpoints/telegram-bot/telegram-bot.
 import {getGetApiV1ScheduleQueryKey, usePostApiV1Schedule} from "@/api/endpoints/schedule/schedule.ts";
 import { useQueryClient} from "@tanstack/react-query";
 import {useGetApiV1Youtube} from "@/api/endpoints/you-tube-account/you-tube-account.ts";
+import {TimeZoneSelect} from "@/components/schedule/time-zone-select.tsx";
+import {getBrowserTimeZone} from "@/utils/timezones.ts";
 
 const formSchema = z.object({
     name: z.string().min(2, "Название должно быть не менее 2 символов").max(30, "Название должно быть не более 30 символов"),
     channel: z.string().min(5, "ID или @имя канала должно быть не менее 5 символов"),
     telegramBotId: z.string({required_error: "Необходимо выбрать Telegram бота.",}).min(1, "Необходимо выбрать Telegram бота."),
     youTubeAccountId: z.string().nullable(),
+    timeZoneId: z.string().min(1, "Выберите часовой пояс"),
 });
 
 type CreateScheduleFormValues = z.infer<typeof formSchema>;
@@ -55,6 +58,7 @@ export function CreateScheduleComponent() {
             channel: "",
             telegramBotId: "",
             youTubeAccountId: null,
+            timeZoneId: getBrowserTimeZone(),
         },
     });
 
@@ -201,6 +205,24 @@ export function CreateScheduleComponent() {
                                             )}
                                         </SelectContent>
                                     </Select>
+                                    <FormMessage/>
+                                </FormItem>
+                            )}
+                        />
+
+                        <FormField
+                            control={form.control}
+                            name="timeZoneId"
+                            render={({field}) => (
+                                <FormItem>
+                                    <FormLabel>Часовой пояс</FormLabel>
+                                    <FormControl>
+                                        <TimeZoneSelect
+                                            value={field.value}
+                                            onValueChange={field.onChange}
+                                            className="w-full"
+                                        />
+                                    </FormControl>
                                     <FormMessage/>
                                 </FormItem>
                             )}

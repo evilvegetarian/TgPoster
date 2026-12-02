@@ -27,6 +27,7 @@ public class CreateScheduleStorageShould(StorageTestFixture fixture) : IClassFix
 			channelId,
 			channelName,
 			null,
+			"Europe/Moscow",
 			CancellationToken.None);
 
 		scheduleId.ShouldNotBe(Guid.Empty);
@@ -40,6 +41,7 @@ public class CreateScheduleStorageShould(StorageTestFixture fixture) : IClassFix
 		createdSchedule.TelegramBotId.ShouldBe(telegramBot.Id);
 		createdSchedule.ChannelId.ShouldBe(channelId);
 		createdSchedule.ChannelName.ShouldBe(channelName);
+		createdSchedule.TimeZoneId.ShouldBe("Europe/Moscow");
 	}
 
 	[Fact]

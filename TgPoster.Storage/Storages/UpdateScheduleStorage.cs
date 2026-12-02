@@ -15,6 +15,7 @@ internal sealed class UpdateScheduleStorage(PosterContext context) : IUpdateSche
 		string? signatureFooter,
 		bool? signatureEnabled,
 		int? timeJitterMinutes,
+		string? timeZoneId,
 		CancellationToken ct
 	)
 	{
@@ -42,6 +43,9 @@ internal sealed class UpdateScheduleStorage(PosterContext context) : IUpdateSche
 
 		if (timeJitterMinutes is not null)
 			schedule.TimeJitterMinutes = timeJitterMinutes.Value;
+
+		if (timeZoneId is not null)
+			schedule.TimeZoneId = timeZoneId;
 
 		schedule.YouTubeAccountId = youTubeAccountId;
 		await context.SaveChangesAsync(ct);

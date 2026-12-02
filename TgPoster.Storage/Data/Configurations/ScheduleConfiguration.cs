@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Shared.Utilities;
 using TgPoster.Storage.Data.Entities;
 
 namespace TgPoster.Storage.Data.Configurations;
@@ -43,6 +44,11 @@ internal class ScheduleConfiguration : BaseEntityConfiguration<Schedule>
 
 		builder.Property(x => x.TimeJitterMinutes)
 			.HasDefaultValue(0);
+
+		builder.Property(x => x.TimeZoneId)
+			.HasMaxLength(TimeZoneCatalog.MaxTimeZoneIdLength)
+			.HasDefaultValue(TimeZoneCatalog.DefaultTimeZoneId)
+			.IsRequired();
 
 		builder.HasOne(x => x.TelegramBot)
 			.WithMany(x => x.Schedules)

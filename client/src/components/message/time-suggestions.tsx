@@ -1,13 +1,14 @@
-﻿import {Badge} from "@/components/ui/badge.tsx";
+import {Badge} from "@/components/ui/badge.tsx";
 import {utcToShortLocalString} from "@/utils/convertLocalToIsoTime.tsx";
 
 interface TimeSuggestionsProps {
     availableTimes?: string[] | null;
     onSelect: (time: string) => void;
     maxItems?: number;
+    timeZone?: string | null;
 }
 
-export function TimeSuggestions({availableTimes, onSelect, maxItems = 7}: TimeSuggestionsProps) {
+export function TimeSuggestions({availableTimes, onSelect, maxItems = 7, timeZone}: TimeSuggestionsProps) {
     if (!availableTimes || availableTimes.length === 0) return null;
 
     return (
@@ -21,7 +22,7 @@ export function TimeSuggestions({availableTimes, onSelect, maxItems = 7}: TimeSu
                     className="cursor-pointer hover:bg-primary hover:text-primary-foreground transition-colors"
                     onClick={() => onSelect(time)}
                 >
-                    {utcToShortLocalString(time)}
+                    {utcToShortLocalString(time, timeZone)}
                 </Badge>
             ))}
         </div>

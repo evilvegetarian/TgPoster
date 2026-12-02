@@ -1,7 +1,6 @@
 import {useState, useRef, useEffect} from "react"
 import {Check, Clock, Loader2, RotateCw, Trash2, Youtube} from "lucide-react"
-import {format} from "date-fns"
-import {ru} from "date-fns/locale"
+import {formatDateTimeInTimeZone} from "@/utils/convertLocalToIsoTime"
 import {useQueryClient} from "@tanstack/react-query"
 import {Card, CardContent} from "@/components/ui/card"
 import {Checkbox} from "@/components/ui/checkbox"
@@ -38,10 +37,11 @@ interface MessageCardProps {
     isSelected: boolean,
     onSelectionChange: (selected: boolean) => void,
     availableTimes?: string[] | null,
-    onTimeSelect: (time: string) => void
+    onTimeSelect: (time: string) => void,
+    timeZone?: string | null
 }
 
-export function MessageCard({message, isSelected, onSelectionChange, availableTimes, onTimeSelect}: MessageCardProps) {
+export function MessageCard({message, isSelected, onSelectionChange, availableTimes, onTimeSelect, timeZone}: MessageCardProps) {
     const [isExpanded, setIsExpanded] = useState(false)
     const [isClamped, setIsClamped] = useState(false)
     const textRef = useRef<HTMLParagraphElement>(null)
@@ -95,7 +95,7 @@ export function MessageCard({message, isSelected, onSelectionChange, availableTi
                 const retried = response.items[0]
                 toast.success("Повтор запланирован", {
                     description: retried
-                        ? `Новое время отправки: ${format(new Date(retried.timePosting), "dd.MM.yyyy HH:mm", {locale: ru})}`
+                        ? `Новое время отправки: ${formatDateTimeInTimeZone(retried.timePosting, timeZone)}`
                         : undefined
                 })
                 queryClient.invalidateQueries({queryKey: ["/api/v1/message"]})
@@ -165,7 +165,7 @@ export function MessageCard({message, isSelected, onSelectionChange, availableTi
                                     <CrossPostStatusBadges message={message}/>
                                     <div className="flex items-center gap-1 text-sm text-muted-foreground">
                                         <Clock className="h-3 w-3"/>
-                                        {message.timePosting && format(new Date(message.timePosting), "dd.MM.yyyy HH:mm", {locale: ru})}
+                                        {message.timePosting && formatDateTimeInTimeZone(message.timePosting, timeZone)}
                                     </div>
                                 </div>
                                 <div className="flex flex-wrap items-center justify-end gap-2">
@@ -251,7 +251,7 @@ export function MessageCard({message, isSelected, onSelectionChange, availableTi
                                                 <AlertDialogDescription>
                                                     {message.isSent
                                                         ? `Пост уже опубликован в канале. ${message.canDeleteFromChannel && message.deleteFromChannelUntil
-                                                            ? `Удалить из канала можно до ${format(new Date(message.deleteFromChannelUntil), "dd.MM.yyyy HH:mm", {locale: ru})}. `
+                                                            ? `Удалить из канала можно до ${formatDateTimeInTimeZone(message.deleteFromChannelUntil, timeZone)}. `
                                                             : ""}«Убрать только из списка» не удалит его из канала.`
                                                         : "Это действие нельзя отменить. Сообщение будет удалено безвозвратно"}
                                                 </AlertDialogDescription>
@@ -299,6 +299,7 @@ export function MessageCard({message, isSelected, onSelectionChange, availableTi
                                         availableTimes={availableTimes}
                                         message={message}
                                         onTimeSelect={onTimeSelect}
+                                        timeZone={timeZone}
                                     />
                                 </div>
                             </div>

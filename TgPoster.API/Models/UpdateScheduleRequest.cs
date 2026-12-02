@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Shared.Services;
+using Shared.Utilities;
 
 namespace TgPoster.API.Models;
 
@@ -41,4 +42,10 @@ public sealed class UpdateScheduleRequest
 	/// </summary>
 	[Range(0, TimePostingService.MaxTimeJitterMinutes)]
 	public int? TimeJitterMinutes { get; init; }
+
+	/// <summary>
+	///     Часовой пояс расписания в формате IANA (опционально)
+	/// </summary>
+	[MaxLength(TimeZoneCatalog.MaxTimeZoneIdLength)]
+	public string? TimeZoneId { get; init; }
 }

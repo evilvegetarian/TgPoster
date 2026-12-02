@@ -36,8 +36,7 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 			RemoveMentions: true,
 			RemoveHashtags: false,
 			RemoveMedia: false,
-			StripFormatting: true,
-			TimeZoneOffsetMinutes: 300);
+			StripFormatting: true);
 		await sut.SaveSettingsAsync(bot.Id, updated, ct);
 
 		var stored = await sut.GetSettingsAsync(bot.Id, ct);
@@ -226,5 +225,22 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 		var active = await sut.GetActiveScheduleAsync(bot.Id, schedule.Id, ct);
 		active.ShouldNotBeNull();
 		active.TimeJitterMinutes.ShouldBe(20);
+	}
+
+	[Fact]
+	public async Task UpdateScheduleTimeZoneAsync_ShouldPersistAndReadInDetailsAndActiveSchedule()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(true).CreateAsync(ct);
+
+		await sut.UpdateScheduleTimeZoneAsync(bot.Id, schedule.Id, "Europe/Berlin", ct);
+
+		var details = await sut.GetScheduleDetailsAsync(bot.Id, schedule.Id, ct);
+		details.ShouldNotBeNull();
+		details.TimeZoneId.ShouldBe("Europe/Berlin");
+
+		var active = await sut.GetActiveScheduleAsync(bot.Id, schedule.Id, ct);
+		active.ShouldNotBeNull();
+		active.TimeZoneId.ShouldBe("Europe/Berlin");
 	}
 }

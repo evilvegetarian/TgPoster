@@ -9,6 +9,7 @@ public interface ICreateScheduleStorage
 		long channelId,
 		string userNameChat,
 		Guid? youTubeAccountId,
+		string timeZoneId,
 		CancellationToken ct
 	);
 

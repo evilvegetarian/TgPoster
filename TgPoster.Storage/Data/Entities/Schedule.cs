@@ -1,3 +1,5 @@
+using Shared.Utilities;
+
 namespace TgPoster.Storage.Data.Entities;
 
 public sealed class Schedule : BaseEntity
@@ -48,6 +50,11 @@ public sealed class Schedule : BaseEntity
 	///     Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)
 	/// </summary>
 	public int TimeJitterMinutes { get; set; }
+
+	/// <summary>
+	///     Идентификатор часового пояса расписания в формате IANA (например, Europe/Moscow)
+	/// </summary>
+	public string TimeZoneId { get; set; } = TimeZoneCatalog.DefaultTimeZoneId;
 
 	/// <summary>
 	///     Канал на который будет отправляться сообщения

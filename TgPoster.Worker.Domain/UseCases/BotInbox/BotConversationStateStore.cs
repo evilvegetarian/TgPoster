@@ -6,7 +6,7 @@ internal enum BotInputKind
 {
 	DayTimes,
 	SignatureText,
-	TimeZoneOffset,
+	TimeZone,
 	TimeJitter
 }
 

@@ -9,6 +9,7 @@ using Telegram.Bot.Types;
 using TgPoster.API.Domain.ConfigModels;
 using TgPoster.Exceptions.BadRequest;
 using TgPoster.Exceptions.NotFound;
+using InvalidTimeZoneException = TgPoster.Exceptions.BadRequest.InvalidTimeZoneException;
 
 namespace TgPoster.API.Domain.UseCases.Schedules.UpdateSchedule;
 
@@ -27,6 +28,13 @@ internal sealed class UpdateScheduleUseCase(
 		if (request.TimeJitterMinutes is < 0 or > TimePostingService.MaxTimeJitterMinutes)
 		{
 			throw new InvalidTimeJitterException(TimePostingService.MaxTimeJitterMinutes);
+		}
+
+		string? normalizedTimeZoneId = null;
+		if (request.TimeZoneId is not null
+		    && !TimeZoneCatalog.TryResolveTimeZone(request.TimeZoneId, out _, out normalizedTimeZoneId))
+		{
+			throw new InvalidTimeZoneException(request.TimeZoneId);
 		}
 
 		if (!PostSignatureComposer.IsValidTelegramHtml(request.SignatureFooter))
@@ -58,6 +66,7 @@ internal sealed class UpdateScheduleUseCase(
 		}
 
 		await storage.UpdateScheduleAsync(request.Id, userId, request.Name, request.YouTubeAccountId,
-			request.TelegramBotId, request.SignatureFooter, request.SignatureEnabled, request.TimeJitterMinutes, ct);
+			request.TelegramBotId, request.SignatureFooter, request.SignatureEnabled, request.TimeJitterMinutes,
+			normalizedTimeZoneId, ct);
 	}
 }

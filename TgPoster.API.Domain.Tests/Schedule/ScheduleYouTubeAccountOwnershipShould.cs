@@ -8,6 +8,7 @@ using TgPoster.API.Domain.UseCases.Schedules.CreateSchedule;
 using TgPoster.API.Domain.UseCases.Schedules.UpdateSchedule;
 using TgPoster.Exceptions.BadRequest;
 using TgPoster.Exceptions.NotFound;
+using InvalidTimeZoneException = TgPoster.Exceptions.BadRequest.InvalidTimeZoneException;
 
 namespace TgPoster.API.Domain.Tests.Schedule;
 
@@ -43,7 +44,19 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 
 		aes.VerifyNoOtherCalls();
 		createStorage.Verify(x => x.CreateScheduleAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<Guid>(),
-			It.IsAny<long>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<long>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<string>(),
+			It.IsAny<CancellationToken>()), Times.Never);
+	}
+
+	[Fact]
+	public async Task CreateThrowsInvalidTimeZone_WhenIanaIdInvalid()
+	{
+		var command = new CreateScheduleCommand("Канал", Guid.NewGuid(), "@channel", null, "Invalid/Zone");
+		var sut = new CreateScheduleUseCase(options, createStorage.Object, identity.Object, aes.Object, botManager);
+
+		await Should.ThrowAsync<InvalidTimeZoneException>(() => sut.Handle(command, CancellationToken.None));
+
+		createStorage.VerifyNoOtherCalls();
 	}
 
 	[Fact]
@@ -56,7 +69,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(),
 			It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<bool?>(), It.IsAny<int?>(),
-			It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
 	}
 
 	[Fact]
@@ -71,7 +84,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await sut.Handle(command, CancellationToken.None);
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, command.Name, command.YouTubeAccountId,
-			null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
+			null, null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Theory]
@@ -86,7 +99,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await sut.Handle(command, CancellationToken.None);
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, null, null,
-			null, null, null, jitterMinutes, It.IsAny<CancellationToken>()), Times.Once);
+			null, null, null, jitterMinutes, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Theory]
@@ -98,6 +111,31 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
 
 		await Should.ThrowAsync<InvalidTimeJitterException>(() => sut.Handle(command, CancellationToken.None));
+
+		updateStorage.VerifyNoOtherCalls();
+	}
+
+	[Theory]
+	[InlineData("Europe/Moscow", "Europe/Moscow")]
+	[InlineData("america/new_york", "America/New_York")]
+	public async Task UpdateSavesCanonicalTimeZone_WhenIanaIdValid(string input, string expectedCanonical)
+	{
+		var command = new UpdateScheduleCommand(Guid.NewGuid(), null, null, null, null, null, null, input);
+		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
+
+		await sut.Handle(command, CancellationToken.None);
+
+		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, null, null,
+			null, null, null, null, expectedCanonical, It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task UpdateThrowsInvalidTimeZone_WhenIanaIdInvalid()
+	{
+		var command = new UpdateScheduleCommand(Guid.NewGuid(), null, null, null, null, null, null, "Invalid/Zone");
+		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
+
+		await Should.ThrowAsync<InvalidTimeZoneException>(() => sut.Handle(command, CancellationToken.None));
 
 		updateStorage.VerifyNoOtherCalls();
 	}

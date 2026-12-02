@@ -28,6 +28,7 @@ import {
     usePatchApiV1Message,
     usePostApiV1MessageScheduleIdShuffle
 } from "@/api/endpoints/message/message"
+import {useGetApiV1Schedule} from "@/api/endpoints/schedule/schedule"
 
 import {FiltersPanel} from "@/components/message/filters-panel.tsx"
 import {MessageCard} from "@/components/message/message-card.tsx"
@@ -71,6 +72,12 @@ export function MessagesPage() {
         data: timesData,
         refetch: refetchTimes
     } = useGetApiV1MessageScheduleIdTime(scheduleId, {query: {enabled: !!scheduleId}});
+
+    const {data: schedulesData} = useGetApiV1Schedule();
+    const scheduleTimeZone = useMemo(
+        () => schedulesData?.items?.find((s) => s.id === scheduleId)?.timeZoneId,
+        [schedulesData, scheduleId],
+    );
 
     // Синхронизация времени
     useEffect(() => {
@@ -234,6 +241,7 @@ export function MessagesPage() {
                             scheduleId={scheduleId}
                             availableTimes={availableTimes}
                             onTimeSelect={handleTimeSelect}
+                            timeZone={scheduleTimeZone}
                         />
                     </div>
                 )}
@@ -345,6 +353,7 @@ export function MessagesPage() {
                             scheduleId={scheduleId}
                             availableTimes={availableTimes}
                             onTimeSelect={handleTimeSelect}
+                            timeZone={scheduleTimeZone}
                         />
                     )}
                 </div>
@@ -393,6 +402,7 @@ export function MessagesPage() {
                             onSelectionChange={(selected) => handleSelectMessage(message.id, selected)}
                             availableTimes={availableTimes}
                             onTimeSelect={handleTimeSelect}
+                            timeZone={scheduleTimeZone}
                         />
                     ))}
 

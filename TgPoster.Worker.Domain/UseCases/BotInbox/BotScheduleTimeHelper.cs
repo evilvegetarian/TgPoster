@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Shared.Services;
+using Shared.Utilities;
 
 namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
@@ -9,8 +10,6 @@ internal static partial class BotScheduleTimeHelper
 {
 	private const int MaxSlotsPerDay = 48;
 	private const int MinIntervalMinutes = 5;
-	private const int MinOffsetMinutes = -12 * 60;
-	private const int MaxOffsetMinutes = 14 * 60;
 
 	public static readonly DayOfWeek[] OrderedDaysOfWeek =
 	[
@@ -25,9 +24,6 @@ internal static partial class BotScheduleTimeHelper
 
 	[GeneratedRegex(@"^\s*(\d{1,2}:\d{2})\s*[-–—]\s*(\d{1,2}:\d{2})\s+(.+?)\s*$", RegexOptions.CultureInvariant)]
 	private static partial Regex IntervalRegex();
-
-	[GeneratedRegex(@"^(?:UTC)?\s*([+-])?\s*(\d{1,2})(?::(\d{2}))?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-	private static partial Regex TimeZoneRegex();
 
 	[GeneratedRegex(@"^(\d{1,4})\s*(ч|h|час|часа|часов|м|m|мин|min)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex StepUnitRegex();
@@ -92,90 +88,63 @@ internal static partial class BotScheduleTimeHelper
 	/// </summary>
 	/// <param name="offsetMinutes"></param>
 	/// <returns></returns>
-	public static string FormatOffset(int offsetMinutes)
-	{
-		if (offsetMinutes == 0)
-		{
-			return "UTC";
-		}
-
-		var sign = offsetMinutes > 0 ? "+" : "-";
-		var abs = Math.Abs(offsetMinutes);
-		var hours = abs / 60;
-		var minutes = abs % 60;
-		return minutes == 0
-			? $"UTC{sign}{hours}"
-			: $"UTC{sign}{hours}:{minutes:D2}";
-	}
+	public static string FormatOffset(int offsetMinutes) => TimeZoneCatalog.FormatOffset(offsetMinutes);
 
 	/// <summary>
-	///     Форматирует UTC-дату и время в локальный часовой пояс бота
+	///     Форматирует часовой пояс с городом и смещением на указанный момент времени
+	/// </summary>
+	/// <param name="timeZoneId"></param>
+	/// <param name="utcInstant"></param>
+	/// <returns></returns>
+	public static string FormatTimeZoneLabel(string? timeZoneId, DateTimeOffset utcInstant) =>
+		TimeZoneCatalog.FormatLabel(timeZoneId, utcInstant);
+
+	/// <summary>
+	///     Форматирует UTC-дату и время в локальном часовом поясе расписания
 	/// </summary>
 	/// <param name="utcTime"></param>
-	/// <param name="offsetMinutes"></param>
+	/// <param name="timeZoneId"></param>
 	/// <returns></returns>
-	public static string FormatLocalDateTime(DateTimeOffset utcTime, int offsetMinutes)
-	{
-		var local = utcTime.ToOffset(TimeSpan.FromMinutes(offsetMinutes));
-		return $"{local.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)} ({FormatOffset(offsetMinutes)})";
-	}
+	public static string FormatLocalDateTime(DateTimeOffset utcTime, string? timeZoneId) =>
+		TimeZoneCatalog.FormatDateTime(utcTime, timeZoneId);
 
 	/// <summary>
-	///     Разбирает строку часового пояса в смещение в минутах относительно UTC
+	///     Разбирает пользовательский ввод часового пояса в канонический IANA ID
 	/// </summary>
 	/// <param name="input"></param>
-	/// <param name="offsetMinutes"></param>
+	/// <param name="ianaId"></param>
 	/// <returns></returns>
-	public static bool TryParseTimeZoneOffset(string? input, out int offsetMinutes)
-	{
-		offsetMinutes = 0;
-		if (string.IsNullOrWhiteSpace(input))
-		{
-			return false;
-		}
-
-		var trimmed = input.Trim();
-		if (string.Equals(trimmed, "UTC", StringComparison.OrdinalIgnoreCase))
-		{
-			return true;
-		}
-
-		var match = TimeZoneRegex().Match(trimmed);
-		if (!match.Success)
-		{
-			return false;
-		}
-
-		var sign = match.Groups[1].Value == "-" ? -1 : 1;
-		if (!int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var hours))
-		{
-			return false;
-		}
-
-		var minutes = 0;
-		if (match.Groups[3].Success
-		    && !int.TryParse(match.Groups[3].Value, NumberStyles.None, CultureInfo.InvariantCulture, out minutes))
-		{
-			return false;
-		}
-
-		if (minutes is < 0 or >= 60 || minutes % 15 != 0)
-		{
-			return false;
-		}
-
-		var total = sign * (hours * 60 + minutes);
-		if (total is < MinOffsetMinutes or > MaxOffsetMinutes)
-		{
-			return false;
-		}
-
-		offsetMinutes = total;
-		return true;
-	}
+	public static bool TryParseTimeZone(string? input, out string ianaId) =>
+		TimeZoneCatalog.TryParseInput(input, out ianaId);
 
 	/// <summary>
-	///     Конвертирует недельную сетку расписания из UTC в локальный часовой пояс бота
+	///     Конвертирует недельную сетку расписания из UTC в локальный часовой пояс на указанный момент
+	/// </summary>
+	/// <param name="utcSchedule"></param>
+	/// <param name="timeZoneId"></param>
+	/// <param name="utcInstant"></param>
+	/// <returns></returns>
+	public static Dictionary<DayOfWeek, List<TimeOnly>> ToLocalSchedule(
+		IReadOnlyDictionary<DayOfWeek, List<TimeOnly>> utcSchedule,
+		string? timeZoneId,
+		DateTimeOffset utcInstant
+	) => ShiftSchedule(utcSchedule, TimeZoneCatalog.GetUtcOffsetMinutes(timeZoneId, utcInstant));
+
+	/// <summary>
+	///     Конвертирует недельную сетку расписания из локального часового пояса в UTC на указанный момент
+	/// </summary>
+	/// <param name="localSchedule"></param>
+	/// <param name="timeZoneId"></param>
+	/// <param name="utcInstant"></param>
+	/// <returns></returns>
+	public static Dictionary<DayOfWeek, List<TimeOnly>> ToUtcSchedule(
+		IReadOnlyDictionary<DayOfWeek, List<TimeOnly>> localSchedule,
+		string? timeZoneId,
+		DateTimeOffset utcInstant
+	) => ShiftSchedule(localSchedule, -TimeZoneCatalog.GetUtcOffsetMinutes(timeZoneId, utcInstant));
+
+	/// <summary>
+	///     Конвертирует недельную сетку расписания из UTC в локальный часовой пояс по заданному смещению
 	/// </summary>
 	/// <param name="utcSchedule"></param>
 	/// <param name="offsetMinutes"></param>
@@ -186,7 +155,7 @@ internal static partial class BotScheduleTimeHelper
 	) => ShiftSchedule(utcSchedule, offsetMinutes);
 
 	/// <summary>
-	///     Конвертирует недельную сетку расписания из локального часового пояса бота в UTC
+	///     Конвертирует недельную сетку расписания из локального часового пояса в UTC по заданному смещению
 	/// </summary>
 	/// <param name="localSchedule"></param>
 	/// <param name="offsetMinutes"></param>

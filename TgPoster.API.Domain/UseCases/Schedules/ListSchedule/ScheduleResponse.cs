@@ -76,6 +76,11 @@ public sealed record ScheduleResponse
 	///     Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)
 	/// </summary>
 	public required int TimeJitterMinutes { get; init; }
+
+	/// <summary>
+	///     Идентификатор часового пояса расписания в формате IANA (например, Europe/Moscow)
+	/// </summary>
+	public required string TimeZoneId { get; init; }
 }
 
 public sealed record ScheduleListResponse

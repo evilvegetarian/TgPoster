@@ -16,24 +16,24 @@ public sealed class BotScheduleTimeHelperShould
 	}
 
 	[Theory]
-	[InlineData("UTC", true, 0)]
-	[InlineData("0", true, 0)]
-	[InlineData("+3", true, 180)]
-	[InlineData("UTC+5", true, 300)]
-	[InlineData("+5:30", true, 330)]
-	[InlineData("-4", true, -240)]
-	[InlineData("UTC-3:30", true, -210)]
-	[InlineData("+15", false, 0)]
-	[InlineData("+3:10", false, 0)]
-	[InlineData("abc", false, 0)]
-	public void ParseTimeZoneOffset(string input, bool expectedSuccess, int expectedMinutes)
+	[InlineData("UTC", true, "UTC")]
+	[InlineData("0", true, "UTC")]
+	[InlineData("+3", true, "Europe/Moscow")]
+	[InlineData("UTC+5", true, "Asia/Yekaterinburg")]
+	[InlineData("-5", true, "America/New_York")]
+	[InlineData("Europe/Berlin", true, "Europe/Berlin")]
+	[InlineData("America/New_York", true, "America/New_York")]
+	[InlineData("+15", false, "")]
+	[InlineData("+3:10", false, "")]
+	[InlineData("abc", false, "")]
+	public void ParseTimeZoneInput(string input, bool expectedSuccess, string expectedIana)
 	{
-		var ok = BotScheduleTimeHelper.TryParseTimeZoneOffset(input, out var minutes);
+		var ok = BotScheduleTimeHelper.TryParseTimeZone(input, out var ianaId);
 
 		ok.ShouldBe(expectedSuccess);
 		if (expectedSuccess)
 		{
-			minutes.ShouldBe(expectedMinutes);
+			ianaId.ShouldBe(expectedIana);
 		}
 	}
 
@@ -113,6 +113,28 @@ public sealed class BotScheduleTimeHelperShould
 	}
 
 	[Theory]
+	[InlineData(1, 23, 30)]
+	[InlineData(7, 22, 30)]
+	public void ShiftDaysBidirectionallyWithIanaTimeZone_AcrossDst(int month, int expectedUtcHour, int expectedUtcMinute)
+	{
+		var instant = new DateTimeOffset(2026, month, 15, 12, 0, 0, TimeSpan.Zero);
+		var local = new Dictionary<DayOfWeek, List<TimeOnly>>
+		{
+			[DayOfWeek.Tuesday] = [new TimeOnly(0, 30)]
+		};
+
+		var utc = BotScheduleTimeHelper.ToUtcSchedule(local, "Europe/Berlin", instant);
+
+		utc.ShouldContainKey(DayOfWeek.Monday);
+		utc[DayOfWeek.Monday].ShouldBe([new TimeOnly(expectedUtcHour, expectedUtcMinute)]);
+
+		var backToLocal = BotScheduleTimeHelper.ToLocalSchedule(utc, "Europe/Berlin", instant);
+
+		backToLocal.ShouldContainKey(DayOfWeek.Tuesday);
+		backToLocal[DayOfWeek.Tuesday].ShouldBe([new TimeOnly(0, 30)]);
+	}
+
+	[Theory]
 	[InlineData(0, "выкл")]
 	[InlineData(-5, "выкл")]
 	[InlineData(15, "±15 мин")]
@@ -145,6 +167,44 @@ public sealed class BotScheduleTimeHelperShould
 		else
 		{
 			error.ShouldNotBeNullOrWhiteSpace();
+		}
+	}
+
+	[Theory]
+	[InlineData("UTC", 1, "UTC")]
+	[InlineData("Europe/Moscow", 1, "Москва (UTC+3)")]
+	[InlineData("Asia/Yekaterinburg", 1, "Екатеринбург (UTC+5)")]
+	[InlineData("Europe/Berlin", 1, "Берлин (UTC+1)")]
+	[InlineData("Europe/Berlin", 7, "Берлин (UTC+2)")]
+	[InlineData(null, 1, "UTC")]
+	public void FormatTimeZoneLabelCorrectly(string? timeZoneId, int month, string expected)
+	{
+		var instant = new DateTimeOffset(2026, month, 15, 12, 0, 0, TimeSpan.Zero);
+		BotScheduleTimeHelper.FormatTimeZoneLabel(timeZoneId, instant).ShouldBe(expected);
+	}
+
+	[Theory]
+	[InlineData("Москва", true, "Europe/Moscow")]
+	[InlineData("мск", true, "Europe/Moscow")]
+	[InlineData("Екатеринбург", true, "Asia/Yekaterinburg")]
+	[InlineData("екб", true, "Asia/Yekaterinburg")]
+	[InlineData("Калининград", true, "Europe/Kaliningrad")]
+	[InlineData("Владивосток", true, "Asia/Vladivostok")]
+	[InlineData("Камчатка", true, "Asia/Kamchatka")]
+	[InlineData("Берлин", true, "Europe/Berlin")]
+	[InlineData("Нью-Йорк", true, "America/New_York")]
+	[InlineData("мск+2", true, "Asia/Yekaterinburg")]
+	[InlineData("msk-1", true, "Europe/Kaliningrad")]
+	[InlineData("мск+15", false, "")]
+	[InlineData("неизвестный", false, "")]
+	public void ParseCityIanaAndMoscowRelativeTimeZone(string input, bool expectedSuccess, string expectedIana)
+	{
+		var ok = BotScheduleTimeHelper.TryParseTimeZone(input, out var ianaId);
+
+		ok.ShouldBe(expectedSuccess);
+		if (expectedSuccess)
+		{
+			ianaId.ShouldBe(expectedIana);
 		}
 	}
 }

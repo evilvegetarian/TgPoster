@@ -12,7 +12,7 @@ import {z} from "zod";
 import {Controller, useForm} from "react-hook-form";
 import {zodResolver} from "@hookform/resolvers/zod";
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from "@/components/ui/form.tsx";
-import {utcToLocalString} from "@/utils/convertLocalToIsoTime.tsx";
+import {localDateTimeToUtcIso, utcToLocalString} from "@/utils/convertLocalToIsoTime.tsx";
 import {Textarea} from "@/components/ui/textarea.tsx";
 import {TimeSuggestions} from "@/components/message/time-suggestions.tsx";
 import {CrossPostToggle} from "@/components/cross-post/cross-post-toggle.tsx";
@@ -34,9 +34,10 @@ interface EditMessageDialogProps {
     availableTimes?: string[] | null,
     onTimeSelect: (time: string) => void;
     onSuccess?: () => void;
+    timeZone?: string | null;
 }
 
-export function EditMessageDialog({message, availableTimes, onTimeSelect, onSuccess}: EditMessageDialogProps) {
+export function EditMessageDialog({message, availableTimes, onTimeSelect, onSuccess, timeZone}: EditMessageDialogProps) {
     const [open, setOpen] = useState(false); // 1. Контролируемый диалог
     const textReadOnly = message.isSent && !message.canEditPublishedText;
 
@@ -44,7 +45,7 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
         resolver: zodResolver(formSchema),
         values: {
             textMessage: message?.textMessage ?? "",
-            timePosting: utcToLocalString(message?.timePosting),
+            timePosting: utcToLocalString(message?.timePosting, timeZone),
             scheduleId: message?.scheduleId,
             oldFiles: message.files?.map(x => x.id) ?? [],
             newFiles: [],
@@ -96,7 +97,7 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
     };
 
     const handleTimeSuggestionClick = (time: string) => {
-        form.setValue('timePosting', utcToLocalString(time), {shouldValidate: true, shouldDirty: true});
+        form.setValue('timePosting', utcToLocalString(time, timeZone), {shouldValidate: true, shouldDirty: true});
         onTimeSelect(time);
     };
 
@@ -115,7 +116,7 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
             id: message.id,
             data: {
                 ScheduleId: values.scheduleId,
-                TimePosting: new Date(values.timePosting).toISOString(),
+                TimePosting: localDateTimeToUtcIso(values.timePosting, timeZone),
                 TextMessage: values.textMessage || undefined,
                 OldFiles: values.oldFiles,
                 NewFiles: values.newFiles,
@@ -223,6 +224,7 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
                             <TimeSuggestions
                                 availableTimes={availableTimes}
                                 onSelect={handleTimeSuggestionClick}
+                                timeZone={timeZone}
                             />
                         </div>}
 

@@ -1,10 +1,17 @@
+using Shared.Utilities;
 using Telegram.Bot.Types;
 
 namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
 public sealed record BotPollingTarget(Guid BotId, string EncryptedToken, long OwnerChatId, string Name);
 
-public sealed record BotInboxScheduleItem(Guid Id, string Name, string ChannelName, int TimeJitterMinutes = 0);
+public sealed record BotInboxScheduleItem(
+	Guid Id,
+	string Name,
+	string ChannelName,
+	int TimeJitterMinutes = 0,
+	string TimeZoneId = TimeZoneCatalog.DefaultTimeZoneId
+);
 
 public sealed record BotScheduleDetails(
 	Guid Id,
@@ -13,7 +20,8 @@ public sealed record BotScheduleDetails(
 	bool IsActive,
 	string? SignatureFooter,
 	bool SignatureEnabled,
-	int TimeJitterMinutes = 0
+	int TimeJitterMinutes = 0,
+	string TimeZoneId = TimeZoneCatalog.DefaultTimeZoneId
 );
 
 public sealed record BotScheduleShuffleSlot(
@@ -31,11 +39,10 @@ public sealed record BotInboxSettingsDto(
 	bool RemoveMentions,
 	bool RemoveHashtags,
 	bool RemoveMedia,
-	bool StripFormatting,
-	int TimeZoneOffsetMinutes = 0
+	bool StripFormatting
 )
 {
-	public static BotInboxSettingsDto Default { get; } = new(null, false, false, false, false, false, false, 0);
+	public static BotInboxSettingsDto Default { get; } = new(null, false, false, false, false, false, false);
 
 	public bool HasAnyFilter =>
 		RemoveText

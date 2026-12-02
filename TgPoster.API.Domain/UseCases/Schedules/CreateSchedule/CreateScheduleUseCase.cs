@@ -2,11 +2,13 @@ using MediatR;
 using Security.Cryptography;
 using Security.IdentityServices;
 using Shared.Telegram;
+using Shared.Utilities;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 using TgPoster.API.Domain.ConfigModels;
 using TgPoster.API.Domain.Extensions;
 using TgPoster.Exceptions.NotFound;
+using InvalidTimeZoneException = TgPoster.Exceptions.BadRequest.InvalidTimeZoneException;
 
 namespace TgPoster.API.Domain.UseCases.Schedules.CreateSchedule;
 
@@ -20,6 +22,13 @@ internal sealed class CreateScheduleUseCase(
 {
 	public async Task<CreateScheduleResponse> Handle(CreateScheduleCommand request, CancellationToken ct)
 	{
+		var timeZoneId = TimeZoneCatalog.DefaultTimeZoneId;
+		if (!string.IsNullOrWhiteSpace(request.TimeZoneId)
+		    && !TimeZoneCatalog.TryResolveTimeZone(request.TimeZoneId, out _, out timeZoneId))
+		{
+			throw new InvalidTimeZoneException(request.TimeZoneId);
+		}
+
 		var userId = identity.Current.UserId;
 		var encryptedToken = await storage.GetApiTokenAsync(request.TelegramBotId, userId, ct);
 		if (encryptedToken is null)
@@ -51,6 +60,7 @@ internal sealed class CreateScheduleUseCase(
 			channel.Id,
 			userNameChat,
 			request.YouTubeAccountId,
+			timeZoneId,
 			ct);
 		return new CreateScheduleResponse
 		{
