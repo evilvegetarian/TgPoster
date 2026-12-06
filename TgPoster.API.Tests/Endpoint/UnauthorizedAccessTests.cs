@@ -36,6 +36,7 @@ public sealed class UnauthorizedAccessTests(AuthorizationTestFixture fixture) : 
 	[InlineData(Routes.Discover.Settings, "GET")]
 	[InlineData(Routes.Discover.Settings, "PUT")]
 	[InlineData(Routes.Discover.ClassificationSettings, "PUT")]
+	[InlineData(Routes.Discover.ClassificationBalance, "GET")]
 	[InlineData(Routes.Proxy.List, "GET")]
 	[InlineData(Routes.Proxy.Create, "POST")]
 	[InlineData(Routes.Proxy.Update, "PUT")]

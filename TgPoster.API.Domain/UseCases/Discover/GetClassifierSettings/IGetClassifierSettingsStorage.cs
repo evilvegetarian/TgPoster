@@ -14,6 +14,9 @@ public sealed record SavedClassifierSettingsDto
 	public int? ReclassifyAfterDays { get; init; }
 	public required IReadOnlyList<string> Categories { get; init; }
 	public required string SystemPrompt { get; init; }
+	public Guid? BalanceAlertBotId { get; init; }
+	public Guid? BalanceAlertBotOwnerId { get; init; }
+	public decimal? BalanceAlertThresholdUsd { get; init; }
 	public DateTimeOffset? UpdatedAt { get; init; }
 }
 

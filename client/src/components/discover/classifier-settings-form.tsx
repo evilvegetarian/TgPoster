@@ -6,16 +6,19 @@ import {toast} from "sonner"
 import {useQueryClient} from "@tanstack/react-query"
 import {AlertTriangle, Loader2, Plus, RotateCcw, Save, X} from "lucide-react"
 import {
+    getGetApiV1DiscoverClassificationBalanceQueryKey,
     getGetApiV1DiscoverClassificationSettingsQueryKey,
     useGetApiV1DiscoverClassificationSettings,
     usePutApiV1DiscoverClassificationSettings,
 } from "@/api/endpoints/discover/discover"
+import {useGetApiV1TelegramBot} from "@/api/endpoints/telegram-bot/telegram-bot"
 import type {ClassifierSettingsResponse} from "@/api/endpoints/tgPosterAPI.schemas"
 import {Badge} from "@/components/ui/badge"
 import {Button} from "@/components/ui/button"
 import {Card, CardContent, CardHeader, CardTitle} from "@/components/ui/card"
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from "@/components/ui/form"
 import {Input} from "@/components/ui/input"
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select"
 import {Skeleton} from "@/components/ui/skeleton"
 import {Switch} from "@/components/ui/switch"
 import {Textarea} from "@/components/ui/textarea"
@@ -23,6 +26,7 @@ import {formatDateTime} from "@/components/discover/format"
 import {NumberInput, SessionsPicker} from "@/components/discover/settings-fields"
 
 const DEFAULT_RECLASSIFY_DAYS = 30
+const DEFAULT_BALANCE_THRESHOLD_USD = 1
 
 function buildSchema(placeholder: string) {
     return z.object({
@@ -42,6 +46,19 @@ function buildSchema(placeholder: string) {
             .max(8000, "Не длиннее 8000 символов")
             .refine((value) => value.includes(placeholder), `Промпт должен содержать ${placeholder}`),
         telegramSessionIds: z.array(z.string()).max(50, "Не больше 50 сессий"),
+        balanceAlertBotId: z.string().nullable(),
+        balanceAlertThresholdUsd: z.number().nullable(),
+    }).superRefine((values, ctx) => {
+        if (values.balanceAlertBotId != null) {
+            if (values.balanceAlertThresholdUsd == null || Number.isNaN(values.balanceAlertThresholdUsd)
+                || values.balanceAlertThresholdUsd < 0.01 || values.balanceAlertThresholdUsd > 100000) {
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    path: ["balanceAlertThresholdUsd"],
+                    message: "Укажите порог от $0.01 до $100 000",
+                })
+            }
+        }
     })
 }
 
@@ -60,6 +77,8 @@ function toFormValues(settings: ClassifierSettingsResponse): FormValues {
         categories: [...settings.categories],
         systemPrompt: settings.systemPrompt,
         telegramSessionIds: settings.sessions.filter((s) => s.isOwn && s.isSelected).map((s) => s.id),
+        balanceAlertBotId: settings.balanceAlertBotId ?? null,
+        balanceAlertThresholdUsd: settings.balanceAlertThresholdUsd ?? DEFAULT_BALANCE_THRESHOLD_USD,
     }
 }
 
@@ -138,6 +157,8 @@ function CategoriesEditor({value, onChange, defaults, disabled}: {
 
 function SettingsForm({settings}: {settings: ClassifierSettingsResponse}) {
     const queryClient = useQueryClient()
+    const {data: botsData} = useGetApiV1TelegramBot()
+    const bots = botsData?.items ?? []
     const schema = useMemo(() => buildSchema(settings.categoriesPlaceholder), [settings.categoriesPlaceholder])
     const defaultValues = useMemo(() => toFormValues(settings), [settings])
 
@@ -155,6 +176,7 @@ function SettingsForm({settings}: {settings: ClassifierSettingsResponse}) {
             onSuccess: () => {
                 toast.success("Настройки сохранены", {description: "Воркер подхватит их в течение минуты"})
                 void queryClient.invalidateQueries({queryKey: getGetApiV1DiscoverClassificationSettingsQueryKey()})
+                void queryClient.invalidateQueries({queryKey: getGetApiV1DiscoverClassificationBalanceQueryKey()})
             },
             onError: (error) => {
                 toast.error("Ошибка сохранения", {description: error.title || "Не удалось сохранить настройки"})
@@ -175,6 +197,10 @@ function SettingsForm({settings}: {settings: ClassifierSettingsResponse}) {
                 categories: values.categories,
                 systemPrompt: values.systemPrompt,
                 telegramSessionIds: values.telegramSessionIds,
+                balanceAlertBotId: values.balanceAlertBotId,
+                balanceAlertThresholdUsd: values.balanceAlertBotId != null
+                    ? values.balanceAlertThresholdUsd
+                    : null,
             },
         })
     }
@@ -359,6 +385,87 @@ function SettingsForm({settings}: {settings: ClassifierSettingsResponse}) {
                                         </FormItem>
                                     )}
                                 />
+                            </CardContent>
+                        </Card>
+
+                        <Card>
+                            <CardHeader className="pb-3">
+                                <CardTitle className="text-base">Оповещения о балансе OpenRouter</CardTitle>
+                                <p className="text-xs text-muted-foreground">
+                                    Воркер раз в сутки проверяет лимит ключа OpenRouter и пишет в бота, если остаток упал или есть ошибка
+                                </p>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <FormField
+                                    control={form.control}
+                                    name="balanceAlertBotId"
+                                    render={({field}) => (
+                                        <FormItem>
+                                            <FormLabel>Бот для оповещений (опционально)</FormLabel>
+                                            <Select
+                                                value={field.value ?? "__none__"}
+                                                onValueChange={(value) => {
+                                                    const botId = value === "__none__" ? null : value
+                                                    field.onChange(botId)
+                                                    if (botId != null && form.getValues("balanceAlertThresholdUsd") == null) {
+                                                        form.setValue("balanceAlertThresholdUsd", DEFAULT_BALANCE_THRESHOLD_USD, {shouldDirty: true})
+                                                    }
+                                                }}
+                                                disabled={isPending}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder="Без оповещений"/>
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    <SelectItem value="__none__">Без оповещений</SelectItem>
+                                                    {bots.map((bot) => (
+                                                        <SelectItem key={bot.id} value={bot.id}>
+                                                            {bot.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            {settings.isBalanceAlertConfiguredByOtherUser && !watched.balanceAlertBotId && (
+                                                <p className="text-xs text-muted-foreground">
+                                                    Сейчас оповещения настроены на бота другого пользователя — выберите своего бота, чтобы переназначить
+                                                </p>
+                                            )}
+                                            <FormMessage/>
+                                        </FormItem>
+                                    )}
+                                />
+                                {watched.balanceAlertBotId != null && (
+                                    <FormField
+                                        control={form.control}
+                                        name="balanceAlertThresholdUsd"
+                                        render={({field}) => (
+                                            <FormItem>
+                                                <FormLabel>Порог предупреждения, USD</FormLabel>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        step="0.01"
+                                                        min={0.01}
+                                                        max={100000}
+                                                        value={field.value ?? ""}
+                                                        onChange={(event) => {
+                                                            const raw = event.target.value
+                                                            field.onChange(raw === "" ? null : Number(raw))
+                                                        }}
+                                                        disabled={isPending}
+                                                        className="w-36"
+                                                    />
+                                                </FormControl>
+                                                <FormDescription>
+                                                    Предупреждать, когда остаток лимита ключа меньше или равен этой сумме
+                                                </FormDescription>
+                                                <FormMessage/>
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
                             </CardContent>
                         </Card>
                     </div>

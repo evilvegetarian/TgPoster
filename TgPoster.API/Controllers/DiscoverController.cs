@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TgPoster.API.Common;
 using TgPoster.API.Domain.UseCases.Discover.GetCategories;
+using TgPoster.API.Domain.UseCases.Discover.GetClassificationBalance;
 using TgPoster.API.Domain.UseCases.Discover.GetClassificationHistory;
 using TgPoster.API.Domain.UseCases.Discover.GetClassificationStats;
 using TgPoster.API.Domain.UseCases.Discover.GetClassificationStatus;
@@ -211,6 +212,18 @@ public class DiscoverController(ISender sender) : ControllerBase
 	{
 		var status = await sender.Send(new GetClassificationStatusQuery(), ct);
 		return Ok(status);
+	}
+
+	/// <summary>
+	///     Получить последний снимок баланса и расхода API-ключа OpenRouter классификатора
+	/// </summary>
+	[HttpGet(Routes.Discover.ClassificationBalance)]
+	[ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ClassifierBalanceResponse))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> GetClassificationBalance(CancellationToken ct)
+	{
+		var balance = await sender.Send(new GetClassificationBalanceQuery(), ct);
+		return Ok(balance);
 	}
 
 	/// <summary>

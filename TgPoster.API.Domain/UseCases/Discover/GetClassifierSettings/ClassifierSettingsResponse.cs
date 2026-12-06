@@ -56,6 +56,15 @@ public sealed record ClassifierSettingsResponse
 	[Required]
 	public required IReadOnlyList<ClassifierSessionOption> Sessions { get; init; }
 
+	/// <summary>ID бота текущего пользователя для оповещений о балансе OpenRouter</summary>
+	public Guid? BalanceAlertBotId { get; init; }
+
+	/// <summary>Порог остатка на ключе OpenRouter в USD, ниже которого отправляется оповещение</summary>
+	public decimal? BalanceAlertThresholdUsd { get; init; }
+
+	/// <summary>Оповещения настроены на бота другого пользователя</summary>
+	public required bool IsBalanceAlertConfiguredByOtherUser { get; init; }
+
 	/// <summary>Когда настройки последний раз меняли; null — настройки ещё не сохранялись</summary>
 	public DateTimeOffset? UpdatedAt { get; init; }
 }

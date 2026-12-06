@@ -19,6 +19,7 @@ import {
     Users,
 } from "lucide-react"
 import {
+    useGetApiV1DiscoverClassificationBalance,
     useGetApiV1DiscoverClassificationHistory,
     useGetApiV1DiscoverClassificationSettings,
     useGetApiV1DiscoverClassificationStats,
@@ -32,6 +33,7 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/c
 import {Skeleton} from "@/components/ui/skeleton"
 import {Tabs, TabsContent, TabsList, TabsTrigger} from "@/components/ui/tabs"
 import {ChannelAvatar, ChannelName} from "@/components/discover/channel-identity"
+import {ClassifierBalanceCard} from "@/components/discover/classifier-balance-card"
 import {ClassifierSettingsForm} from "@/components/discover/classifier-settings-form"
 import {DailyBarChart} from "@/components/discover/daily-bar-chart"
 import {LanguageFilter} from "@/components/discover/language-filter"
@@ -687,6 +689,7 @@ export function DiscoverClassificationPage() {
     const tab = searchParams.get("tab") === SETTINGS_TAB ? SETTINGS_TAB : "stats"
 
     const {data: status} = useGetApiV1DiscoverClassificationStatus({query: {refetchInterval: 15_000}})
+    const {data: balance} = useGetApiV1DiscoverClassificationBalance()
     const {data: settings} = useGetApiV1DiscoverClassificationSettings()
 
     const openTab = (value: string) =>
@@ -725,6 +728,7 @@ export function DiscoverClassificationPage() {
             </div>
 
             {status && <WorkerStatusCard title="Воркер классификации" status={status}/>}
+            {balance && <ClassifierBalanceCard balance={balance}/>}
 
             <Tabs value={tab} onValueChange={openTab}>
                 <TabsList>

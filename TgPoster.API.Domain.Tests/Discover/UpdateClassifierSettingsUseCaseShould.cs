@@ -2,6 +2,7 @@ using Moq;
 using Security.IdentityServices;
 using Shouldly;
 using TgPoster.API.Domain.UseCases.Discover.UpdateClassifierSettings;
+using TgPoster.API.Domain.UseCases.TelegramBots.ListTelegramBot;
 using TgPoster.Exceptions.BadRequest;
 using TgPoster.Exceptions.NotFound;
 
@@ -12,7 +13,9 @@ public class UpdateClassifierSettingsUseCaseShould
 	private readonly Guid userId = Guid.NewGuid();
 	private readonly Guid ownSessionId = Guid.NewGuid();
 	private readonly Guid otherOwnSessionId = Guid.NewGuid();
+	private readonly Guid ownBotId = Guid.NewGuid();
 	private readonly Mock<IUpdateClassifierSettingsStorage> storage;
+	private readonly Mock<IListTelegramBotStorage> botStorage;
 	private readonly UpdateClassifierSettingsUseCase sut;
 
 	public UpdateClassifierSettingsUseCaseShould()
@@ -20,9 +23,12 @@ public class UpdateClassifierSettingsUseCaseShould
 		storage = new Mock<IUpdateClassifierSettingsStorage>();
 		storage.Setup(s => s.GetUserSessionIdsAsync(userId, It.IsAny<CancellationToken>()))
 			.ReturnsAsync([ownSessionId, otherOwnSessionId]);
+		botStorage = new Mock<IListTelegramBotStorage>();
+		botStorage.Setup(b => b.BelongsToUserAsync(userId, ownBotId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(true);
 		var identity = new Mock<IIdentityProvider>();
 		identity.Setup(x => x.Current).Returns(new Identity(userId));
-		sut = new UpdateClassifierSettingsUseCase(storage.Object, identity.Object);
+		sut = new UpdateClassifierSettingsUseCase(storage.Object, botStorage.Object, identity.Object);
 	}
 
 	[Fact]
@@ -116,6 +122,69 @@ public class UpdateClassifierSettingsUseCaseShould
 		storage.Verify(s => s.GetUserSessionIdsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
 		saved.Command.ShouldNotBeNull();
 		saved.Command.TelegramSessionIds.ShouldBeEmpty();
+	}
+
+	[Fact]
+	public async Task SaveBalanceAlertBotAndThreshold_WhenOwnedByUser()
+	{
+		var saved = CaptureSaved();
+
+		await sut.Handle(
+			ValidCommand() with { BalanceAlertBotId = ownBotId, BalanceAlertThresholdUsd = 1.5m },
+			CancellationToken.None);
+
+		saved.Command.ShouldNotBeNull();
+		saved.Command.BalanceAlertBotId.ShouldBe(ownBotId);
+		saved.Command.BalanceAlertThresholdUsd.ShouldBe(1.5m);
+	}
+
+	[Fact]
+	public async Task ClearThreshold_WhenAlertBotIsNull()
+	{
+		var saved = CaptureSaved();
+
+		await sut.Handle(
+			ValidCommand() with { BalanceAlertBotId = null, BalanceAlertThresholdUsd = 2m },
+			CancellationToken.None);
+
+		saved.Command.ShouldNotBeNull();
+		saved.Command.BalanceAlertBotId.ShouldBeNull();
+		saved.Command.BalanceAlertThresholdUsd.ShouldBeNull();
+	}
+
+	[Fact]
+	public async Task Throw_WhenAlertBotBelongsToAnotherUser()
+	{
+		var foreignBotId = Guid.NewGuid();
+
+		await Should.ThrowAsync<TelegramBotNotFoundException>(
+			() => sut.Handle(
+				ValidCommand() with { BalanceAlertBotId = foreignBotId, BalanceAlertThresholdUsd = 1m },
+				CancellationToken.None));
+
+		VerifyNotSaved();
+	}
+
+	[Fact]
+	public async Task Throw_WhenAlertBotSetWithoutThreshold()
+	{
+		await Should.ThrowAsync<InvalidClassifierSettingsException>(
+			() => sut.Handle(
+				ValidCommand() with { BalanceAlertBotId = ownBotId, BalanceAlertThresholdUsd = null },
+				CancellationToken.None));
+
+		VerifyNotSaved();
+	}
+
+	[Fact]
+	public async Task Throw_WhenThresholdIsZeroOrNegative()
+	{
+		await Should.ThrowAsync<InvalidClassifierSettingsException>(
+			() => sut.Handle(
+				ValidCommand() with { BalanceAlertBotId = ownBotId, BalanceAlertThresholdUsd = 0m },
+				CancellationToken.None));
+
+		VerifyNotSaved();
 	}
 
 	private SavedCall CaptureSaved()

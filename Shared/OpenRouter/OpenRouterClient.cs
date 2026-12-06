@@ -18,6 +18,7 @@ public sealed class OpenRouterClient(IHttpClientFactory httpClientFactory) : IOp
 	public const string HttpClientName = "openrouter";
 
 	private const string ApiUrl = "https://openrouter.ai/api/v1/chat/completions";
+	private const string KeyApiUrl = "https://openrouter.ai/api/v1/key";
 
 	/// <inheritdoc />
 	public Task<ChatCompletionResponse> SendMessageAsync(
@@ -95,6 +96,29 @@ public sealed class OpenRouterClient(IHttpClientFactory httpClientFactory) : IOp
 	{
 		var base64Image = Convert.ToBase64String(picture);
 		return $"data:image/jpeg;base64,{base64Image}";
+	}
+
+	/// <inheritdoc />
+	public async Task<OpenRouterKeyInfo> GetKeyInfoAsync(string apiKey, CancellationToken cancellationToken)
+	{
+		using var client = httpClientFactory.CreateClient(HttpClientName);
+		client.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
+
+		var response = await client.GetAsync(KeyApiUrl, cancellationToken);
+		var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+
+		if (!response.IsSuccessStatusCode)
+		{
+			HandleErrorResponse(response.StatusCode, responseBody);
+		}
+
+		var result = JsonSerializer.Deserialize<OpenRouterKeyInfoResponse>(responseBody);
+		if (result?.Data is null)
+		{
+			throw new OpenRouterException("Не удалось десериализовать ответ от API");
+		}
+
+		return result.Data;
 	}
 
 	private static void HandleErrorResponse(HttpStatusCode statusCode, string responseBody)

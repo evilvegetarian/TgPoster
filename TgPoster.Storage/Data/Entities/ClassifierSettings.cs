@@ -37,4 +37,13 @@ public sealed class ClassifierSettings : BaseEntity
 
 	/// <summary>Системный промпт с плейсхолдером списка тематик</summary>
 	public required string SystemPrompt { get; set; }
+
+	/// <summary>ID бота для ежедневных оповещений о балансе OpenRouter (опционально)</summary>
+	public Guid? BalanceAlertBotId { get; set; }
+
+	/// <summary>Бот для ежедневных оповещений о балансе OpenRouter</summary>
+	public TelegramBot? BalanceAlertBot { get; set; }
+
+	/// <summary>Порог остатка на ключе OpenRouter в USD, при достижении которого отправляется оповещение</summary>
+	public decimal? BalanceAlertThresholdUsd { get; set; }
 }

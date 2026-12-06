@@ -326,6 +326,140 @@ public sealed class OpenRouterClientShould
 			await client.SendMessageAsync("test-api-key", "gpt-4", "Hello", cts.Token));
 	}
 
+	[Fact]
+	public async Task GetKeyInfoAsync_ReturnsParsedData_WhenLimitIsSet()
+	{
+		var jsonResponse = """
+		                   {
+		                   	"data": {
+		                   		"label": "sk-or-v1-abc...123",
+		                   		"disabled": false,
+		                   		"limit": 10.5,
+		                   		"limit_remaining": 3.25,
+		                   		"limit_reset": "monthly",
+		                   		"usage": 7.25,
+		                   		"usage_daily": 0.45,
+		                   		"usage_weekly": 2.1,
+		                   		"usage_monthly": 7.25,
+		                   		"is_free_tier": false
+		                   	}
+		                   }
+		                   """;
+
+		HttpRequestMessage? capturedRequest = null;
+		httpMessageHandlerMock
+			.Protected()
+			.Setup<Task<HttpResponseMessage>>(
+				"SendAsync",
+				ItExpr.IsAny<HttpRequestMessage>(),
+				ItExpr.IsAny<CancellationToken>()
+			)
+			.Callback<HttpRequestMessage, CancellationToken>((req, _) => capturedRequest = req)
+			.ReturnsAsync(new HttpResponseMessage
+			{
+				StatusCode = HttpStatusCode.OK,
+				Content = new StringContent(jsonResponse)
+			});
+
+		var client = new OpenRouterClient(httpClientFactoryMock.Object);
+
+		var result = await client.GetKeyInfoAsync("test-key-info", CancellationToken.None);
+
+		capturedRequest.ShouldNotBeNull();
+		capturedRequest.Method.ShouldBe(HttpMethod.Get);
+		capturedRequest.RequestUri.ShouldBe(new Uri("https://openrouter.ai/api/v1/key"));
+		capturedRequest.Headers.Authorization.ShouldNotBeNull();
+		capturedRequest.Headers.Authorization.Scheme.ShouldBe("Bearer");
+		capturedRequest.Headers.Authorization.Parameter.ShouldBe("test-key-info");
+
+		result.Label.ShouldBe("sk-or-v1-abc...123");
+		result.Disabled.ShouldBeFalse();
+		result.Limit.ShouldBe(10.5m);
+		result.LimitRemaining.ShouldBe(3.25m);
+		result.LimitReset.ShouldBe("monthly");
+		result.Usage.ShouldBe(7.25m);
+		result.UsageDaily.ShouldBe(0.45m);
+		result.UsageWeekly.ShouldBe(2.1m);
+		result.UsageMonthly.ShouldBe(7.25m);
+		result.IsFreeTier.ShouldBeFalse();
+	}
+
+	[Fact]
+	public async Task GetKeyInfoAsync_ReturnsNullLimits_WhenUnlimitedKey()
+	{
+		var jsonResponse = """
+		                   {
+		                   	"data": {
+		                   		"label": "unlimited-key",
+		                   		"disabled": true,
+		                   		"limit": null,
+		                   		"limit_remaining": null,
+		                   		"limit_reset": null,
+		                   		"usage": 1.2,
+		                   		"usage_daily": 0.1,
+		                   		"usage_weekly": 0.5,
+		                   		"usage_monthly": 1.2,
+		                   		"is_free_tier": true
+		                   	}
+		                   }
+		                   """;
+
+		SetupHttpResponse(HttpStatusCode.OK, jsonResponse);
+		var client = new OpenRouterClient(httpClientFactoryMock.Object);
+
+		var result = await client.GetKeyInfoAsync("test-key", CancellationToken.None);
+
+		result.Disabled.ShouldBeTrue();
+		result.Limit.ShouldBeNull();
+		result.LimitRemaining.ShouldBeNull();
+		result.IsFreeTier.ShouldBeTrue();
+		result.Usage.ShouldBe(1.2m);
+	}
+
+	[Fact]
+	public async Task GetKeyInfoAsync_ThrowsNotAuthorized_On401()
+	{
+		SetupHttpResponse(HttpStatusCode.Unauthorized, "Unauthorized");
+		var client = new OpenRouterClient(httpClientFactoryMock.Object);
+
+		await Should.ThrowAsync<OpenRouterNotAuthorizedException>(async () =>
+			await client.GetKeyInfoAsync("bad-key", CancellationToken.None));
+	}
+
+	[Fact]
+	public async Task GetKeyInfoAsync_ThrowsOpenRouterException_OnErrorJson()
+	{
+		var errorResponse = new ErrorResponse
+		{
+			Error = new ErrorDetails
+			{
+				Message = "Rate limit exceeded",
+				Code = 429
+			},
+			UserId = "user"
+		};
+
+		SetupHttpResponse(HttpStatusCode.TooManyRequests, errorResponse);
+		var client = new OpenRouterClient(httpClientFactoryMock.Object);
+
+		var ex = await Should.ThrowAsync<OpenRouterException>(async () =>
+			await client.GetKeyInfoAsync("test-key", CancellationToken.None));
+
+		ex.Message.ShouldContain("Rate limit exceeded");
+	}
+
+	[Fact]
+	public async Task GetKeyInfoAsync_ThrowsOpenRouterException_WhenDataIsNull()
+	{
+		SetupHttpResponse(HttpStatusCode.OK, """{ "data": null }""");
+		var client = new OpenRouterClient(httpClientFactoryMock.Object);
+
+		var ex = await Should.ThrowAsync<OpenRouterException>(async () =>
+			await client.GetKeyInfoAsync("test-key", CancellationToken.None));
+
+		ex.Message.ShouldBe("Ошибка Open Router. Не удалось десериализовать ответ от API");
+	}
+
 	private void SetupHttpResponse(HttpStatusCode statusCode, object content)
 	{
 		var jsonContent = content is string str ? str : JsonSerializer.Serialize(content);

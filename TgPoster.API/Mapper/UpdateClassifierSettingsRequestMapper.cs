@@ -16,5 +16,7 @@ internal static class UpdateClassifierSettingsRequestMapper
 			request.ReclassifyAfterDays,
 			request.Categories,
 			request.SystemPrompt,
-			request.TelegramSessionIds);
+			request.TelegramSessionIds,
+			request.BalanceAlertBotId,
+			request.BalanceAlertThresholdUsd);
 }

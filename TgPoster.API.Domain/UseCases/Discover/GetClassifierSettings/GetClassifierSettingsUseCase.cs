@@ -12,8 +12,11 @@ internal sealed class GetClassifierSettingsUseCase(
 	public async Task<ClassifierSettingsResponse> Handle(GetClassifierSettingsQuery request, CancellationToken ct)
 	{
 		// Пока воркер не засеял запись, а в интерфейсе ничего не сохраняли, показываем стандартные значения
+		var userId = identityProvider.Current.UserId;
 		var saved = await storage.GetClassifierSettingsAsync(ct);
-		var sessions = await storage.GetClassifierSessionsAsync(identityProvider.Current.UserId, ct);
+		var sessions = await storage.GetClassifierSessionsAsync(userId, ct);
+		var isOwnAlertBot = saved?.BalanceAlertBotId is not null && saved.BalanceAlertBotOwnerId == userId;
+		var isForeignAlertBot = saved?.BalanceAlertBotId is not null && saved.BalanceAlertBotOwnerId != userId;
 
 		return new ClassifierSettingsResponse
 		{
@@ -30,6 +33,9 @@ internal sealed class GetClassifierSettingsUseCase(
 			DefaultSystemPrompt = ClassifierDefaults.SystemPrompt,
 			DefaultCategories = ClassifierDefaults.Categories,
 			Sessions = sessions,
+			BalanceAlertBotId = isOwnAlertBot ? saved!.BalanceAlertBotId : null,
+			BalanceAlertThresholdUsd = saved?.BalanceAlertThresholdUsd,
+			IsBalanceAlertConfiguredByOtherUser = isForeignAlertBot,
 			UpdatedAt = saved?.UpdatedAt
 		};
 	}

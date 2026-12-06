@@ -25,6 +25,9 @@ internal sealed class ClassifierSettingsStorage(PosterContext context)
 				ReclassifyAfterDays = x.ReclassifyAfterDays,
 				Categories = x.Categories,
 				SystemPrompt = x.SystemPrompt,
+				BalanceAlertBotId = x.BalanceAlertBot != null ? x.BalanceAlertBotId : null,
+				BalanceAlertBotOwnerId = x.BalanceAlertBot != null ? x.BalanceAlertBot.OwnerId : null,
+				BalanceAlertThresholdUsd = x.BalanceAlertThresholdUsd,
 				UpdatedAt = x.Updated ?? x.Created
 			})
 			.FirstOrDefaultAsync(ct);
@@ -59,6 +62,7 @@ internal sealed class ClassifierSettingsStorage(PosterContext context)
 	)
 	{
 		var entity = await context.ClassifierSettings
+			.Include(x => x.BalanceAlertBot)
 			.FirstOrDefaultAsync(x => x.Id == ClassifierSettings.SingletonId, ct);
 		if (entity is null)
 		{
@@ -80,6 +84,18 @@ internal sealed class ClassifierSettingsStorage(PosterContext context)
 		entity.ReclassifyAfterDays = settings.ReclassifyAfterDays;
 		entity.Categories = [..settings.Categories];
 		entity.SystemPrompt = settings.SystemPrompt;
+
+		if (settings.BalanceAlertBotId.HasValue)
+		{
+			entity.BalanceAlertBotId = settings.BalanceAlertBotId;
+			entity.BalanceAlertThresholdUsd = settings.BalanceAlertThresholdUsd;
+		}
+		else if (entity.BalanceAlertBot is null || entity.BalanceAlertBot.OwnerId == userId)
+		{
+			// Чужую настройку оповещений не сбрасываем, пока пользователь не выбрал своего бота
+			entity.BalanceAlertBotId = null;
+			entity.BalanceAlertThresholdUsd = null;
+		}
 
 		var selected = settings.TelegramSessionIds.ToHashSet();
 		var userSessions = await context.TelegramSessions

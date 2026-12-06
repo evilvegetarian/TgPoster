@@ -40,12 +40,16 @@ public class GetClassifierSettingsUseCaseShould
 		result.Categories.ShouldBe(ClassifierDefaults.Categories);
 		result.SystemPrompt.ShouldBe(ClassifierDefaults.SystemPrompt);
 		result.Sessions.ShouldBeEmpty();
+		result.BalanceAlertBotId.ShouldBeNull();
+		result.BalanceAlertThresholdUsd.ShouldBeNull();
+		result.IsBalanceAlertConfiguredByOtherUser.ShouldBeFalse();
 		result.UpdatedAt.ShouldBeNull();
 	}
 
 	[Fact]
 	public async Task ReturnSavedValues_WithDefaultsForReset()
 	{
+		var botId = Guid.NewGuid();
 		var updatedAt = DateTimeOffset.UtcNow.AddHours(-1);
 		storage.Setup(s => s.GetClassifierSettingsAsync(It.IsAny<CancellationToken>()))
 			.ReturnsAsync(new SavedClassifierSettingsDto
@@ -59,6 +63,9 @@ public class GetClassifierSettingsUseCaseShould
 				ReclassifyAfterDays = 30,
 				Categories = ["Один", "Два"],
 				SystemPrompt = "Свой промпт {categories}",
+				BalanceAlertBotId = botId,
+				BalanceAlertBotOwnerId = userId,
+				BalanceAlertThresholdUsd = 1.5m,
 				UpdatedAt = updatedAt
 			});
 
@@ -73,10 +80,39 @@ public class GetClassifierSettingsUseCaseShould
 		result.ReclassifyAfterDays.ShouldBe(30);
 		result.Categories.ShouldBe(["Один", "Два"]);
 		result.SystemPrompt.ShouldBe("Свой промпт {categories}");
+		result.BalanceAlertBotId.ShouldBe(botId);
+		result.BalanceAlertThresholdUsd.ShouldBe(1.5m);
+		result.IsBalanceAlertConfiguredByOtherUser.ShouldBeFalse();
 		result.UpdatedAt.ShouldBe(updatedAt);
 		result.DefaultSystemPrompt.ShouldBe(ClassifierDefaults.SystemPrompt);
 		result.DefaultCategories.ShouldBe(ClassifierDefaults.Categories);
 		result.CategoriesPlaceholder.ShouldBe(ClassifierDefaults.CategoriesPlaceholder);
+	}
+
+	[Fact]
+	public async Task HideForeignAlertBotId_WhenConfiguredByAnotherUser()
+	{
+		storage.Setup(s => s.GetClassifierSettingsAsync(It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new SavedClassifierSettingsDto
+			{
+				IsEnabled = true,
+				Model = "custom/model",
+				BatchSize = 2,
+				IntervalMinutes = 20,
+				MessageSampleCount = 25,
+				PhotoCount = 6,
+				Categories = ["Один"],
+				SystemPrompt = "Свой промпт {categories}",
+				BalanceAlertBotId = Guid.NewGuid(),
+				BalanceAlertBotOwnerId = Guid.NewGuid(),
+				BalanceAlertThresholdUsd = 2m
+			});
+
+		var result = await sut.Handle(new GetClassifierSettingsQuery(), CancellationToken.None);
+
+		result.BalanceAlertBotId.ShouldBeNull();
+		result.BalanceAlertThresholdUsd.ShouldBe(2m);
+		result.IsBalanceAlertConfiguredByOtherUser.ShouldBeTrue();
 	}
 
 	[Fact]

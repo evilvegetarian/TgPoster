@@ -328,11 +328,98 @@ namespace TgPoster.Storage.Data.Migrations
                     b.ToTable("ChannelParsingParameters");
                 });
 
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.ClassifierBalanceState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Deleted")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsFreeTier")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<decimal?>("LimitRemainingUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)");
+
+                    b.Property<string>("LimitReset")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<decimal?>("LimitUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)");
+
+                    b.Property<DateTimeOffset?>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("UsageDailyUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)");
+
+                    b.Property<decimal?>("UsageMonthlyUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)");
+
+                    b.Property<decimal?>("UsageUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)");
+
+                    b.Property<decimal?>("UsageWeeklyUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("DeletedById");
+
+                    b.HasIndex("UpdatedById");
+
+                    b.ToTable("ClassifierBalanceStates");
+                });
+
             modelBuilder.Entity("TgPoster.Storage.Data.Entities.ClassifierSettings", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BalanceAlertBotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("BalanceAlertThresholdUsd")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("numeric(12,4)");
 
                     b.Property<int>("BatchSize")
                         .HasColumnType("integer");
@@ -385,6 +472,8 @@ namespace TgPoster.Storage.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BalanceAlertBotId");
 
                     b.HasIndex("CreatedById");
 
@@ -2448,7 +2537,7 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Navigation("UpdatedBy");
                 });
 
-            modelBuilder.Entity("TgPoster.Storage.Data.Entities.ClassifierSettings", b =>
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.ClassifierBalanceState", b =>
                 {
                     b.HasOne("TgPoster.Storage.Data.Entities.User", "CreatedBy")
                         .WithMany()
@@ -2461,6 +2550,34 @@ namespace TgPoster.Storage.Data.Migrations
                     b.HasOne("TgPoster.Storage.Data.Entities.User", "UpdatedBy")
                         .WithMany()
                         .HasForeignKey("UpdatedById");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("DeletedBy");
+
+                    b.Navigation("UpdatedBy");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.ClassifierSettings", b =>
+                {
+                    b.HasOne("TgPoster.Storage.Data.Entities.TelegramBot", "BalanceAlertBot")
+                        .WithMany()
+                        .HasForeignKey("BalanceAlertBotId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "DeletedBy")
+                        .WithMany()
+                        .HasForeignKey("DeletedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "UpdatedBy")
+                        .WithMany()
+                        .HasForeignKey("UpdatedById");
+
+                    b.Navigation("BalanceAlertBot");
 
                     b.Navigation("CreatedBy");
 

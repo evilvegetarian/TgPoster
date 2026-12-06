@@ -61,4 +61,12 @@ public interface IOpenRouterClient
 	/// <param name="picture">Байты изображения.</param>
 	/// <returns>Data URL изображения.</returns>
 	string ToLocalImageDataUrl(byte[] picture);
+
+	/// <summary>
+	/// Получить информацию о лимитах и расходе указанного API-ключа OpenRouter
+	/// </summary>
+	/// <param name="apiKey"></param>
+	/// <param name="cancellationToken"></param>
+	/// <returns></returns>
+	Task<OpenRouterKeyInfo> GetKeyInfoAsync(string apiKey, CancellationToken cancellationToken);
 }

@@ -26,6 +26,7 @@ import type {
 import type {
   ClassificationHistoryItemResponsePagedResponse,
   ClassificationStatsResponse,
+  ClassifierBalanceResponse,
   ClassifierSettingsResponse,
   DiscoverChannelResponsePagedResponse,
   DiscoverParseHistoryItemResponsePagedResponse,
@@ -1276,6 +1277,98 @@ export function useGetApiV1DiscoverClassificationStatus<TData = Awaited<ReturnTy
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetApiV1DiscoverClassificationStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+/**
+ * @summary Получить последний снимок баланса и расхода API-ключа OpenRouter классификатора
+ */
+export const getApiV1DiscoverClassificationBalance = (
+    
+ signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<ClassifierBalanceResponse>(
+      {url: `/api/v1/discover/classification/balance`, method: 'GET', signal
+    },
+      );
+    }
+  
+
+
+
+export const getGetApiV1DiscoverClassificationBalanceQueryKey = () => {
+    return [
+    `/api/v1/discover/classification/balance`
+    ] as const;
+    }
+
+    
+export const getGetApiV1DiscoverClassificationBalanceQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError = ProblemDetails>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError, TData>>, }
+) => {
+
+const {query: queryOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1DiscoverClassificationBalanceQueryKey();
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>> = ({ signal }) => getApiV1DiscoverClassificationBalance(signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1DiscoverClassificationBalanceQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>>
+export type GetApiV1DiscoverClassificationBalanceQueryError = ProblemDetails
+
+
+export function useGetApiV1DiscoverClassificationBalance<TData = Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError = ProblemDetails>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>
+        > , 'initialData'
+      >, }
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetApiV1DiscoverClassificationBalance<TData = Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError = ProblemDetails>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>
+        > , 'initialData'
+      >, }
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetApiV1DiscoverClassificationBalance<TData = Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError = ProblemDetails>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError, TData>>, }
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Получить последний снимок баланса и расхода API-ключа OpenRouter классификатора
+ */
+
+export function useGetApiV1DiscoverClassificationBalance<TData = Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError = ProblemDetails>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1DiscoverClassificationBalance>>, TError, TData>>, }
+ , queryClient?: QueryClient 
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1DiscoverClassificationBalanceQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

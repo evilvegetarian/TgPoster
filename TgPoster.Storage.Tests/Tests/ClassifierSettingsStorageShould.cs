@@ -112,6 +112,52 @@ public sealed class ClassifierSettingsStorageShould(StorageTestFixture fixture)
 		result.ShouldNotContain(foreign.Id);
 	}
 
+	[Fact]
+	public async Task SaveClassifierSettingsAsync_ShouldSaveAlertBot_AndPreserveForeignBotWhenCleared()
+	{
+		var ownerA = new UserBuilder(context).Create().Id;
+		var ownerB = new UserBuilder(context).Create().Id;
+		var botA = new TelegramBotBuilder(context).WithOwnerId(ownerA).Create();
+		var botB = new TelegramBotBuilder(context).WithOwnerId(ownerB).Create();
+
+		await sut.SaveClassifierSettingsAsync(
+			Command() with { BalanceAlertBotId = botA.Id, BalanceAlertThresholdUsd = 1.5m },
+			ownerA,
+			CancellationToken.None);
+
+		await sut.SaveClassifierSettingsAsync(
+			Command() with { BalanceAlertBotId = null, BalanceAlertThresholdUsd = null },
+			ownerB,
+			CancellationToken.None);
+
+		var afterForeignSave = await sut.GetClassifierSettingsAsync(CancellationToken.None);
+		afterForeignSave.ShouldNotBeNull();
+		afterForeignSave.BalanceAlertBotId.ShouldBe(botA.Id);
+		afterForeignSave.BalanceAlertBotOwnerId.ShouldBe(ownerA);
+		afterForeignSave.BalanceAlertThresholdUsd.ShouldBe(1.5m);
+
+		await sut.SaveClassifierSettingsAsync(
+			Command() with { BalanceAlertBotId = botB.Id, BalanceAlertThresholdUsd = 2.25m },
+			ownerB,
+			CancellationToken.None);
+
+		var afterReplace = await sut.GetClassifierSettingsAsync(CancellationToken.None);
+		afterReplace.ShouldNotBeNull();
+		afterReplace.BalanceAlertBotId.ShouldBe(botB.Id);
+		afterReplace.BalanceAlertBotOwnerId.ShouldBe(ownerB);
+		afterReplace.BalanceAlertThresholdUsd.ShouldBe(2.25m);
+
+		await sut.SaveClassifierSettingsAsync(
+			Command() with { BalanceAlertBotId = null, BalanceAlertThresholdUsd = null },
+			ownerB,
+			CancellationToken.None);
+
+		var afterClear = await sut.GetClassifierSettingsAsync(CancellationToken.None);
+		afterClear.ShouldNotBeNull();
+		afterClear.BalanceAlertBotId.ShouldBeNull();
+		afterClear.BalanceAlertThresholdUsd.ShouldBeNull();
+	}
+
 	private static UpdateClassifierSettingsCommand Command() => new(
 		false,
 		"some/model",

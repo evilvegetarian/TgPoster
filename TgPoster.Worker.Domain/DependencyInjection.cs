@@ -16,6 +16,7 @@ using TgPoster.Worker.Domain.UseCases.BotInbox;
 using TgPoster.Worker.Domain.UseCases.BotInbox.Modules;
 using TgPoster.Worker.Domain.UseCases.BotInbox.Ui;
 using TgPoster.Worker.Domain.UseCases.ClassifyChannel;
+using TgPoster.Worker.Domain.UseCases.ClassifierBalanceCheck;
 using TgPoster.Worker.Domain.UseCases.CleanupChannels;
 using TgPoster.Worker.Domain.UseCases.CleanupS3Files;
 using TgPoster.Worker.Domain.UseCases.CommentRepostMonitor;
@@ -90,6 +91,7 @@ public static class DependencyInjection
 		services.AddScoped<ScheduleQueueCheckWorker>();
 		services.AddScoped<DiscoverChannelLinksWorker>();
 		services.AddScoped<ClassifyChannelWorker>();
+		services.AddScoped<ClassifierBalanceCheckWorker>();
 		services.AddScoped<UpdateChannelStatsWorker>();
 		services.AddScoped<CleanupS3FilesWorker>();
 		services.AddScoped<ResumeRepostImportJobsWorker>();
@@ -214,6 +216,16 @@ public static class DependencyInjection
 			WorkerJobNames.ClassifyChannels,
 			worker => worker.ClassifyChannelsAsync(),
 			Cron.Minutely());
+
+		// Раз в день проверяет лимит ключа OpenRouter классификатора и при проблемах шлёт оповещение в бота
+		recurringJobManager.AddOrUpdate<ClassifierBalanceCheckWorker>(
+			"classifier-balance-check-job",
+			worker => worker.CheckAndNotifyAsync(),
+			Cron.Daily(9));
+
+		// На старте обновляем снимок для интерфейса, не спамя оповещениями при каждом рестарте
+		scope.ServiceProvider.GetRequiredService<IBackgroundJobClient>()
+			.Enqueue<ClassifierBalanceCheckWorker>(worker => worker.RefreshSnapshotAsync());
 
 		recurringJobManager.AddOrUpdate<UpdateChannelStatsWorker>(
 			"update-channel-stats-job",

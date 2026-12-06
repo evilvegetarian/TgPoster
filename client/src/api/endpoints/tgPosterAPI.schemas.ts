@@ -308,6 +308,48 @@ export interface ClassificationSubcategoryStat {
   count: number;
 }
 
+export interface ClassifierBalanceResponse {
+  status: ClassifierBalanceStatus;
+  /** @nullable */
+  checkedAt?: string | null;
+  /** @nullable */
+  label?: string | null;
+  /** @nullable */
+  limitUsd?: number | null;
+  /** @nullable */
+  limitRemainingUsd?: number | null;
+  /** @nullable */
+  limitReset?: string | null;
+  /** @nullable */
+  usageUsd?: number | null;
+  /** @nullable */
+  usageDailyUsd?: number | null;
+  /** @nullable */
+  usageWeeklyUsd?: number | null;
+  /** @nullable */
+  usageMonthlyUsd?: number | null;
+  /** @nullable */
+  alertThresholdUsd?: number | null;
+  isAlertEnabled: boolean;
+  isFreeTier: boolean;
+  /** @nullable */
+  lastError?: string | null;
+}
+
+export type ClassifierBalanceStatus = typeof ClassifierBalanceStatus[keyof typeof ClassifierBalanceStatus];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const ClassifierBalanceStatus = {
+  NotChecked: 'NotChecked',
+  Ok: 'Ok',
+  Low: 'Low',
+  Exhausted: 'Exhausted',
+  LimitNotSet: 'LimitNotSet',
+  Disabled: 'Disabled',
+  Error: 'Error',
+} as const;
+
 export interface ClassifierSessionOption {
   id: string;
   /** @nullable */
@@ -339,6 +381,11 @@ export interface ClassifierSettingsResponse {
   defaultSystemPrompt: string;
   defaultCategories: string[];
   sessions: ClassifierSessionOption[];
+  /** @nullable */
+  balanceAlertBotId?: string | null;
+  /** @nullable */
+  balanceAlertThresholdUsd?: number | null;
+  isBalanceAlertConfiguredByOtherUser: boolean;
   /** @nullable */
   updatedAt?: string | null;
 }
@@ -2158,6 +2205,17 @@ export interface UpdateClassifierSettingsRequest {
    * @maxItems 50
    */
   telegramSessionIds: string[];
+  /**
+   * Бот для ежедневных оповещений о балансе OpenRouter (null — оповещения выключены)
+   * @nullable
+   */
+  balanceAlertBotId?: string | null;
+  /**
+   * Порог остатка на ключе OpenRouter в USD, при достижении которого отправляется оповещение
+   * @maximum 100000
+   * @nullable
+   */
+  balanceAlertThresholdUsd?: number | null;
 }
 
 /**

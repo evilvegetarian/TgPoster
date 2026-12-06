@@ -1,6 +1,7 @@
 using MediatR;
 using Security.IdentityServices;
 using Shared.Classification;
+using TgPoster.API.Domain.UseCases.TelegramBots.ListTelegramBot;
 using TgPoster.Exceptions.BadRequest;
 using TgPoster.Exceptions.NotFound;
 
@@ -8,6 +9,7 @@ namespace TgPoster.API.Domain.UseCases.Discover.UpdateClassifierSettings;
 
 internal sealed class UpdateClassifierSettingsUseCase(
 	IUpdateClassifierSettingsStorage storage,
+	IListTelegramBotStorage botStorage,
 	IIdentityProvider identityProvider
 ) : IRequestHandler<UpdateClassifierSettingsCommand>
 {
@@ -60,8 +62,35 @@ internal sealed class UpdateClassifierSettingsUseCase(
 			}
 		}
 
+		if (request.BalanceAlertThresholdUsd is <= 0m)
+		{
+			throw new InvalidClassifierSettingsException("Порог оповещения о балансе должен быть больше 0");
+		}
+
+		if (request.BalanceAlertBotId.HasValue)
+		{
+			var ownsBot = await botStorage.BelongsToUserAsync(userId, request.BalanceAlertBotId.Value, ct);
+			if (!ownsBot)
+			{
+				throw new TelegramBotNotFoundException(request.BalanceAlertBotId.Value);
+			}
+
+			if (!request.BalanceAlertThresholdUsd.HasValue)
+			{
+				throw new InvalidClassifierSettingsException("Укажите порог остатка в USD для оповещений");
+			}
+		}
+
 		await storage.SaveClassifierSettingsAsync(
-			request with { Model = model, Categories = categories, TelegramSessionIds = sessionIds },
+			request with
+			{
+				Model = model,
+				Categories = categories,
+				TelegramSessionIds = sessionIds,
+				BalanceAlertThresholdUsd = request.BalanceAlertBotId.HasValue
+					? request.BalanceAlertThresholdUsd
+					: null
+			},
 			userId,
 			ct);
 	}

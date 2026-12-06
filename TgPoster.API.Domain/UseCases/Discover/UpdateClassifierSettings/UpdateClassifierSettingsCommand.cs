@@ -15,6 +15,8 @@ namespace TgPoster.API.Domain.UseCases.Discover.UpdateClassifierSettings;
 /// <param name="Categories">Тематики</param>
 /// <param name="SystemPrompt">Системный промпт с плейсхолдером списка тематик</param>
 /// <param name="TelegramSessionIds">Сессии текущего пользователя, которые назначаются классификатору; с остальных его сессий назначение снимается</param>
+/// <param name="BalanceAlertBotId">Бот для ежедневных оповещений о балансе OpenRouter; null — оповещения выключены</param>
+/// <param name="BalanceAlertThresholdUsd">Порог остатка на ключе OpenRouter в USD</param>
 public sealed record UpdateClassifierSettingsCommand(
 	bool IsEnabled,
 	string Model,
@@ -25,4 +27,6 @@ public sealed record UpdateClassifierSettingsCommand(
 	int? ReclassifyAfterDays,
 	IReadOnlyList<string> Categories,
 	string SystemPrompt,
-	IReadOnlyList<Guid> TelegramSessionIds) : IRequest;
+	IReadOnlyList<Guid> TelegramSessionIds,
+	Guid? BalanceAlertBotId = null,
+	decimal? BalanceAlertThresholdUsd = null) : IRequest;

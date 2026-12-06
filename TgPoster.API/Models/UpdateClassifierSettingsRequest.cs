@@ -76,4 +76,15 @@ public sealed class UpdateClassifierSettingsRequest
 	[Required]
 	[MaxLength(50)]
 	public required List<Guid> TelegramSessionIds { get; init; }
+
+	/// <summary>
+	///     Бот для ежедневных оповещений о балансе OpenRouter (null — оповещения выключены)
+	/// </summary>
+	public Guid? BalanceAlertBotId { get; init; }
+
+	/// <summary>
+	///     Порог остатка на ключе OpenRouter в USD, при достижении которого отправляется оповещение
+	/// </summary>
+	[Range(typeof(decimal), "0.01", "100000")]
+	public decimal? BalanceAlertThresholdUsd { get; init; }
 }

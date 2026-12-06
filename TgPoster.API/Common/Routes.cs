@@ -198,6 +198,7 @@ internal static class Routes
 		internal const string ClassificationHistory = Root + "/classification/history";
 		internal const string ClassificationStatus = Root + "/classification/status";
 		internal const string ClassificationSettings = Root + "/classification/settings";
+		internal const string ClassificationBalance = Root + "/classification/balance";
 	}
 
 	internal static class Repost
