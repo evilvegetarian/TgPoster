@@ -108,6 +108,7 @@ public static class DependencyInjection
 		services.AddScoped<ScheduleGridBotModule>();
 		services.AddScoped<ScheduleQueueBotModule>();
 		services.AddScoped<ScheduleSignatureBotModule>();
+		services.AddScoped<ScheduleReactionsBotModule>();
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<HomeBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<InboxBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<PostActionsBotModule>());
@@ -115,6 +116,7 @@ public static class DependencyInjection
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleGridBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleQueueBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleSignatureBotModule>());
+		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleReactionsBotModule>());
 		services.AddScoped<IBotInputHandler, DayTimesInputHandler>();
 		services.AddScoped<IBotInputHandler, JitterInputHandler>();
 		services.AddScoped<IBotInputHandler, TimeZoneInputHandler>();

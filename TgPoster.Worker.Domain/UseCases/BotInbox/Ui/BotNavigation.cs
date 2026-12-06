@@ -16,6 +16,7 @@ internal static class BotNavigation
 	public const string GridRoute = "gr";
 	public const string QueueRoute = "qu";
 	public const string SignatureRoute = "sg";
+	public const string ReactionsRoute = "rx";
 
 	public static string HomeOpen => BotCallbackCodec.Build(HomeRoute, "open");
 	public static string HomeRefresh => BotCallbackCodec.Build(HomeRoute, "refresh");
@@ -36,6 +37,8 @@ internal static class BotNavigation
 		BotCallbackCodec.Build(QueueRoute, "recalc", BotCallbackCodec.EncodeGuid(scheduleId));
 	public static string SignatureOpen(Guid scheduleId) =>
 		BotCallbackCodec.Build(SignatureRoute, "open", BotCallbackCodec.EncodeGuid(scheduleId));
+	public static string ReactionsOpen(Guid scheduleId) =>
+		BotCallbackCodec.Build(ReactionsRoute, "open", BotCallbackCodec.EncodeGuid(scheduleId));
 
 	/// <summary>
 	///     Создаёт компактную нижнюю Reply-клавиатуру для быстрого доступа к основным разделам

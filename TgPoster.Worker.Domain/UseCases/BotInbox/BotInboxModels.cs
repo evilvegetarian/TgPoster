@@ -1,3 +1,4 @@
+using Shared.Enums;
 using Shared.Utilities;
 using Telegram.Bot.Types;
 
@@ -21,7 +22,9 @@ public sealed record BotScheduleDetails(
 	string? SignatureFooter,
 	bool SignatureEnabled,
 	int TimeJitterMinutes = 0,
-	string TimeZoneId = TimeZoneCatalog.DefaultTimeZoneId
+	string TimeZoneId = TimeZoneCatalog.DefaultTimeZoneId,
+	ScheduleReactionMode ReactionMode = ScheduleReactionMode.Off,
+	IReadOnlyList<string>? ReactionEmojis = null
 );
 
 public sealed record BotScheduleShuffleSlot(

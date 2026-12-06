@@ -48,6 +48,8 @@ internal class SenderMessageStorage(PosterContext context) : ISenderMessageStora
 			{
 				Api = message.Schedule.TelegramBot.ApiTelegram,
 				ChannelId = message.Schedule.ChannelId,
+				ReactionMode = message.Schedule.ReactionMode,
+				ReactionEmojis = message.Schedule.ReactionEmojis,
 				YouTubeAccount = account is null ? null : new YouTubeAccountDto
 				{
 					Id = account.Id,
@@ -94,6 +96,8 @@ internal class SenderMessageStorage(PosterContext context) : ISenderMessageStora
 			{
 				ChannelId = x.ChannelId,
 				Api = x.TelegramBot.ApiTelegram,
+				ReactionMode = x.ReactionMode,
+				ReactionEmojis = x.ReactionEmojis,
 				YouTubeAccount = x.YouTubeAccount != null
 					? new YouTubeAccountDto
 					{

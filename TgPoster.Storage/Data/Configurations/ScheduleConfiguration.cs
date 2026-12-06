@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Shared.Enums;
 using Shared.Utilities;
 using TgPoster.Storage.Data.Entities;
 
@@ -48,6 +49,16 @@ internal class ScheduleConfiguration : BaseEntityConfiguration<Schedule>
 		builder.Property(x => x.TimeZoneId)
 			.HasMaxLength(TimeZoneCatalog.MaxTimeZoneIdLength)
 			.HasDefaultValue(TimeZoneCatalog.DefaultTimeZoneId)
+			.IsRequired();
+
+		builder.Property(x => x.ReactionMode)
+			.HasConversion<string>()
+			.HasMaxLength(50)
+			.HasDefaultValue(ScheduleReactionMode.Off)
+			.IsRequired();
+
+		builder.Property(x => x.ReactionEmojis)
+			.HasDefaultValueSql("'{}'::text[]")
 			.IsRequired();
 
 		builder.HasOne(x => x.TelegramBot)

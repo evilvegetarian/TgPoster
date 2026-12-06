@@ -1,4 +1,6 @@
 using System.Text;
+using Shared.Enums;
+using Shared.Utilities;
 using Telegram.Bot;
 using Telegram.Bot.Types.ReplyMarkups;
 using TgPoster.Worker.Domain.UseCases.BotInbox.Ui;
@@ -248,6 +250,7 @@ internal sealed class ChannelBotModule(
 		var signatureLabel = details.SignatureEnabled && !string.IsNullOrWhiteSpace(details.SignatureFooter)
 			? "вкл"
 			: string.IsNullOrWhiteSpace(details.SignatureFooter) ? "не задана" : "выкл";
+		var reactionLabel = FormatReactionSummary(details.ReactionMode, details.ReactionEmojis);
 
 		var sb = new StringBuilder();
 		sb.Append("📢 <b>")
@@ -293,7 +296,9 @@ internal sealed class ChannelBotModule(
 			.Append(" · Сдвиг: ")
 			.Append(BotUiClient.Html(jitterLabel))
 			.Append(" · Подпись: ")
-			.Append(signatureLabel);
+			.Append(signatureLabel)
+			.Append(" · Реакция: ")
+			.Append(BotUiClient.Html(reactionLabel));
 
 		var encodedId = BotCallbackCodec.EncodeGuid(scheduleId);
 		List<InlineKeyboardButton[]> rows = [];
@@ -326,6 +331,10 @@ internal sealed class ChannelBotModule(
 
 		rows.Add([
 			InlineKeyboardButton.WithCallbackData("✍️ Подпись", BotNavigation.SignatureOpen(scheduleId)),
+			InlineKeyboardButton.WithCallbackData("👍 Реакция", BotNavigation.ReactionsOpen(scheduleId))
+		]);
+
+		rows.Add([
 			InlineKeyboardButton.WithCallbackData("🔄 Обновить", BotNavigation.ChannelOpen(scheduleId))
 		]);
 
@@ -334,5 +343,20 @@ internal sealed class ChannelBotModule(
 			: BotNavigation.HomeRow());
 
 		return (sb.ToString(), new InlineKeyboardMarkup(rows));
+	}
+
+	private static string FormatReactionSummary(ScheduleReactionMode mode, IReadOnlyList<string>? emojis)
+	{
+		return mode switch
+		{
+			ScheduleReactionMode.Off => "выкл",
+			ScheduleReactionMode.Random => "случайная",
+			ScheduleReactionMode.Selected => emojis is not { Count: > 0 }
+				? "не выбраны"
+				: emojis.Count <= 5
+					? string.Join(' ', emojis.Select(TelegramReactionCatalog.FormatForDisplay))
+					: $"{string.Join(' ', emojis.Take(5).Select(TelegramReactionCatalog.FormatForDisplay))} +{emojis.Count - 5}",
+			_ => "выкл"
+		};
 	}
 }

@@ -28,7 +28,9 @@ internal sealed class ListScheduleStorage(PosterContext context) : IListSchedule
 				SignatureFooter = x.SignatureFooter,
 				SignatureEnabled = x.SignatureEnabled,
 				TimeJitterMinutes = x.TimeJitterMinutes,
-				TimeZoneId = x.TimeZoneId
+				TimeZoneId = x.TimeZoneId,
+				ReactionMode = x.ReactionMode,
+				ReactionEmojis = x.ReactionEmojis.ToList()
 			}).ToListAsync(ct);
 	}
 }

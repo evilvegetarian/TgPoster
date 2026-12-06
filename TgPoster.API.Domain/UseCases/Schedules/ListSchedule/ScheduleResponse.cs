@@ -1,3 +1,6 @@
+using System.ComponentModel.DataAnnotations;
+using Shared.Enums;
+
 namespace TgPoster.API.Domain.UseCases.Schedules.ListSchedule;
 
 public sealed record ScheduleResponse
@@ -81,6 +84,18 @@ public sealed record ScheduleResponse
 	///     Идентификатор часового пояса расписания в формате IANA (например, Europe/Moscow)
 	/// </summary>
 	public required string TimeZoneId { get; init; }
+
+	/// <summary>
+	///     Режим автоматической постановки реакций бота при публикации
+	/// </summary>
+	[Required]
+	public ScheduleReactionMode ReactionMode { get; init; } = ScheduleReactionMode.Off;
+
+	/// <summary>
+	///     Выбранные эмодзи-реакции расписания
+	/// </summary>
+	[Required]
+	public List<string> ReactionEmojis { get; init; } = [];
 }
 
 public sealed record ScheduleListResponse

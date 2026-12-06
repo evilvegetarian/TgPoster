@@ -137,6 +137,52 @@ public class TelegramExecuteServices(ILogger<TelegramExecuteServices> logger)
 	}
 
 	/// <summary>
+	///     Устанавливает реакцию на сообщение в канале (best-effort, без прерывания публикации при ошибке)
+	/// </summary>
+	/// <param name="bot"></param>
+	/// <param name="chatId"></param>
+	/// <param name="messageId"></param>
+	/// <param name="emoji"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	public virtual async Task SetMessageReactionAsync(
+		ITelegramBotClient bot,
+		long chatId,
+		int messageId,
+		string emoji,
+		CancellationToken ct
+	)
+	{
+		try
+		{
+			await ExecuteWithRetryAsync(
+				async () =>
+				{
+					await bot.SetMessageReaction(
+						chatId,
+						messageId,
+						[new ReactionTypeEmoji { Emoji = emoji }],
+						cancellationToken: ct);
+					return true;
+				},
+				maxRetries: 1,
+				ct: ct);
+		}
+		catch (ApiRequestException ex)
+		{
+			logger.LogWarning(ex,
+				"Не удалось поставить реакцию {Emoji} на сообщение {MessageId} в чате {ChatId}",
+				emoji, messageId, chatId);
+		}
+		catch (RequestException ex)
+		{
+			logger.LogWarning(ex,
+				"Не удалось поставить реакцию {Emoji} на сообщение {MessageId} в чате {ChatId}",
+				emoji, messageId, chatId);
+		}
+	}
+
+	/// <summary>
 	///     Выполняет асинхронную операцию с обработкой ошибок ограничения скорости Telegram Bot API (429).
 	/// </summary>
 	private async Task<T> ExecuteWithRetryAsync<T>(

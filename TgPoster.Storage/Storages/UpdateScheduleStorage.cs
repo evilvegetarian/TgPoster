@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shared.Enums;
 using TgPoster.API.Domain.UseCases.Schedules.UpdateSchedule;
 using TgPoster.Storage.Data;
 
@@ -16,6 +17,8 @@ internal sealed class UpdateScheduleStorage(PosterContext context) : IUpdateSche
 		bool? signatureEnabled,
 		int? timeJitterMinutes,
 		string? timeZoneId,
+		ScheduleReactionMode? reactionMode,
+		string[]? reactionEmojis,
 		CancellationToken ct
 	)
 	{
@@ -47,8 +50,27 @@ internal sealed class UpdateScheduleStorage(PosterContext context) : IUpdateSche
 		if (timeZoneId is not null)
 			schedule.TimeZoneId = timeZoneId;
 
+		if (reactionMode is not null)
+			schedule.ReactionMode = reactionMode.Value;
+
+		if (reactionEmojis is not null)
+			schedule.ReactionEmojis = reactionEmojis;
+
 		schedule.YouTubeAccountId = youTubeAccountId;
 		await context.SaveChangesAsync(ct);
+	}
+
+	public Task<ScheduleReactionSettings?> GetReactionSettingsAsync(
+		Guid scheduleId,
+		Guid userId,
+		CancellationToken ct
+	)
+	{
+		return context.Schedules
+			.AsNoTracking()
+			.Where(x => x.Id == scheduleId && x.UserId == userId)
+			.Select(x => new ScheduleReactionSettings(x.ReactionMode, x.ReactionEmojis))
+			.FirstOrDefaultAsync(ct);
 	}
 
 	public Task<string?> GetApiTokenAsync(Guid telegramBotId, Guid userId, CancellationToken ct)

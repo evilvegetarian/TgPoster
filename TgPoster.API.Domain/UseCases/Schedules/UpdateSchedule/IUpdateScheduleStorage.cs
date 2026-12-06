@@ -1,4 +1,8 @@
+using Shared.Enums;
+
 namespace TgPoster.API.Domain.UseCases.Schedules.UpdateSchedule;
+
+public sealed record ScheduleReactionSettings(ScheduleReactionMode Mode, string[] Emojis);
 
 public interface IUpdateScheduleStorage
 {
@@ -14,6 +18,8 @@ public interface IUpdateScheduleStorage
 	/// <param name="signatureEnabled">Признак включения подписи, null оставляет прежний</param>
 	/// <param name="timeJitterMinutes">Случайный разброс времени публикации в минутах, null оставляет прежний</param>
 	/// <param name="timeZoneId">Идентификатор часового пояса IANA, null оставляет прежний</param>
+	/// <param name="reactionMode">Режим реакций, null оставляет прежний</param>
+	/// <param name="reactionEmojis">Список выбранных эмодзи-реакций, null оставляет прежний</param>
 	/// <param name="ct">Токен отмены</param>
 	Task UpdateScheduleAsync(
 		Guid id,
@@ -25,9 +31,12 @@ public interface IUpdateScheduleStorage
 		bool? signatureEnabled,
 		int? timeJitterMinutes,
 		string? timeZoneId,
+		ScheduleReactionMode? reactionMode,
+		string[]? reactionEmojis,
 		CancellationToken ct
 	);
 
+	Task<ScheduleReactionSettings?> GetReactionSettingsAsync(Guid scheduleId, Guid userId, CancellationToken ct);
 	Task<string?> GetApiTokenAsync(Guid telegramBotId, Guid userId, CancellationToken ct);
 	Task<string?> GetChannelNameAsync(Guid scheduleId, Guid userId, CancellationToken ct);
 	Task<bool> YouTubeAccountExistsAsync(Guid youTubeAccountId, Guid userId, CancellationToken ct);

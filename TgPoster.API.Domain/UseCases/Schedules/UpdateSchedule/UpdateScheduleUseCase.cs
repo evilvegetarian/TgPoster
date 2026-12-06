@@ -1,6 +1,7 @@
 using MediatR;
 using Security.Cryptography;
 using Security.IdentityServices;
+using Shared.Enums;
 using Shared.Services;
 using Shared.Telegram;
 using Shared.Utilities;
@@ -42,6 +43,43 @@ internal sealed class UpdateScheduleUseCase(
 			throw new InvalidSignatureMarkupException();
 		}
 
+		if (request.ReactionMode is { } mode && !Enum.IsDefined(mode))
+		{
+			throw new InvalidReactionSettingsException("Некорректный режим реакций");
+		}
+
+		string[]? normalizedEmojis = null;
+		if (request.ReactionEmojis is not null
+		    && !TelegramReactionCatalog.TryNormalizeList(request.ReactionEmojis, out normalizedEmojis, out var invalidEmoji))
+		{
+			throw new InvalidReactionSettingsException($"Неподдерживаемая реакция: {invalidEmoji}");
+		}
+
+		var effectiveMode = request.ReactionMode;
+		if (request.ReactionMode is not null || normalizedEmojis is not null)
+		{
+			if (request.ReactionMode is null || normalizedEmojis is null)
+			{
+				var current = await storage.GetReactionSettingsAsync(request.Id, userId, ct);
+				var targetEmojis = normalizedEmojis ?? current?.Emojis ?? [];
+				if (request.ReactionMode == ScheduleReactionMode.Selected && targetEmojis.Length == 0)
+				{
+					throw new InvalidReactionSettingsException("Выберите хотя бы одну реакцию для режима «Из выбранных»");
+				}
+
+				if (request.ReactionMode is null
+				    && normalizedEmojis is { Length: 0 }
+				    && current?.Mode == ScheduleReactionMode.Selected)
+				{
+					effectiveMode = ScheduleReactionMode.Off;
+				}
+			}
+			else if (request.ReactionMode == ScheduleReactionMode.Selected && normalizedEmojis.Length == 0)
+			{
+				throw new InvalidReactionSettingsException("Выберите хотя бы одну реакцию для режима «Из выбранных»");
+			}
+		}
+
 		if (request.YouTubeAccountId is { } youTubeAccountId
 		    && !await storage.YouTubeAccountExistsAsync(youTubeAccountId, userId, ct))
 		{
@@ -67,6 +105,6 @@ internal sealed class UpdateScheduleUseCase(
 
 		await storage.UpdateScheduleAsync(request.Id, userId, request.Name, request.YouTubeAccountId,
 			request.TelegramBotId, request.SignatureFooter, request.SignatureEnabled, request.TimeJitterMinutes,
-			normalizedTimeZoneId, ct);
+			normalizedTimeZoneId, effectiveMode, normalizedEmojis, ct);
 	}
 }

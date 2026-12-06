@@ -1907,6 +1907,16 @@ export interface ScheduleListResponse {
   items: ScheduleResponse[];
 }
 
+export type ScheduleReactionMode = typeof ScheduleReactionMode[keyof typeof ScheduleReactionMode];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const ScheduleReactionMode = {
+  Off: 'Off',
+  Selected: 'Selected',
+  Random: 'Random',
+} as const;
+
 export interface ScheduleResponse {
   id: string;
   name: string;
@@ -1929,6 +1939,8 @@ export interface ScheduleResponse {
   signatureEnabled: boolean;
   timeJitterMinutes: number;
   timeZoneId: string;
+  reactionMode: ScheduleReactionMode;
+  reactionEmojis: string[];
 }
 
 /**
@@ -2475,6 +2487,12 @@ export interface UpdateScheduleRequest {
    * @nullable
    */
   timeZoneId?: string | null;
+  reactionMode?: ScheduleReactionMode;
+  /**
+   * Список выбранных эмодзи-реакций (опционально)
+   * @nullable
+   */
+  reactionEmojis?: string[] | null;
 }
 
 /**

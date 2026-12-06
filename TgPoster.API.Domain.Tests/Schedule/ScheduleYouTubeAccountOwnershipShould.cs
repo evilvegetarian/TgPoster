@@ -1,7 +1,9 @@
 using Moq;
 using Security.Cryptography;
 using Security.IdentityServices;
+using Shared.Enums;
 using Shared.Telegram;
+using Shared.Utilities;
 using Shouldly;
 using TgPoster.API.Domain.ConfigModels;
 using TgPoster.API.Domain.UseCases.Schedules.CreateSchedule;
@@ -69,7 +71,8 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(),
 			It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<bool?>(), It.IsAny<int?>(),
-			It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<string?>(), It.IsAny<ScheduleReactionMode?>(), It.IsAny<string[]?>(),
+			It.IsAny<CancellationToken>()), Times.Never);
 	}
 
 	[Fact]
@@ -84,7 +87,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await sut.Handle(command, CancellationToken.None);
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, command.Name, command.YouTubeAccountId,
-			null, null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
+			null, null, null, null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Theory]
@@ -99,7 +102,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await sut.Handle(command, CancellationToken.None);
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, null, null,
-			null, null, null, jitterMinutes, null, It.IsAny<CancellationToken>()), Times.Once);
+			null, null, null, jitterMinutes, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Theory]
@@ -126,7 +129,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await sut.Handle(command, CancellationToken.None);
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, null, null,
-			null, null, null, null, expectedCanonical, It.IsAny<CancellationToken>()), Times.Once);
+			null, null, null, null, expectedCanonical, null, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -138,5 +141,66 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await Should.ThrowAsync<InvalidTimeZoneException>(() => sut.Handle(command, CancellationToken.None));
 
 		updateStorage.VerifyNoOtherCalls();
+	}
+
+	[Fact]
+	public async Task UpdateSavesNormalizedDeduplicatedReactions_WhenValid()
+	{
+		var command = new UpdateScheduleCommand(
+			Guid.NewGuid(), null, null, null, null, null, null, null,
+			ScheduleReactionMode.Selected, ["❤️", "❤", " 👍 ", "⚡️"]);
+		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
+
+		await sut.Handle(command, CancellationToken.None);
+
+		updateStorage.Verify(x => x.UpdateScheduleAsync(
+			command.Id, userId, null, null, null, null, null, null, null,
+			ScheduleReactionMode.Selected,
+			It.Is<string[]>(arr => arr.SequenceEqual(new[] { "❤", "👍", "⚡" })),
+			It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task UpdateThrowsInvalidReactionSettings_WhenEmojiUnsupported()
+	{
+		var command = new UpdateScheduleCommand(
+			Guid.NewGuid(), null, null, null, null, null, null, null,
+			ScheduleReactionMode.Selected, ["👍", "✅"]);
+		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
+
+		await Should.ThrowAsync<InvalidReactionSettingsException>(() => sut.Handle(command, CancellationToken.None));
+
+		updateStorage.VerifyNoOtherCalls();
+	}
+
+	[Fact]
+	public async Task UpdateThrowsInvalidReactionSettings_WhenSelectedModeHasNoEmojis()
+	{
+		var command = new UpdateScheduleCommand(
+			Guid.NewGuid(), null, null, null, null, null, null, null,
+			ScheduleReactionMode.Selected, []);
+		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
+
+		await Should.ThrowAsync<InvalidReactionSettingsException>(() => sut.Handle(command, CancellationToken.None));
+
+		updateStorage.VerifyNoOtherCalls();
+	}
+
+	[Fact]
+	public async Task UpdateSwitchesReactionModeToOff_WhenClearingEmojisInSelectedMode()
+	{
+		var id = Guid.NewGuid();
+		updateStorage.Setup(x => x.GetReactionSettingsAsync(id, userId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new ScheduleReactionSettings(ScheduleReactionMode.Selected, ["👍"]));
+		var command = new UpdateScheduleCommand(id, null, null, null, null, null, null, null, null, []);
+		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
+
+		await sut.Handle(command, CancellationToken.None);
+
+		updateStorage.Verify(x => x.UpdateScheduleAsync(
+			id, userId, null, null, null, null, null, null, null,
+			ScheduleReactionMode.Off,
+			It.Is<string[]>(arr => arr.Length == 0),
+			It.IsAny<CancellationToken>()), Times.Once);
 	}
 }

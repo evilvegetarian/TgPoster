@@ -5,7 +5,7 @@ import {Input} from "@/components/ui/input.tsx"
 import {Label} from "@/components/ui/label.tsx"
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select.tsx"
 import {Badge} from "@/components/ui/badge.tsx"
-import {ArrowLeft, Bold, Calendar, Clock, Copy, EyeOff, FileText, Globe, Italic, Link2, Loader2, Plus, Power, PowerOff, Save, Settings, Trash2, X, Youtube,} from "lucide-react"
+import {ArrowLeft, Bold, Calendar, Clock, Copy, EyeOff, FileText, Globe, Italic, Link2, Loader2, Plus, Power, PowerOff, Save, Settings, SmilePlus, Trash2, X, Youtube,} from "lucide-react"
 import {Checkbox} from "@/components/ui/checkbox.tsx"
 import {Separator} from "@/components/ui/separator.tsx"
 import {toast} from "sonner"
@@ -15,7 +15,7 @@ import {
     usePatchApiV1ScheduleIdStatus, usePutApiV1ScheduleId,
 } from "@/api/endpoints/schedule/schedule.ts"
 import {useGetApiV1Day, usePatchApiV1DayTime} from "@/api/endpoints/day/day.ts"
-import type {DayOfWeek, ScheduleResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts"
+import type {DayOfWeek, ScheduleReactionMode, ScheduleResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts"
 import {Switch} from "@/components/ui/switch.tsx"
 import {Textarea} from "@/components/ui/textarea.tsx"
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover.tsx"
@@ -37,6 +37,8 @@ import {CreateScheduleComponent} from "@/pages/schedulepage/create-schedule-comp
 import {useGetApiV1Youtube} from "@/api/endpoints/you-tube-account/you-tube-account.ts";
 import {useGetApiV1TelegramBot} from "@/api/endpoints/telegram-bot/telegram-bot.ts";
 import {ScheduleCrossPostSection} from "@/components/cross-post/schedule-cross-post-section.tsx";
+import {ScheduleReactionsCard} from "@/components/schedule/schedule-reactions-card.tsx";
+import {formatScheduleReactionSummary} from "@/utils/telegram-reactions.ts";
 
 
 interface NewTimeSlot {
@@ -502,6 +504,32 @@ export function SchedulePage() {
         );
     }
 
+    function saveReactions(
+        id: string,
+        reactionMode: ScheduleReactionMode,
+        reactionEmojis: string[],
+    ) {
+        updateScheduleMutate(
+            {
+                id,
+                data: {
+                    reactionMode,
+                    reactionEmojis,
+                    youTubeAccountId: editingSchedule?.youTubeAccountId ?? null,
+                },
+            },
+            {
+                onSuccess: () => {
+                    toast.success("Настройки реакций сохранены");
+                    refetchSchedules();
+                    setEditingSchedule(prev =>
+                        prev ? {...prev, reactionMode, reactionEmojis} : null
+                    );
+                },
+            }
+        );
+    }
+
     return (
         <div className="max-w-6xl mx-auto p-6 space-y-8">
             <header className="flex items-center justify-between">
@@ -613,6 +641,21 @@ export function SchedulePage() {
                                             Разброс времени:
                                         </span>
                                         <span>±{schedule.timeJitterMinutes} мин</span>
+                                    </div>
+                                )}
+
+                                {schedule.reactionMode !== "Off" && (
+                                    <div className="flex items-center justify-between text-sm">
+                                        <span className="text-muted-foreground flex items-center gap-1">
+                                            <SmilePlus className="h-3.5 w-3.5"/>
+                                            Реакция:
+                                        </span>
+                                        <span>
+                                            {formatScheduleReactionSummary(
+                                                schedule.reactionMode,
+                                                schedule.reactionEmojis,
+                                            )}
+                                        </span>
                                     </div>
                                 )}
 
@@ -888,6 +931,12 @@ export function SchedulePage() {
                                     </div>
                                 </CardContent>
                             </Card>
+
+                            <ScheduleReactionsCard
+                                schedule={editingSchedule}
+                                isSaving={updateSchedulePending}
+                                onSave={(mode, emojis) => saveReactions(editingSchedule.id, mode, emojis)}
+                            />
 
                             <Card>
                                 <CardHeader>

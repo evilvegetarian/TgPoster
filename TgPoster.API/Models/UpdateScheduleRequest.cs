@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Shared.Enums;
 using Shared.Services;
 using Shared.Utilities;
 
@@ -48,4 +49,14 @@ public sealed class UpdateScheduleRequest
 	/// </summary>
 	[MaxLength(TimeZoneCatalog.MaxTimeZoneIdLength)]
 	public string? TimeZoneId { get; init; }
+
+	/// <summary>
+	///     Режим автоматической постановки реакций бота (опционально)
+	/// </summary>
+	public ScheduleReactionMode? ReactionMode { get; init; }
+
+	/// <summary>
+	///     Список выбранных эмодзи-реакций (опционально)
+	/// </summary>
+	public List<string>? ReactionEmojis { get; init; }
 }

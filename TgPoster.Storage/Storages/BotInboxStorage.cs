@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shared.Enums;
 using TgPoster.Storage.Data;
 using TgPoster.Storage.Data.Entities;
 using TgPoster.Storage.Data.Enum;
@@ -41,7 +42,9 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				x.SignatureFooter,
 				x.SignatureEnabled,
 				x.TimeJitterMinutes,
-				x.TimeZoneId))
+				x.TimeZoneId,
+				x.ReactionMode,
+				x.ReactionEmojis))
 			.ToListAsync(ct);
 	}
 
@@ -67,7 +70,9 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				x.SignatureFooter,
 				x.SignatureEnabled,
 				x.TimeJitterMinutes,
-				x.TimeZoneId))
+				x.TimeZoneId,
+				x.ReactionMode,
+				x.ReactionEmojis))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -244,6 +249,26 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		}
 
 		schedule.TimeZoneId = timeZoneId;
+		await context.SaveChangesAsync(ct);
+	}
+
+	public async Task UpdateScheduleReactionsAsync(
+		Guid botId,
+		Guid scheduleId,
+		ScheduleReactionMode reactionMode,
+		string[] reactionEmojis,
+		CancellationToken ct
+	)
+	{
+		var schedule = await context.Schedules
+			.FirstOrDefaultAsync(x => x.Id == scheduleId && x.TelegramBotId == botId, ct);
+		if (schedule is null)
+		{
+			return;
+		}
+
+		schedule.ReactionMode = reactionMode;
+		schedule.ReactionEmojis = reactionEmojis;
 		await context.SaveChangesAsync(ct);
 	}
 

@@ -2,6 +2,7 @@ using Hangfire;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shared.Services;
+using ScheduleReactionMode = Shared.Enums.ScheduleReactionMode;
 using Shared.Utilities;
 using Shouldly;
 using Telegram.Bot;
@@ -117,6 +118,12 @@ public sealed class BotScheduleManagementShould
 			.Callback<Guid, Guid, string, CancellationToken>((_, _, tz, _) =>
 				allSchedules[0] = allSchedules[0] with { TimeZoneId = tz })
 			.Returns(Task.CompletedTask);
+		storage.Setup(s => s.UpdateScheduleReactionsAsync(
+				botId, scheduleId, It.IsAny<ScheduleReactionMode>(), It.IsAny<string[]>(),
+				It.IsAny<CancellationToken>()))
+			.Callback<Guid, Guid, ScheduleReactionMode, string[], CancellationToken>((_, _, mode, emojis, _) =>
+				allSchedules[0] = allSchedules[0] with { ReactionMode = mode, ReactionEmojis = emojis })
+			.Returns(Task.CompletedTask);
 		storage.Setup(s => s.GetPlannedMessageIdsAsync(scheduleId, It.IsAny<DateTimeOffset>(),
 				It.IsAny<CancellationToken>()))
 			.ReturnsAsync(() => plannedIds);
@@ -163,6 +170,7 @@ public sealed class BotScheduleManagementShould
 		var gridModule = new ScheduleGridBotModule(storage.Object, stateStore, ui, fakeTime);
 		var queueModule = new ScheduleQueueBotModule(storage.Object, timePostingService, ui, fakeTime);
 		var signatureModule = new ScheduleSignatureBotModule(storage.Object, stateStore, ui);
+		var reactionsModule = new ScheduleReactionsBotModule(storage.Object, ui);
 
 		sut = new BotInboxUpdateHandler(
 			stateStore,
@@ -170,7 +178,7 @@ public sealed class BotScheduleManagementShould
 			homeModule,
 			channelModule,
 			inboxModule,
-			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule],
+			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule, reactionsModule],
 			[
 				new DayTimesInputHandler(gridModule),
 				new JitterInputHandler(gridModule),
@@ -198,6 +206,7 @@ public sealed class BotScheduleManagementShould
 		callbacks.ShouldContain(BotNavigation.GridOpen(scheduleId));
 		callbacks.ShouldContain(BotNavigation.QueueOpen(scheduleId));
 		callbacks.ShouldContain(BotNavigation.SignatureOpen(scheduleId));
+		callbacks.ShouldContain(BotNavigation.ReactionsOpen(scheduleId));
 	}
 
 	[Fact]
@@ -517,6 +526,51 @@ public sealed class BotScheduleManagementShould
 		stateStore.TryGet(botId, OwnerChatId, out _).ShouldBeFalse();
 		allSchedules[0].TimeZoneId.ShouldBe("Asia/Yekaterinburg");
 		sentMessages.Last().Text.ShouldContain("Екатеринбург (UTC+5)");
+	}
+
+	[Fact]
+	public async Task ManageReactionsInBotMenuAndPicker()
+	{
+		var encodedId = BotCallbackCodec.EncodeGuid(scheduleId);
+
+		await sut.HandleUpdateAsync(botClient.Object, bot,
+			CreateCallbackUpdate(BotNavigation.ReactionsOpen(scheduleId)),
+			CancellationToken.None);
+		editedMessages.Last().Text.ShouldContain("Реакции на посты");
+		editedMessages.Last().Text.ShouldContain("выкл");
+
+		// Переход в Selected при пустом списке открывает пикер
+		await sut.HandleUpdateAsync(botClient.Object, bot,
+			CreateCallbackUpdate(BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "mode", encodedId, "sel")),
+			CancellationToken.None);
+		editedMessages.Last().Text.ShouldContain("Выбор реакций");
+		answeredCallbacks.Last().Text.ShouldBe("Выберите хотя бы одну реакцию");
+
+		// Выбор первой популярной реакции (👍) автоматически включает режим Selected
+		await sut.HandleUpdateAsync(botClient.Object, bot,
+			CreateCallbackUpdate(BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "tog", encodedId, "0", "0")),
+			CancellationToken.None);
+		allSchedules[0].ReactionMode.ShouldBe(ScheduleReactionMode.Selected);
+		allSchedules[0].ReactionEmojis.ShouldBe(["👍"]);
+
+		// Пагинация на вторую страницу пикера
+		await sut.HandleUpdateAsync(botClient.Object, bot,
+			CreateCallbackUpdate(BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "pick", encodedId, "1")),
+			CancellationToken.None);
+		editedMessages.Last().Text.ShouldContain("Все стандартные реакции (2/5)");
+
+		// Снятие последней выбранной реакции возвращает режим в Off
+		await sut.HandleUpdateAsync(botClient.Object, bot,
+			CreateCallbackUpdate(BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "tog", encodedId, "0", "0")),
+			CancellationToken.None);
+		allSchedules[0].ReactionMode.ShouldBe(ScheduleReactionMode.Off);
+		allSchedules[0].ReactionEmojis.ShouldBeEmpty();
+
+		// Включение случайного режима
+		await sut.HandleUpdateAsync(botClient.Object, bot,
+			CreateCallbackUpdate(BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "mode", encodedId, "rnd")),
+			CancellationToken.None);
+		allSchedules[0].ReactionMode.ShouldBe(ScheduleReactionMode.Random);
 	}
 
 	private static Update CreateTextUpdate(string text, int messageId, MessageEntity[]? entities = null) => new()

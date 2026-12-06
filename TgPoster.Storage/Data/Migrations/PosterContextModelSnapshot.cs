@@ -1839,6 +1839,19 @@ namespace TgPoster.Storage.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.PrimitiveCollection<string[]>("ReactionEmojis")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'::text[]");
+
+                    b.Property<string>("ReactionMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Off");
+
                     b.Property<bool>("SignatureEnabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")

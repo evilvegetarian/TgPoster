@@ -4,6 +4,7 @@ using Shouldly;
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
 using Telegram.Bot.Requests;
+using Telegram.Bot.Requests.Abstractions;
 using Telegram.Bot.Types;
 using TgPoster.Worker.Domain.UseCases;
 
@@ -90,5 +91,31 @@ public sealed class TelegramExecuteServicesShould
 
 		result.IsSuccess.ShouldBeFalse();
 		result.IsAccessLost.ShouldBeFalse();
+	}
+
+	[Fact]
+	public async Task SetMessageReaction_ShouldNotThrow_WhenTelegramRejectsReaction()
+	{
+		bot.Setup(b => b.SendRequest(It.IsAny<SetMessageReactionRequest>(), It.IsAny<CancellationToken>()))
+			.ThrowsAsync(new ApiRequestException("Bad Request: REACTION_INVALID", 400));
+
+		await Should.NotThrowAsync(() => sut.SetMessageReactionAsync(bot.Object, 100, 42, "👍", CancellationToken.None));
+	}
+
+	[Fact]
+	public async Task SetMessageReaction_ShouldSendExpectedEmojiReaction()
+	{
+		SetMessageReactionRequest? captured = null;
+		bot.Setup(b => b.SendRequest(It.IsAny<SetMessageReactionRequest>(), It.IsAny<CancellationToken>()))
+			.Callback<IRequest<bool>, CancellationToken>((req, _) => captured = (SetMessageReactionRequest)req)
+			.ReturnsAsync(true);
+
+		await sut.SetMessageReactionAsync(bot.Object, 100, 42, "🔥", CancellationToken.None);
+
+		captured.ShouldNotBeNull();
+		captured.ChatId.Identifier.ShouldBe(100);
+		captured.MessageId.ShouldBe(42);
+		var reaction = captured.Reaction.ShouldHaveSingleItem().ShouldBeOfType<ReactionTypeEmoji>();
+		reaction.Emoji.ShouldBe("🔥");
 	}
 }

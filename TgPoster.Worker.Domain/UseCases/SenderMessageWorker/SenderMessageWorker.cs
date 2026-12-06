@@ -180,6 +180,12 @@ public class SenderMessageWorker(
 			await storage.SaveTelegramMessageIdsAsync(messageId, sentIds.FirstId, sentIds.AllIds,
 				sentIds.TextMessageId, ct);
 
+			var reactionEmoji = TelegramReactionCatalog.PickReaction(detail.ReactionMode, detail.ReactionEmojis);
+			if (reactionEmoji is not null)
+			{
+				await telegramExecuteServices.SetMessageReactionAsync(bot, chatId, sentIds.FirstId, reactionEmoji, ct);
+			}
+
 			var repostSettingsList = await storage.GetRepostSettingsForMessageAsync(messageId, ct);
 			foreach (var repostSettings in repostSettingsList.Where(rs => rs.Destinations.Count > 0))
 			{

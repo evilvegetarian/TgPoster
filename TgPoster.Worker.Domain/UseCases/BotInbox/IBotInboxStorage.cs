@@ -1,3 +1,5 @@
+using Shared.Enums;
+
 namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
 public interface IBotInboxStorage
@@ -138,6 +140,23 @@ public interface IBotInboxStorage
 		Guid botId,
 		Guid scheduleId,
 		string timeZoneId,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	///     Обновляет режим и список реакций у расписания бота
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="scheduleId"></param>
+	/// <param name="reactionMode"></param>
+	/// <param name="reactionEmojis"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task UpdateScheduleReactionsAsync(
+		Guid botId,
+		Guid scheduleId,
+		ScheduleReactionMode reactionMode,
+		string[] reactionEmojis,
 		CancellationToken ct
 	);
 

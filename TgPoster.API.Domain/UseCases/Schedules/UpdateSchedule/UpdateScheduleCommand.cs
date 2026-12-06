@@ -1,4 +1,5 @@
 using MediatR;
+using Shared.Enums;
 
 namespace TgPoster.API.Domain.UseCases.Schedules.UpdateSchedule;
 
@@ -10,5 +11,7 @@ public sealed record UpdateScheduleCommand(
 	string? SignatureFooter,
 	bool? SignatureEnabled,
 	int? TimeJitterMinutes = null,
-	string? TimeZoneId = null
+	string? TimeZoneId = null,
+	ScheduleReactionMode? ReactionMode = null,
+	IReadOnlyList<string>? ReactionEmojis = null
 ) : IRequest;

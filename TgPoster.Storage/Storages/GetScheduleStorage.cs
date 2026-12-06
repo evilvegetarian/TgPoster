@@ -26,7 +26,9 @@ internal sealed class GetScheduleStorage(PosterContext context) : IGetScheduleSt
 				SignatureFooter = x.SignatureFooter,
 				SignatureEnabled = x.SignatureEnabled,
 				TimeJitterMinutes = x.TimeJitterMinutes,
-				TimeZoneId = x.TimeZoneId
+				TimeZoneId = x.TimeZoneId,
+				ReactionMode = x.ReactionMode,
+				ReactionEmojis = x.ReactionEmojis.ToList()
 			})
 			.FirstOrDefaultAsync(ct);
 	}

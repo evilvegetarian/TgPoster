@@ -1,3 +1,4 @@
+using Shared.Enums;
 using Shared.Utilities;
 
 namespace TgPoster.Storage.Data.Entities;
@@ -55,6 +56,16 @@ public sealed class Schedule : BaseEntity
 	///     Идентификатор часового пояса расписания в формате IANA (например, Europe/Moscow)
 	/// </summary>
 	public string TimeZoneId { get; set; } = TimeZoneCatalog.DefaultTimeZoneId;
+
+	/// <summary>
+	///     Режим автоматической постановки реакций бота на опубликованные посты
+	/// </summary>
+	public ScheduleReactionMode ReactionMode { get; set; } = ScheduleReactionMode.Off;
+
+	/// <summary>
+	///     Список выбранных эмодзи-реакций для режима Selected
+	/// </summary>
+	public string[] ReactionEmojis { get; set; } = [];
 
 	/// <summary>
 	///     Канал на который будет отправляться сообщения

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shared.Enums;
 using Shouldly;
 using TgPoster.Storage.Data;
 using TgPoster.Storage.Data.Enum;
@@ -309,5 +310,27 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 
 		var foreignResult = await sut.SetScheduleActiveAsync(bot.Id, foreignSchedule.Id, false, ct);
 		foreignResult.ShouldBeNull();
+	}
+
+	[Fact]
+	public async Task UpdateScheduleReactionsAsync_ShouldPersistForOwnScheduleOnly()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var otherBot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).CreateAsync(ct);
+		var foreignSchedule = await new ScheduleBuilder(context).WithTelegramBot(otherBot).CreateAsync(ct);
+
+		await sut.UpdateScheduleReactionsAsync(bot.Id, schedule.Id, ScheduleReactionMode.Selected, ["👍", "🔥"], ct);
+		await sut.UpdateScheduleReactionsAsync(bot.Id, foreignSchedule.Id, ScheduleReactionMode.Random, [], ct);
+
+		var ownDetails = await sut.GetScheduleDetailsAsync(bot.Id, schedule.Id, ct);
+		ownDetails.ShouldNotBeNull();
+		ownDetails.ReactionMode.ShouldBe(ScheduleReactionMode.Selected);
+		ownDetails.ReactionEmojis.ShouldBe(["👍", "🔥"]);
+
+		var foreignDetails = await sut.GetScheduleDetailsAsync(otherBot.Id, foreignSchedule.Id, ct);
+		foreignDetails.ShouldNotBeNull();
+		foreignDetails.ReactionMode.ShouldBe(ScheduleReactionMode.Off);
+		foreignDetails.ReactionEmojis.ShouldBeEmpty();
 	}
 }

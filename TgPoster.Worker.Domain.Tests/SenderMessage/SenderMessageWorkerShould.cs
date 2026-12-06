@@ -11,7 +11,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Security.Cryptography;
+using Shared.Enums;
 using Shared.Telegram;
+using Shared.Utilities;
 using Shared.YouTube;
 using Shouldly;
 using Telegram.Bot;
@@ -487,6 +489,103 @@ public sealed class SenderMessageWorkerShould : IDisposable
 		var result = SenderMessageWorker.BuildSentMessageIds([], 12);
 
 		result.ShouldBeNull();
+	}
+
+	[Fact]
+	public async Task NotSetReaction_WhenReactionModeIsOff()
+	{
+		await sut.SendMessageAsync(post.Id);
+
+		telegram.Verify(x => x.SetMessageReactionAsync(
+			It.IsAny<ITelegramBotClient>(), It.IsAny<long>(), It.IsAny<int>(),
+			It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+	}
+
+	[Fact]
+	public async Task SetSingleConfiguredReaction_OnFirstAlbumMessage()
+	{
+		post.File =
+		[
+			new FileDto { TgFileId = "photo-1", ContentType = "image/jpeg" },
+			new FileDto { TgFileId = "photo-2", ContentType = "image/jpeg" }
+		];
+		storage.Setup(x => x.TakeMessageForSendingAsync(post.Id, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new MessageDetail
+			{
+				Api = "encrypted",
+				ChannelId = 100,
+				MessageDto = [post],
+				ReactionMode = ScheduleReactionMode.Selected,
+				ReactionEmojis = ["👍"]
+			});
+
+		await sut.SendMessageAsync(post.Id);
+
+		telegram.Verify(x => x.SetMessageReactionAsync(
+			It.IsAny<ITelegramBotClient>(), 100, 10, "👍", stopping.Token), Times.Once);
+	}
+
+	[Fact]
+	public async Task SetReactionFromConfiguredList_WhenMultipleEmojisSelected()
+	{
+		string[] allowed = ["👍", "🔥", "❤"];
+		storage.Setup(x => x.TakeMessageForSendingAsync(post.Id, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new MessageDetail
+			{
+				Api = "encrypted",
+				ChannelId = 100,
+				MessageDto = [post],
+				ReactionMode = ScheduleReactionMode.Selected,
+				ReactionEmojis = allowed
+			});
+
+		await sut.SendMessageAsync(post.Id);
+
+		telegram.Verify(x => x.SetMessageReactionAsync(
+			It.IsAny<ITelegramBotClient>(), 100, 42,
+			It.Is<string>(emoji => allowed.Contains(emoji)), stopping.Token), Times.Once);
+	}
+
+	[Fact]
+	public async Task SetReactionFromTelegramCatalog_WhenReactionModeIsRandom()
+	{
+		storage.Setup(x => x.TakeMessageForSendingAsync(post.Id, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new MessageDetail
+			{
+				Api = "encrypted",
+				ChannelId = 100,
+				MessageDto = [post],
+				ReactionMode = ScheduleReactionMode.Random,
+				ReactionEmojis = []
+			});
+
+		await sut.SendMessageAsync(post.Id);
+
+		telegram.Verify(x => x.SetMessageReactionAsync(
+			It.IsAny<ITelegramBotClient>(), 100, 42,
+			It.Is<string>(emoji => TelegramReactionCatalog.All.Contains(emoji)), stopping.Token), Times.Once);
+	}
+
+	[Fact]
+	public async Task NotSetReaction_WhenSendMessageFails()
+	{
+		storage.Setup(x => x.TakeMessageForSendingAsync(post.Id, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new MessageDetail
+			{
+				Api = "encrypted",
+				ChannelId = 100,
+				MessageDto = [post],
+				ReactionMode = ScheduleReactionMode.Random
+			});
+		telegram.Setup(x => x.SendTextAsync(It.IsAny<ITelegramBotClient>(), 100, It.IsAny<string>(),
+				It.IsAny<CancellationToken>(), ParseMode.Html))
+			.ReturnsAsync(TelegramSendResult.Failure("400: Bad Request"));
+
+		await sut.SendMessageAsync(post.Id);
+
+		telegram.Verify(x => x.SetMessageReactionAsync(
+			It.IsAny<ITelegramBotClient>(), It.IsAny<long>(), It.IsAny<int>(),
+			It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 	}
 
 	private YouTubeAccountDto SetupYouTubePost()
