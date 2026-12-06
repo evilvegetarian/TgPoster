@@ -17,6 +17,7 @@ internal static class BotNavigation
 	public const string QueueRoute = "qu";
 	public const string SignatureRoute = "sg";
 	public const string ReactionsRoute = "rx";
+	public const string PostsRoute = "qp";
 
 	public static string HomeOpen => BotCallbackCodec.Build(HomeRoute, "open");
 	public static string HomeRefresh => BotCallbackCodec.Build(HomeRoute, "refresh");
@@ -39,6 +40,27 @@ internal static class BotNavigation
 		BotCallbackCodec.Build(SignatureRoute, "open", BotCallbackCodec.EncodeGuid(scheduleId));
 	public static string ReactionsOpen(Guid scheduleId) =>
 		BotCallbackCodec.Build(ReactionsRoute, "open", BotCallbackCodec.EncodeGuid(scheduleId));
+	public static string PostsList(Guid scheduleId, string category = "p", int page = 0) =>
+		BotCallbackCodec.Build(
+			PostsRoute,
+			"l",
+			BotCallbackCodec.EncodeGuid(scheduleId),
+			category,
+			page.ToString(CultureInfo.InvariantCulture));
+	public static string PostView(Guid messageId, string category = "p", int page = 0) =>
+		BotCallbackCodec.Build(
+			PostsRoute,
+			"v",
+			BotCallbackCodec.EncodeGuid(messageId),
+			category,
+			page.ToString(CultureInfo.InvariantCulture));
+	public static string PostCard(Guid messageId, string category = "p", int page = 0) =>
+		BotCallbackCodec.Build(
+			PostsRoute,
+			"c",
+			BotCallbackCodec.EncodeGuid(messageId),
+			category,
+			page.ToString(CultureInfo.InvariantCulture));
 
 	/// <summary>
 	///     Создаёт компактную нижнюю Reply-клавиатуру для быстрого доступа к основным разделам

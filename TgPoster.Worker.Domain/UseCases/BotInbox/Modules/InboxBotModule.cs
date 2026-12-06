@@ -279,6 +279,11 @@ internal sealed class InboxBotModule(
 						InlineKeyboardButton.WithCallbackData(
 							"🗑 Удалить",
 							BotCallbackCodec.Build(BotNavigation.PostRoute, "del", encodedMsgId))
+					],
+					[
+						InlineKeyboardButton.WithCallbackData(
+							"✏️ Редактировать",
+							BotNavigation.PostCard(result.MessageId!.Value))
 					]
 				]);
 				return (sb.ToString(), keyboard);
@@ -699,7 +704,7 @@ internal sealed class InboxBotModule(
 		return new InlineKeyboardMarkup(rows);
 	}
 
-	private DateTimeOffset? FindNearestFreeSlot(
+	internal DateTimeOffset? FindNearestFreeSlot(
 		Dictionary<DayOfWeek, List<TimeOnly>> scheduleTime,
 		IReadOnlyCollection<DateTimeOffset> occupied,
 		DateTimeOffset from,
@@ -747,7 +752,7 @@ internal sealed class InboxBotModule(
 		return (null, null);
 	}
 
-	private static List<BotInboxMediaItem> ExtractMedia(IReadOnlyList<Message> messages)
+	internal static List<BotInboxMediaItem> ExtractMedia(IReadOnlyList<Message> messages)
 	{
 		List<BotInboxMediaItem> media = [];
 		foreach (var message in messages)

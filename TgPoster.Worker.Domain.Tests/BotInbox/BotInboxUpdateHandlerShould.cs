@@ -150,7 +150,8 @@ public sealed class BotInboxUpdateHandlerShould
 				new JitterInputHandler(gridModule),
 				new TimeZoneInputHandler(gridModule),
 				signatureModule
-			]);
+			],
+			[]);
 	}
 
 	[Fact]

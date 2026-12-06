@@ -358,38 +358,7 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 	)
 	{
 		var messageId = guidFactory.New();
-		var messageFiles = new List<MessageFile>();
-		var order = 0;
-
-		foreach (var item in media)
-		{
-			var mainFileId = guidFactory.New();
-			messageFiles.Add(new MessageFile
-			{
-				Id = mainFileId,
-				MessageId = messageId,
-				TgFileId = item.TgFileId,
-				ContentType = item.MimeType,
-				FileType = item.IsVideo ? FileTypes.Video : FileTypes.Photo,
-				ParentFileId = null,
-				Order = order++,
-				Duration = item.Duration
-			});
-
-			if (!string.IsNullOrWhiteSpace(item.ThumbnailTgFileId))
-			{
-				messageFiles.Add(new MessageFile
-				{
-					Id = guidFactory.New(),
-					MessageId = messageId,
-					TgFileId = item.ThumbnailTgFileId,
-					ContentType = "image/jpeg",
-					FileType = FileTypes.Thumbnail,
-					ParentFileId = mainFileId,
-					Order = 0
-				});
-			}
-		}
+		var messageFiles = BuildMessageFiles(messageId, media);
 
 		var message = new Message
 		{
@@ -543,5 +512,336 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		schedule.IsActive = isActive;
 		await context.SaveChangesAsync(ct);
 		return isActive;
+	}
+
+	public async Task<BotPostListPage> GetSchedulePostsPageAsync(
+		Guid botId,
+		Guid scheduleId,
+		BotPostListCategory category,
+		DateTimeOffset now,
+		int page,
+		int pageSize,
+		CancellationToken ct
+	)
+	{
+		var safePageSize = Math.Max(1, pageSize);
+		var baseQuery = context.Messages
+			.AsNoTracking()
+			.Where(x => x.ScheduleId == scheduleId && x.Schedule.TelegramBotId == botId);
+
+		var filtered = category switch
+		{
+			BotPostListCategory.Planned => baseQuery
+				.Where(x => (x.Status == MessageStatus.Register || x.Status == MessageStatus.InHandle)
+				            && x.IsVerified
+				            && x.TimePosting > now)
+				.OrderBy(x => x.TimePosting)
+				.ThenBy(x => x.Id),
+			BotPostListCategory.Moderation => baseQuery
+				.Where(x => x.Status == MessageStatus.Register && !x.IsVerified && x.TimePosting > now)
+				.OrderBy(x => x.TimePosting)
+				.ThenBy(x => x.Id),
+			BotPostListCategory.Error => baseQuery
+				.Where(x => x.Status == MessageStatus.Error)
+				.OrderByDescending(x => x.TimePosting)
+				.ThenByDescending(x => x.Id),
+			_ => throw new ArgumentOutOfRangeException(nameof(category), category, null)
+		};
+
+		var totalCount = await filtered.CountAsync(ct);
+		if (totalCount == 0)
+		{
+			return new BotPostListPage([], 0, 0, safePageSize);
+		}
+
+		var totalPages = (totalCount + safePageSize - 1) / safePageSize;
+		var clampedPage = Math.Clamp(page, 0, totalPages - 1);
+
+		var items = await filtered
+			.Skip(clampedPage * safePageSize)
+			.Take(safePageSize)
+			.Select(x => new BotPostListItem(
+				x.Id,
+				x.TimePosting,
+				x.TextMessage,
+				x.MessageFiles.Count(f => f.ParentFileId == null && f.FileType == FileTypes.Photo),
+				x.MessageFiles.Count(f => f.ParentFileId == null
+				                          && (f.FileType == FileTypes.Video || f.FileType == FileTypes.VideoClip)),
+				x.SendError,
+				x.Status == MessageStatus.InHandle))
+			.ToListAsync(ct);
+
+		return new BotPostListPage(items, totalCount, clampedPage, safePageSize);
+	}
+
+	public Task<BotPostDetails?> GetPostDetailsAsync(Guid botId, Guid messageId, CancellationToken ct)
+	{
+		return context.Messages
+			.AsNoTracking()
+			.Where(x => x.Id == messageId && x.Schedule.TelegramBotId == botId)
+			.Select(x => new BotPostDetails(
+				x.Id,
+				x.ScheduleId,
+				x.Schedule.Name,
+				x.Schedule.ChannelName,
+				x.Schedule.IsActive,
+				x.Schedule.TimeZoneId,
+				x.Schedule.TimeJitterMinutes,
+				x.Schedule.SignatureFooter,
+				x.Schedule.SignatureEnabled,
+				x.TimePosting,
+				x.TextMessage,
+				x.Status == MessageStatus.Register && x.IsVerified
+					? BotPostState.Planned
+					: x.Status == MessageStatus.Register && !x.IsVerified
+						? BotPostState.AwaitingApproval
+						: x.Status == MessageStatus.InHandle
+							? BotPostState.InHandle
+							: x.Status == MessageStatus.Error
+								? BotPostState.Error
+								: x.Status == MessageStatus.Send
+									? BotPostState.Sent
+									: BotPostState.Other,
+				x.SendError,
+				x.MessageFiles
+					.Where(f => f.ParentFileId == null)
+					.OrderBy(f => f.Order)
+					.Select(f => new BotPostMediaView(
+						f.TgFileId,
+						f.ContentType,
+						f.FileType == FileTypes.Video || f.FileType == FileTypes.VideoClip))
+					.ToList()))
+			.FirstOrDefaultAsync(ct);
+	}
+
+	public async Task<bool> UpdatePostTextAsync(Guid botId, Guid messageId, string? text, CancellationToken ct)
+	{
+		var message = await context.Messages
+			.FirstOrDefaultAsync(
+				x => x.Id == messageId
+				     && x.Schedule.TelegramBotId == botId
+				     && (x.Status == MessageStatus.Register
+				         || x.Status == MessageStatus.InHandle
+				         || x.Status == MessageStatus.Error),
+				ct);
+
+		if (message is null)
+		{
+			return false;
+		}
+
+		var normalizedText = string.IsNullOrWhiteSpace(text) ? null : text;
+		if (normalizedText is null)
+		{
+			var hasMedia = await context.MessageFiles
+				.AnyAsync(f => f.MessageId == messageId && f.ParentFileId == null, ct);
+			if (!hasMedia)
+			{
+				return false;
+			}
+		}
+
+		message.TextMessage = normalizedText;
+		message.IsTextMessage = normalizedText.IsTextMessage();
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<bool> UpdatePostTimeAsync(
+		Guid botId,
+		Guid messageId,
+		DateTimeOffset timePosting,
+		CancellationToken ct
+	)
+	{
+		var message = await context.Messages
+			.FirstOrDefaultAsync(
+				x => x.Id == messageId
+				     && x.Schedule.TelegramBotId == botId
+				     && (x.Status == MessageStatus.Register
+				         || x.Status == MessageStatus.InHandle
+				         || x.Status == MessageStatus.Error),
+				ct);
+
+		if (message is null)
+		{
+			return false;
+		}
+
+		if (message.Status == MessageStatus.InHandle && message.TimePosting != timePosting)
+		{
+			message.Status = MessageStatus.Register;
+		}
+		else if (message.Status == MessageStatus.Error)
+		{
+			message.Status = MessageStatus.Register;
+			message.SendError = null;
+			message.TelegramMessageId = null;
+		}
+
+		message.TimePosting = timePosting;
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<bool> ReplacePostMediaAsync(
+		Guid botId,
+		Guid messageId,
+		IReadOnlyList<BotInboxMediaItem> media,
+		CancellationToken ct
+	)
+	{
+		var message = await context.Messages
+			.Include(x => x.MessageFiles)
+			.FirstOrDefaultAsync(
+				x => x.Id == messageId
+				     && x.Schedule.TelegramBotId == botId
+				     && (x.Status == MessageStatus.Register
+				         || x.Status == MessageStatus.InHandle
+				         || x.Status == MessageStatus.Error),
+				ct);
+
+		if (message is null)
+		{
+			return false;
+		}
+
+		if (media.Count == 0 && string.IsNullOrWhiteSpace(message.TextMessage))
+		{
+			return false;
+		}
+
+		if (message.MessageFiles.Count > 0)
+		{
+			context.MessageFiles.RemoveRange(message.MessageFiles);
+		}
+
+		if (media.Count > 0)
+		{
+			var newFiles = BuildMessageFiles(message.Id, media);
+			await context.MessageFiles.AddRangeAsync(newFiles, ct);
+		}
+
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<bool> ApprovePostAsync(
+		Guid botId,
+		Guid messageId,
+		DateTimeOffset? newTimePosting,
+		CancellationToken ct
+	)
+	{
+		var message = await context.Messages
+			.FirstOrDefaultAsync(
+				x => x.Id == messageId
+				     && x.Schedule.TelegramBotId == botId
+				     && x.Status == MessageStatus.Register
+				     && !x.IsVerified,
+				ct);
+
+		if (message is null)
+		{
+			return false;
+		}
+
+		message.IsVerified = true;
+		if (newTimePosting is { } next)
+		{
+			message.TimePosting = next;
+		}
+
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<bool> RetryPostAsync(
+		Guid botId,
+		Guid messageId,
+		DateTimeOffset timePosting,
+		bool immediate,
+		CancellationToken ct
+	)
+	{
+		var message = await context.Messages
+			.FirstOrDefaultAsync(
+				x => x.Id == messageId
+				     && x.Schedule.TelegramBotId == botId
+				     && x.Status == MessageStatus.Error
+				     && (!immediate || x.Schedule.IsActive),
+				ct);
+
+		if (message is null)
+		{
+			return false;
+		}
+
+		message.Status = immediate ? MessageStatus.InHandle : MessageStatus.Register;
+		message.TimePosting = timePosting;
+		message.SendError = null;
+		message.TelegramMessageId = null;
+
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<bool> DeleteEditableMessageAsync(Guid botId, Guid messageId, CancellationToken ct)
+	{
+		var message = await context.Messages
+			.FirstOrDefaultAsync(
+				x => x.Id == messageId
+				     && x.Schedule.TelegramBotId == botId
+				     && (x.Status == MessageStatus.Register
+				         || x.Status == MessageStatus.InHandle
+				         || x.Status == MessageStatus.Error),
+				ct);
+
+		if (message is null)
+		{
+			return false;
+		}
+
+		context.Messages.Remove(message);
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	private List<MessageFile> BuildMessageFiles(Guid messageId, IReadOnlyList<BotInboxMediaItem> media)
+	{
+		List<MessageFile> messageFiles = [];
+		var order = 0;
+
+		foreach (var item in media)
+		{
+			var mainFileId = guidFactory.New();
+			messageFiles.Add(new MessageFile
+			{
+				Id = mainFileId,
+				MessageId = messageId,
+				TgFileId = item.TgFileId,
+				ContentType = item.MimeType,
+				FileType = item.IsVideo ? FileTypes.Video : FileTypes.Photo,
+				ParentFileId = null,
+				Order = order++,
+				Duration = item.Duration
+			});
+
+			if (!string.IsNullOrWhiteSpace(item.ThumbnailTgFileId))
+			{
+				messageFiles.Add(new MessageFile
+				{
+					Id = guidFactory.New(),
+					MessageId = messageId,
+					TgFileId = item.ThumbnailTgFileId,
+					ContentType = "image/jpeg",
+					FileType = FileTypes.Thumbnail,
+					ParentFileId = mainFileId,
+					Order = 0
+				});
+			}
+		}
+
+		return messageFiles;
 	}
 }

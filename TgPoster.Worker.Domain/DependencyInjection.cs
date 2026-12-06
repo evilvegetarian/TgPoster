@@ -109,6 +109,7 @@ public static class DependencyInjection
 		services.AddScoped<ScheduleQueueBotModule>();
 		services.AddScoped<ScheduleSignatureBotModule>();
 		services.AddScoped<ScheduleReactionsBotModule>();
+		services.AddScoped<QueuePostsBotModule>();
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<HomeBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<InboxBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<PostActionsBotModule>());
@@ -117,10 +118,14 @@ public static class DependencyInjection
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleQueueBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleSignatureBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleReactionsBotModule>());
+		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<QueuePostsBotModule>());
 		services.AddScoped<IBotInputHandler, DayTimesInputHandler>();
 		services.AddScoped<IBotInputHandler, JitterInputHandler>();
 		services.AddScoped<IBotInputHandler, TimeZoneInputHandler>();
 		services.AddScoped<IBotInputHandler>(sp => sp.GetRequiredService<ScheduleSignatureBotModule>());
+		services.AddScoped<IBotInputHandler, PostTextInputHandler>();
+		services.AddScoped<IBotInputHandler, PostTimeInputHandler>();
+		services.AddScoped<IBotMediaInputHandler, PostMediaInputHandler>();
 		services.AddScoped<BotInboxUpdateHandler>();
 		services.AddHostedService<TelegramBotPollingService>();
 

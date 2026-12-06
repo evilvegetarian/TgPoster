@@ -184,7 +184,8 @@ public sealed class BotScheduleManagementShould
 				new JitterInputHandler(gridModule),
 				new TimeZoneInputHandler(gridModule),
 				signatureModule
-			]);
+			],
+			[]);
 	}
 
 	[Fact]

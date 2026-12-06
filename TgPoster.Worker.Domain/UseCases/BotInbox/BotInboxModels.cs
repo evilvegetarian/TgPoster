@@ -86,3 +86,66 @@ public sealed record BotScheduleQueueStats(
 {
 	public static BotScheduleQueueStats Empty(Guid scheduleId) => new(scheduleId, 0, null, null, 0, 0);
 }
+
+public enum BotPostListCategory
+{
+	Planned,
+	Moderation,
+	Error
+}
+
+public enum BotPostState
+{
+	Planned,
+	InHandle,
+	AwaitingApproval,
+	Error,
+	Sent,
+	Other
+}
+
+public sealed record BotPostListItem(
+	Guid Id,
+	DateTimeOffset TimePosting,
+	string? TextMessage,
+	int PhotoCount,
+	int VideoCount,
+	string? SendError,
+	bool IsInHandle
+);
+
+public sealed record BotPostListPage(
+	IReadOnlyList<BotPostListItem> Items,
+	int TotalCount,
+	int Page,
+	int PageSize
+);
+
+public sealed record BotPostMediaView(
+	string TgFileId,
+	string ContentType,
+	bool IsVideo
+);
+
+public sealed record BotPostDetails(
+	Guid Id,
+	Guid ScheduleId,
+	string ScheduleName,
+	string ChannelName,
+	bool ScheduleIsActive,
+	string TimeZoneId,
+	int TimeJitterMinutes,
+	string? SignatureFooter,
+	bool SignatureEnabled,
+	DateTimeOffset TimePosting,
+	string? TextMessage,
+	BotPostState State,
+	string? SendError,
+	IReadOnlyList<BotPostMediaView> Media
+)
+{
+	public bool IsEditable => State is BotPostState.Planned
+		or BotPostState.InHandle
+		or BotPostState.AwaitingApproval
+		or BotPostState.Error;
+}

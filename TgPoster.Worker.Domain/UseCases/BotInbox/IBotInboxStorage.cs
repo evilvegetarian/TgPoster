@@ -285,4 +285,110 @@ public interface IBotInboxStorage
 		bool isActive,
 		CancellationToken ct
 	);
+
+	/// <summary>
+	///     Возвращает страницу постов расписания по выбранной категории
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="scheduleId"></param>
+	/// <param name="category"></param>
+	/// <param name="now"></param>
+	/// <param name="page"></param>
+	/// <param name="pageSize"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<BotPostListPage> GetSchedulePostsPageAsync(
+		Guid botId,
+		Guid scheduleId,
+		BotPostListCategory category,
+		DateTimeOffset now,
+		int page,
+		int pageSize,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	///     Возвращает подробную карточку поста для просмотра и редактирования в боте
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="messageId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<BotPostDetails?> GetPostDetailsAsync(Guid botId, Guid messageId, CancellationToken ct);
+
+	/// <summary>
+	///     Обновляет текст редактируемого поста (с запретом пустого поста без медиа)
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="messageId"></param>
+	/// <param name="text"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> UpdatePostTextAsync(Guid botId, Guid messageId, string? text, CancellationToken ct);
+
+	/// <summary>
+	///     Обновляет время публикации редактируемого поста и возвращает его в статус Register при необходимости
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="messageId"></param>
+	/// <param name="timePosting"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> UpdatePostTimeAsync(Guid botId, Guid messageId, DateTimeOffset timePosting, CancellationToken ct);
+
+	/// <summary>
+	///     Заменяет медиа-вложения редактируемого поста (с запретом пустого поста без текста)
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="messageId"></param>
+	/// <param name="media"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> ReplacePostMediaAsync(
+		Guid botId,
+		Guid messageId,
+		IReadOnlyList<BotInboxMediaItem> media,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	///     Одобряет пост на модерации и при необходимости обновляет его время публикации
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="messageId"></param>
+	/// <param name="newTimePosting"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> ApprovePostAsync(
+		Guid botId,
+		Guid messageId,
+		DateTimeOffset? newTimePosting,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	///     Повторно ставит упавший с ошибкой пост в очередь или на немедленную отправку
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="messageId"></param>
+	/// <param name="timePosting"></param>
+	/// <param name="immediate"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> RetryPostAsync(
+		Guid botId,
+		Guid messageId,
+		DateTimeOffset timePosting,
+		bool immediate,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	///     Удаляет редактируемый пост (в статусе Register, InHandle или Error), принадлежащий боту
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="messageId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> DeleteEditableMessageAsync(Guid botId, Guid messageId, CancellationToken ct);
 }

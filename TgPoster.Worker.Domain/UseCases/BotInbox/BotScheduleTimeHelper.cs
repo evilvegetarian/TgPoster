@@ -31,6 +31,15 @@ internal static partial class BotScheduleTimeHelper
 	[GeneratedRegex(@"^(?:±|\+-|\+)?\s*(\d{1,3})\s*(?:м|мин|m|min)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex JitterRegex();
 
+	[GeneratedRegex(@"^\+\s*(?:(\d{1,5})\s*(?:ч|час|часа|часов|h))?\s*(?:(\d{1,6})\s*(?:м|мин|минута|минуты|минут|m|min))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	private static partial Regex RelativeOffsetRegex();
+
+	[GeneratedRegex(@"^(сегодня|today|завтра|tomorrow|послезавтра)\s+(\d{1,2}:\d{2})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	private static partial Regex RelativeDayTimeRegex();
+
+	[GeneratedRegex(@"^(\d{1,2})\.(\d{1,2})\s+(\d{1,2}:\d{2})$", RegexOptions.CultureInvariant)]
+	private static partial Regex ShortDateTimeRegex();
+
 	/// <summary>
 	///     Форматирует случайный разброс времени публикации в человекочитаемую строку
 	/// </summary>
@@ -164,6 +173,182 @@ internal static partial class BotScheduleTimeHelper
 		IReadOnlyDictionary<DayOfWeek, List<TimeOnly>> localSchedule,
 		int offsetMinutes
 	) => ShiftSchedule(localSchedule, -offsetMinutes);
+
+	/// <summary>
+	///     Разбирает пользовательский ввод даты и времени публикации с учётом часового пояса расписания
+	/// </summary>
+	/// <param name="input"></param>
+	/// <param name="timeZoneId"></param>
+	/// <param name="utcNow"></param>
+	/// <param name="utcTime"></param>
+	/// <param name="error"></param>
+	/// <returns></returns>
+	public static bool TryParsePostDateTime(
+		string? input,
+		string? timeZoneId,
+		DateTimeOffset utcNow,
+		out DateTimeOffset utcTime,
+		out string? error
+	)
+	{
+		utcTime = default;
+		error = null;
+
+		if (string.IsNullOrWhiteSpace(input))
+		{
+			error = "Введите дату и время публикации, например: 25.12 18:30, завтра 14:00, 18:30 или +2ч";
+			return false;
+		}
+
+		var trimmed = input.Trim();
+		var offsetMatch = RelativeOffsetRegex().Match(trimmed);
+		if (offsetMatch.Success)
+		{
+			var hasHours = offsetMatch.Groups[1].Success;
+			var hasMinutes = offsetMatch.Groups[2].Success;
+			if (!hasHours && !hasMinutes)
+			{
+				error = "Укажите сдвиг времени, например: +30м, +2ч или +1ч 30м";
+				return false;
+			}
+
+			var hours = hasHours && int.TryParse(offsetMatch.Groups[1].Value, NumberStyles.None,
+				CultureInfo.InvariantCulture, out var parsedHours)
+				? parsedHours
+				: 0;
+			var minutes = hasMinutes && int.TryParse(offsetMatch.Groups[2].Value, NumberStyles.None,
+				CultureInfo.InvariantCulture, out var parsedMinutes)
+				? parsedMinutes
+				: 0;
+
+			var totalMinutes = (long)hours * 60 + minutes;
+			if (totalMinutes <= 0)
+			{
+				error = "Время публикации должно быть в будущем";
+				return false;
+			}
+
+			if (totalMinutes > 365L * 24 * 60)
+			{
+				error = "Сдвиг времени не может превышать 365 дней";
+				return false;
+			}
+
+			utcTime = utcNow.ToUniversalTime().AddMinutes(totalMinutes);
+			return true;
+		}
+
+		var tz = TimeZoneCatalog.ResolveOrUtc(timeZoneId);
+		var localNow = TimeZoneInfo.ConvertTime(utcNow, tz);
+
+		DateTime localDateTime;
+
+		var relativeDayMatch = RelativeDayTimeRegex().Match(trimmed);
+		if (relativeDayMatch.Success)
+		{
+			if (!TryParseTime(relativeDayMatch.Groups[2].Value, out var dayTime))
+			{
+				error = "Некорректное время. Используйте формат ЧЧ:ММ, например 14:30";
+				return false;
+			}
+
+			var dayOffset = relativeDayMatch.Groups[1].Value.ToLowerInvariant() switch
+			{
+				"сегодня" or "today" => 0,
+				"завтра" or "tomorrow" => 1,
+				"послезавтра" => 2,
+				_ => -1
+			};
+
+			localDateTime = localNow.Date.AddDays(dayOffset).Add(dayTime.ToTimeSpan());
+		}
+		else if (DateTime.TryParseExact(
+			trimmed,
+			[
+				"dd.MM.yyyy HH:mm",
+				"d.M.yyyy H:mm",
+				"d.M.yyyy HH:mm",
+				"dd.MM.yyyy H:mm",
+				"dd.MM.yy HH:mm",
+				"d.M.yy H:mm",
+				"d.M.yy HH:mm",
+				"dd.MM.yy H:mm",
+				"yyyy-MM-dd HH:mm",
+				"yyyy-MM-dd H:mm"
+			],
+			CultureInfo.InvariantCulture,
+			DateTimeStyles.None,
+			out var fullLocal))
+		{
+			localDateTime = fullLocal;
+		}
+		else if (ShortDateTimeRegex().Match(trimmed) is { Success: true } shortMatch)
+		{
+			if (!int.TryParse(shortMatch.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var day)
+			    || !int.TryParse(shortMatch.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var month)
+			    || !TryParseTime(shortMatch.Groups[3].Value, out var shortTime))
+			{
+				error = "Некорректная дата или время. Пример: 25.12 18:30";
+				return false;
+			}
+
+			var year = localNow.Year;
+			DateOnly parsedDate;
+			try
+			{
+				parsedDate = new DateOnly(year, month, day);
+			}
+			catch (ArgumentOutOfRangeException)
+			{
+				error = $"Некорректная дата «{day:D2}.{month:D2}»";
+				return false;
+			}
+
+			if (parsedDate < DateOnly.FromDateTime(localNow.Date))
+			{
+				year++;
+				try
+				{
+					parsedDate = new DateOnly(year, month, day);
+				}
+				catch (ArgumentOutOfRangeException)
+				{
+					error = $"Некорректная дата «{day:D2}.{month:D2}»";
+					return false;
+				}
+			}
+
+			localDateTime = parsedDate.ToDateTime(shortTime);
+		}
+		else if (TryParseTime(trimmed, out var onlyTime))
+		{
+			localDateTime = localNow.Date.Add(onlyTime.ToTimeSpan());
+			if (localDateTime <= localNow.DateTime)
+			{
+				localDateTime = localNow.Date.AddDays(1).Add(onlyTime.ToTimeSpan());
+			}
+		}
+		else
+		{
+			error = "Не удалось распознать дату и время. Примеры: 25.12 18:30, 25.12.2026 18:30, завтра 14:00, 18:30, +2ч";
+			return false;
+		}
+
+		if (tz.IsInvalidTime(localDateTime))
+		{
+			error = "Указанное время не существует из-за перевода часов";
+			return false;
+		}
+
+		utcTime = new DateTimeOffset(localDateTime, tz.GetUtcOffset(localDateTime)).ToUniversalTime();
+		if (utcTime <= utcNow)
+		{
+			error = "Время публикации должно быть в будущем";
+			return false;
+		}
+
+		return true;
+	}
 
 	/// <summary>
 	///     Разбирает пользовательский ввод времени для дня: список времён или интервал с шагом

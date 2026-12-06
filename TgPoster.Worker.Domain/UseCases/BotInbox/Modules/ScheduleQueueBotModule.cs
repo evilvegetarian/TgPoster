@@ -98,8 +98,32 @@ internal sealed class ScheduleQueueBotModule(
 			sb.AppendLine().AppendLine().Append(noticeHtml);
 		}
 
+		var defaultCategory = stats.PlannedCount > 0
+			? "p"
+			: stats.AwaitingApprovalCount > 0
+				? "m"
+				: stats.ErrorCount > 0
+					? "e"
+					: "p";
+
+		List<string> postButtonSuffixes = [];
+		if (stats.AwaitingApprovalCount > 0)
+		{
+			postButtonSuffixes.Add($"🕒{stats.AwaitingApprovalCount}");
+		}
+
+		if (stats.ErrorCount > 0)
+		{
+			postButtonSuffixes.Add($"⚠️{stats.ErrorCount}");
+		}
+
+		var postsButtonText = postButtonSuffixes.Count > 0
+			? $"👀 Посты ({stats.PlannedCount} · {string.Join(" · ", postButtonSuffixes)})"
+			: $"👀 Посты в очереди ({stats.PlannedCount})";
+
 		var encodedId = BotCallbackCodec.EncodeGuid(scheduleId);
 		var keyboard = new InlineKeyboardMarkup([
+			[InlineKeyboardButton.WithCallbackData(postsButtonText, BotNavigation.PostsList(scheduleId, defaultCategory, 0))],
 			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время", BotCallbackCodec.Build(BotNavigation.QueueRoute, "recalc", encodedId))],
 			[InlineKeyboardButton.WithCallbackData("🔀 Перемешать очередь", BotCallbackCodec.Build(BotNavigation.QueueRoute, "shuf", encodedId))],
 			[InlineKeyboardButton.WithCallbackData("🔄 Обновить", BotNavigation.QueueOpen(scheduleId))],

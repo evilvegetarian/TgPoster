@@ -207,4 +207,48 @@ public sealed class BotScheduleTimeHelperShould
 			ianaId.ShouldBe(expectedIana);
 		}
 	}
+
+	[Theory]
+	[InlineData("25.12.2026 18:30", "Europe/Moscow", "2026-12-25T15:30:00+00:00")]
+	[InlineData("2026-12-25 18:30", "Europe/Moscow", "2026-12-25T15:30:00+00:00")]
+	[InlineData("25.12 18:30", "Europe/Moscow", "2026-12-25T15:30:00+00:00")]
+	[InlineData("10.01 09:00", "Europe/Moscow", "2027-01-10T06:00:00+00:00")]
+	[InlineData("сегодня 18:00", "Europe/Moscow", "2026-12-06T15:00:00+00:00")]
+	[InlineData("завтра 14:00", "Europe/Moscow", "2026-12-07T11:00:00+00:00")]
+	[InlineData("послезавтра 09:15", "Europe/Moscow", "2026-12-08T06:15:00+00:00")]
+	[InlineData("16:30", "Europe/Moscow", "2026-12-06T13:30:00+00:00")]
+	[InlineData("14:00", "Europe/Moscow", "2026-12-07T11:00:00+00:00")]
+	[InlineData("+30м", "Europe/Moscow", "2026-12-06T12:30:00+00:00")]
+	[InlineData("+2ч", "Europe/Moscow", "2026-12-06T14:00:00+00:00")]
+	[InlineData("+1ч 30м", "UTC", "2026-12-06T13:30:00+00:00")]
+	public void ParsePostDateTime_WithTimeZoneAndFormats(string input, string timeZoneId, string expectedUtcIso)
+	{
+		// 2026-12-06 12:00 UTC = 15:00 Europe/Moscow
+		var utcNow = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
+
+		var ok = BotScheduleTimeHelper.TryParsePostDateTime(input, timeZoneId, utcNow, out var utcTime, out var error);
+
+		ok.ShouldBeTrue(error);
+		error.ShouldBeNull();
+		utcTime.ShouldBe(DateTimeOffset.Parse(expectedUtcIso));
+	}
+
+	[Theory]
+	[InlineData("")]
+	[InlineData("   ")]
+	[InlineData("сегодня 14:00")]
+	[InlineData("01.12.2026 10:00")]
+	[InlineData("31.02 12:00")]
+	[InlineData("+0м")]
+	[InlineData("+400д")]
+	[InlineData("абракадабра")]
+	public void RejectInvalidOrPastPostDateTime(string input)
+	{
+		var utcNow = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
+
+		var ok = BotScheduleTimeHelper.TryParsePostDateTime(input, "Europe/Moscow", utcNow, out _, out var error);
+
+		ok.ShouldBeFalse();
+		error.ShouldNotBeNullOrWhiteSpace();
+	}
 }

@@ -14,7 +14,8 @@ internal sealed class BotInboxUpdateHandler(
 	ChannelBotModule channelModule,
 	InboxBotModule inboxModule,
 	IEnumerable<IBotCallbackModule> callbackModules,
-	IEnumerable<IBotInputHandler> inputHandlers
+	IEnumerable<IBotInputHandler> inputHandlers,
+	IEnumerable<IBotMediaInputHandler> mediaInputHandlers
 )
 {
 	private readonly Dictionary<string, IBotCallbackModule> callbackMap =
@@ -22,6 +23,9 @@ internal sealed class BotInboxUpdateHandler(
 
 	private readonly Dictionary<string, IBotInputHandler> inputMap =
 		inputHandlers.ToDictionary(h => h.InputKey, StringComparer.Ordinal);
+
+	private readonly Dictionary<string, IBotMediaInputHandler> mediaInputMap =
+		mediaInputHandlers.ToDictionary(h => h.InputKey, StringComparer.Ordinal);
 
 	/// <summary>
 	///     Обрабатывает входящее обновление Telegram-бота (сообщение или нажатие inline-кнопки)
@@ -62,6 +66,14 @@ internal sealed class BotInboxUpdateHandler(
 
 		if (stateStore.TryGet(bot.BotId, message.Chat.Id, out var inputState) && inputState is not null)
 		{
+			if (mediaInputMap.TryGetValue(inputState.InputKey, out var mediaHandler))
+			{
+				await mediaHandler.HandleMediaInputAsync(
+					new BotMediaInputContext(botClient, bot, [message], inputState),
+					ct);
+				return;
+			}
+
 			if (message.ForwardOrigin is not null || string.IsNullOrWhiteSpace(message.Text))
 			{
 				await SendAwaitingInputHintAsync(botClient, bot, message.Chat.Id, inputState, ct);
@@ -111,6 +123,14 @@ internal sealed class BotInboxUpdateHandler(
 
 		if (stateStore.TryGet(bot.BotId, firstMessage.Chat.Id, out var inputState) && inputState is not null)
 		{
+			if (mediaInputMap.TryGetValue(inputState.InputKey, out var mediaHandler))
+			{
+				await mediaHandler.HandleMediaInputAsync(
+					new BotMediaInputContext(botClient, bot, messages, inputState),
+					ct);
+				return;
+			}
+
 			await SendAwaitingInputHintAsync(botClient, bot, firstMessage.Chat.Id, inputState, ct);
 			return;
 		}

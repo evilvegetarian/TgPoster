@@ -333,4 +333,120 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 		foreignDetails.ReactionMode.ShouldBe(ScheduleReactionMode.Off);
 		foreignDetails.ReactionEmojis.ShouldBeEmpty();
 	}
+
+	[Fact]
+	public async Task GetSchedulePostsPageAsync_ShouldFilterByCategoryOwnerAndPaginate()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var otherBot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).CreateAsync(ct);
+		var foreignSchedule = await new ScheduleBuilder(context).WithTelegramBot(otherBot).CreateAsync(ct);
+
+		var now = DateTimeOffset.UtcNow;
+		var p1 = await new MessageBuilder(context).WithSchedule(schedule).WithStatus(MessageStatus.Register)
+			.WithIsVerified(true).WithTextMessage("Первый").WithTimeMessage(now.AddHours(1)).CreateAsync();
+		var p2 = await new MessageBuilder(context).WithSchedule(schedule).WithStatus(MessageStatus.InHandle)
+			.WithIsVerified(true).WithTextMessage("Второй").WithTimeMessage(now.AddHours(2)).CreateAsync();
+		var p3 = await new MessageBuilder(context).WithSchedule(schedule).WithStatus(MessageStatus.Register)
+			.WithIsVerified(true).WithTextMessage("Третий").WithTimeMessage(now.AddHours(3)).CreateAsync();
+		var mod = await new MessageBuilder(context).WithSchedule(schedule).WithStatus(MessageStatus.Register)
+			.WithIsVerified(false).WithTextMessage("Модерация").WithTimeMessage(now.AddHours(4)).CreateAsync();
+		var err = await new MessageBuilder(context).WithSchedule(schedule).WithStatus(MessageStatus.Error)
+			.WithTextMessage("Ошибка").WithTimeMessage(now.AddHours(-1)).CreateAsync();
+		await new MessageBuilder(context).WithSchedule(foreignSchedule).WithStatus(MessageStatus.Register)
+			.WithIsVerified(true).WithTimeMessage(now.AddHours(1)).CreateAsync();
+
+		var page0 = await sut.GetSchedulePostsPageAsync(bot.Id, schedule.Id, BotPostListCategory.Planned, now, 0, 2, ct);
+		page0.TotalCount.ShouldBe(3);
+		page0.Page.ShouldBe(0);
+		page0.Items.Select(x => x.Id).ShouldBe([p1.Id, p2.Id]);
+		page0.Items[1].IsInHandle.ShouldBeTrue();
+
+		var page1 = await sut.GetSchedulePostsPageAsync(bot.Id, schedule.Id, BotPostListCategory.Planned, now, 5, 2, ct);
+		page1.Page.ShouldBe(1);
+		page1.Items.Select(x => x.Id).ShouldBe([p3.Id]);
+
+		var modPage = await sut.GetSchedulePostsPageAsync(bot.Id, schedule.Id, BotPostListCategory.Moderation, now, 0, 10, ct);
+		modPage.Items.Select(x => x.Id).ShouldBe([mod.Id]);
+
+		var errPage = await sut.GetSchedulePostsPageAsync(bot.Id, schedule.Id, BotPostListCategory.Error, now, 0, 10, ct);
+		errPage.Items.Select(x => x.Id).ShouldBe([err.Id]);
+
+		var foreignPage = await sut.GetSchedulePostsPageAsync(otherBot.Id, schedule.Id, BotPostListCategory.Planned, now, 0, 10, ct);
+		foreignPage.TotalCount.ShouldBe(0);
+	}
+
+	[Fact]
+	public async Task EditAndManagePostLifecycle_InStorage()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var otherBot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).WithIsActive(true).CreateAsync(ct);
+		var time = DateTimeOffset.UtcNow.AddHours(2);
+
+		var msgId = await sut.CreateMessageAsync(
+			schedule.Id,
+			"Старт",
+			time,
+			[new BotInboxMediaItem("photo-1", "image/jpeg", false, null, null)],
+			ct);
+
+		// Чужой бот не видит и не редактирует пост
+		(await sut.GetPostDetailsAsync(otherBot.Id, msgId, ct)).ShouldBeNull();
+		(await sut.UpdatePostTextAsync(otherBot.Id, msgId, "Хак", ct)).ShouldBeFalse();
+
+		var details = await sut.GetPostDetailsAsync(bot.Id, msgId, ct);
+		details.ShouldNotBeNull();
+		details.State.ShouldBe(BotPostState.Planned);
+		details.Media.Count.ShouldBe(1);
+
+		// Очистка текста при наличии медиа разрешена
+		(await sut.UpdatePostTextAsync(bot.Id, msgId, null, ct)).ShouldBeTrue();
+		// После очистки текста удалить последнее медиа нельзя
+		(await sut.ReplacePostMediaAsync(bot.Id, msgId, [], ct)).ShouldBeFalse();
+
+		// Вернуть текст и заменить медиа на видео с превью
+		var longText = new string('а', 1100);
+		(await sut.UpdatePostTextAsync(bot.Id, msgId, longText, ct)).ShouldBeTrue();
+		(await sut.ReplacePostMediaAsync(
+			bot.Id,
+			msgId,
+			[new BotInboxMediaItem("video-1", "video/mp4", true, TimeSpan.FromSeconds(20), "thumb-1")],
+			ct)).ShouldBeTrue();
+
+		var reloaded = await context.Messages.AsNoTracking().Include(x => x.MessageFiles)
+			.SingleAsync(x => x.Id == msgId, ct);
+		reloaded.IsTextMessage.ShouldBeTrue();
+		reloaded.MessageFiles.Count(f => f.ParentFileId == null).ShouldBe(1);
+		reloaded.MessageFiles.Single(f => f.ParentFileId == null).TgFileId.ShouldBe("video-1");
+		reloaded.MessageFiles.Count(f => f.ParentFileId != null).ShouldBe(1);
+
+		// Перевод в InHandle и смена времени возвращает в Register
+		var newTime = time.AddHours(3);
+		await sut.PrepareMessageForImmediateSendAsync(bot.Id, msgId, DateTimeOffset.UtcNow.AddSeconds(-1), ct);
+		(await sut.UpdatePostTimeAsync(bot.Id, msgId, newTime, ct)).ShouldBeTrue();
+		var afterTime = await context.Messages.AsNoTracking().SingleAsync(x => x.Id == msgId, ct);
+		afterTime.Status.ShouldBe(MessageStatus.Register);
+		afterTime.TimePosting.ShouldBe(newTime, TimeSpan.FromMilliseconds(1));
+
+		// Одобрение поста на модерации
+		var modMsg = await new MessageBuilder(context).WithSchedule(schedule).WithStatus(MessageStatus.Register)
+			.WithIsVerified(false).WithTimeMessage(time).CreateAsync();
+		var approvedTime = time.AddDays(1);
+		(await sut.ApprovePostAsync(bot.Id, modMsg.Id, approvedTime, ct)).ShouldBeTrue();
+		var afterApprove = await context.Messages.AsNoTracking().SingleAsync(x => x.Id == modMsg.Id, ct);
+		afterApprove.IsVerified.ShouldBeTrue();
+		afterApprove.TimePosting.ShouldBe(approvedTime, TimeSpan.FromMilliseconds(1));
+
+		// Повтор упавшего поста и удаление
+		var errMsg = await new MessageBuilder(context).WithSchedule(schedule).WithStatus(MessageStatus.Error)
+			.WithTimeMessage(time.AddHours(-2)).CreateAsync();
+		(await sut.RetryPostAsync(bot.Id, errMsg.Id, newTime, immediate: false, ct)).ShouldBeTrue();
+		var afterRetry = await context.Messages.AsNoTracking().SingleAsync(x => x.Id == errMsg.Id, ct);
+		afterRetry.Status.ShouldBe(MessageStatus.Register);
+		afterRetry.SendError.ShouldBeNull();
+
+		(await sut.DeleteEditableMessageAsync(bot.Id, errMsg.Id, ct)).ShouldBeTrue();
+		(await context.Messages.AnyAsync(x => x.Id == errMsg.Id, ct)).ShouldBeFalse();
+	}
 }
