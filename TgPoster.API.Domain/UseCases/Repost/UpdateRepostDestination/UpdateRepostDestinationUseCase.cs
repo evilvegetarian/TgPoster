@@ -41,6 +41,8 @@ internal sealed class UpdateRepostDestinationUseCase(
 			request.RepostEveryNth,
 			request.SkipProbability,
 			request.MaxRepostsPerDay,
+			request.DropAuthor,
+			request.DropMediaCaptions,
 			ct);
 	}
 

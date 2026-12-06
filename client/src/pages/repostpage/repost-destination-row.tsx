@@ -134,6 +134,8 @@ export function RepostDestinationRow({destination, onChanged}: RepostDestination
                 repostEveryNth: destination.repostEveryNth ?? 1,
                 skipProbability: destination.skipProbability ?? 0,
                 maxRepostsPerDay: destination.maxRepostsPerDay,
+                dropAuthor: destination.dropAuthor ?? false,
+                dropMediaCaptions: destination.dropMediaCaptions ?? false,
             },
         });
     }

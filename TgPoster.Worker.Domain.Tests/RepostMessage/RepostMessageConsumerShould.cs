@@ -64,6 +64,60 @@ public class RepostMessageConsumerShould
 	}
 
 	[Fact]
+	public async Task PassDropFlagsToForwardMessage_WhenConfigured()
+	{
+		SetupRepostData(dropAuthor: true, dropMediaCaptions: true);
+
+		await ConsumeAsync();
+
+		tgMessages.Verify(x => x.ForwardMessageAsync(
+			sessionId,
+			It.IsAny<TelegramPeer>(),
+			It.IsAny<TelegramPeer>(),
+			SourceTelegramMessageId,
+			true,
+			true,
+			It.IsAny<CancellationToken>(),
+			It.IsAny<bool>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task PassDropAuthorOnly_WhenDropMediaCaptionsIsFalse()
+	{
+		SetupRepostData(dropAuthor: true, dropMediaCaptions: false);
+
+		await ConsumeAsync();
+
+		tgMessages.Verify(x => x.ForwardMessageAsync(
+			sessionId,
+			It.IsAny<TelegramPeer>(),
+			It.IsAny<TelegramPeer>(),
+			SourceTelegramMessageId,
+			true,
+			false,
+			It.IsAny<CancellationToken>(),
+			It.IsAny<bool>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task IgnoreDropMediaCaptions_WhenDropAuthorIsFalse()
+	{
+		SetupRepostData(dropAuthor: false, dropMediaCaptions: true);
+
+		await ConsumeAsync();
+
+		tgMessages.Verify(x => x.ForwardMessageAsync(
+			sessionId,
+			It.IsAny<TelegramPeer>(),
+			It.IsAny<TelegramPeer>(),
+			SourceTelegramMessageId,
+			false,
+			false,
+			It.IsAny<CancellationToken>(),
+			It.IsAny<bool>()), Times.Once);
+	}
+
+	[Fact]
 	public async Task CheckMembershipByJoinedChats_InsteadOfPagedDialogs()
 	{
 		await ConsumeAsync();
@@ -245,7 +299,7 @@ public class RepostMessageConsumerShould
 		entry.Reason.ShouldBe(RepostLogReason.DestinationNotAvailable);
 		tgMessages.Verify(x => x.ForwardMessageAsync(
 			It.IsAny<Guid>(), It.IsAny<TelegramPeer>(), It.IsAny<TelegramPeer>(), It.IsAny<int>(),
-			It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
+			It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
 	}
 
 	[Fact]
@@ -348,7 +402,9 @@ public class RepostMessageConsumerShould
 		int? telegramMessageId = SourceTelegramMessageId,
 		int repostEveryNth = 1,
 		int? maxRepostsPerDay = null,
-		bool isAccountBanned = false
+		bool isAccountBanned = false,
+		bool dropAuthor = false,
+		bool dropMediaCaptions = false
 	) =>
 		storage.Setup(s => s.GetRepostDataAsync(messageId, settingsId, It.IsAny<CancellationToken>()))
 			.ReturnsAsync(new RepostDataDto
@@ -364,6 +420,8 @@ public class RepostMessageConsumerShould
 						ChatIdentifier = DestinationChatId,
 						RepostEveryNth = repostEveryNth,
 						MaxRepostsPerDay = maxRepostsPerDay,
+						DropAuthor = dropAuthor,
+						DropMediaCaptions = dropMediaCaptions,
 						IsAccountBanned = isAccountBanned
 					}
 				]
@@ -388,13 +446,13 @@ public class RepostMessageConsumerShould
 	private void SetupForward(TelegramOperationResult<int?> result) =>
 		tgMessages.Setup(x => x.ForwardMessageAsync(
 				sessionId, It.IsAny<TelegramPeer>(), It.IsAny<TelegramPeer>(), It.IsAny<int>(),
-				It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+				It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
 			.ReturnsAsync(result);
 
 	private void VerifyNotForwarded() =>
 		tgMessages.Verify(x => x.ForwardMessageAsync(
 			It.IsAny<Guid>(), It.IsAny<TelegramPeer>(), It.IsAny<TelegramPeer>(), It.IsAny<int>(),
-			It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
+			It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
 
 	private static TelegramChatInfo ChatInfo(long id, bool isAccountRestricted = false) => new()
 	{

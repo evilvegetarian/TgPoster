@@ -69,4 +69,11 @@ internal sealed class RepostDestinationBuilder(PosterContext context)
 		destination.Username = username;
 		return this;
 	}
+
+	public RepostDestinationBuilder WithDropOptions(bool dropAuthor, bool dropMediaCaptions)
+	{
+		destination.DropAuthor = dropAuthor;
+		destination.DropMediaCaptions = dropMediaCaptions;
+		return this;
+	}
 }

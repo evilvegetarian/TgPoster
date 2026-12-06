@@ -123,6 +123,8 @@ public sealed class RepostDestinationDataDto
 	public int RepostEveryNth { get; init; } = 1;
 	public int SkipProbability { get; init; }
 	public int? MaxRepostsPerDay { get; init; }
+	public bool DropAuthor { get; init; }
+	public bool DropMediaCaptions { get; init; }
 
 	/// <summary>
 	/// У аккаунта сессии зафиксирован бан в этом чате

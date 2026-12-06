@@ -135,7 +135,9 @@ public sealed class RepostController(ISender sender) : ControllerBase
 			request.DefaultDelayMaxSeconds,
 			request.DefaultRepostEveryNth,
 			request.DefaultSkipProbability,
-			request.DefaultMaxRepostsPerDay);
+			request.DefaultMaxRepostsPerDay,
+			request.DefaultDropAuthor,
+			request.DefaultDropMediaCaptions);
 
 		await sender.Send(command, ct);
 
@@ -285,7 +287,9 @@ public sealed class RepostController(ISender sender) : ControllerBase
 			request.DelayMaxSeconds,
 			request.RepostEveryNth,
 			request.SkipProbability,
-			request.MaxRepostsPerDay);
+			request.MaxRepostsPerDay,
+			request.DropAuthor,
+			request.DropMediaCaptions);
 		await sender.Send(command, ct);
 
 		return NoContent();

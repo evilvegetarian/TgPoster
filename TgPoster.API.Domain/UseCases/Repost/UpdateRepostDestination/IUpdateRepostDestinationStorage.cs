@@ -25,6 +25,8 @@ public interface IUpdateRepostDestinationStorage
 		int repostEveryNth,
 		int skipProbability,
 		int? maxRepostsPerDay,
+		bool dropAuthor,
+		bool dropMediaCaptions,
 		CancellationToken ct
 	);
 

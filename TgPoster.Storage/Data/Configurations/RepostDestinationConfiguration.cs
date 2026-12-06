@@ -52,6 +52,12 @@ internal sealed class RepostDestinationConfiguration : BaseEntityConfiguration<R
 		builder.Property(x => x.RepostCounter)
 			.HasDefaultValue(0);
 
+		builder.Property(x => x.DropAuthor)
+			.HasDefaultValue(false);
+
+		builder.Property(x => x.DropMediaCaptions)
+			.HasDefaultValue(false);
+
 		builder.HasIndex(x => x.RepostSettingsId);
 
 		builder.HasOne(x => x.RepostSettings)

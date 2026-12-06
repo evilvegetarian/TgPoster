@@ -61,6 +61,16 @@ public sealed record RepostSettingsResponse
 	public required int? DefaultMaxRepostsPerDay { get; init; }
 
 	/// <summary>
+	///     Пересылать без указания исходного канала по умолчанию, копируется на новые каналы
+	/// </summary>
+	public required bool DefaultDropAuthor { get; init; }
+
+	/// <summary>
+	///     Убирать подпись у медиа по умолчанию (только при DefaultDropAuthor = true), копируется на новые каналы
+	/// </summary>
+	public required bool DefaultDropMediaCaptions { get; init; }
+
+	/// <summary>
 	///     Дата создания.
 	/// </summary>
 	public required DateTimeOffset Created { get; init; }

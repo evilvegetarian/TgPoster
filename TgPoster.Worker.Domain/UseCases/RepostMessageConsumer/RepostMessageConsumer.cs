@@ -151,6 +151,8 @@ internal sealed class RepostMessageConsumer(
 				sourceChannel.Peer,
 				destination.Peer,
 				repostData.TelegramMessageId.Value,
+				dest.DropAuthor,
+				dest.DropAuthor && dest.DropMediaCaptions,
 				ct);
 
 			if (forwardResult.IsSuccess)

@@ -10,10 +10,14 @@ namespace TgPoster.API.Domain.UseCases.Repost.AddRepostDestination;
 /// <param name="DefaultRepostEveryNth">Общая настройка "репостить каждое N-е сообщение"</param>
 /// <param name="DefaultSkipProbability">Общая вероятность пропуска репоста (0-100%)</param>
 /// <param name="DefaultMaxRepostsPerDay">Общий лимит репостов в день (null = без лимита)</param>
+/// <param name="DefaultDropAuthor">Пересылать без указания исходного канала по умолчанию</param>
+/// <param name="DefaultDropMediaCaptions">Убирать подпись у медиа по умолчанию</param>
 public sealed record RepostSettingsInfo(
 	Guid TelegramSessionId,
 	int DefaultDelayMinSeconds,
 	int DefaultDelayMaxSeconds,
 	int DefaultRepostEveryNth,
 	int DefaultSkipProbability,
-	int? DefaultMaxRepostsPerDay);
+	int? DefaultMaxRepostsPerDay,
+	bool DefaultDropAuthor,
+	bool DefaultDropMediaCaptions);

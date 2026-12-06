@@ -34,6 +34,8 @@ internal sealed class RepostMessageConsumerStorage(PosterContext context, GuidFa
 						RepostEveryNth = d.RepostEveryNth,
 						SkipProbability = d.SkipProbability,
 						MaxRepostsPerDay = d.MaxRepostsPerDay,
+						DropAuthor = d.DropAuthor,
+						DropMediaCaptions = d.DropMediaCaptions,
 						IsAccountBanned = context.TelegramSessionChatBans
 							.Any(b => b.TelegramSessionId == rs.TelegramSessionId && b.ChatId == d.ChatId)
 					}).ToList()

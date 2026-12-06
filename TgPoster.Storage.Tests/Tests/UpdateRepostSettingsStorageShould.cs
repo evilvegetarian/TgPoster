@@ -47,7 +47,7 @@ public sealed class UpdateRepostSettingsStorageShould : IClassFixture<StorageTes
 	{
 		var settings = await new RepostSettingsBuilder(context).CreateAsync();
 
-		await sut.UpdateSettingsAsync(settings.Id, false, 20, 90, 2, 25, 10, CancellationToken.None);
+		await sut.UpdateSettingsAsync(settings.Id, false, 20, 90, 2, 25, 10, true, true, CancellationToken.None);
 
 		var updated = await context.Set<RepostSettings>()
 			.AsNoTracking()
@@ -58,6 +58,8 @@ public sealed class UpdateRepostSettingsStorageShould : IClassFixture<StorageTes
 		updated.DefaultRepostEveryNth.ShouldBe(2);
 		updated.DefaultSkipProbability.ShouldBe(25);
 		updated.DefaultMaxRepostsPerDay.ShouldBe(10);
+		updated.DefaultDropAuthor.ShouldBeTrue();
+		updated.DefaultDropMediaCaptions.ShouldBeTrue();
 	}
 
 	[Fact]
@@ -67,7 +69,7 @@ public sealed class UpdateRepostSettingsStorageShould : IClassFixture<StorageTes
 			.WithDefaultSettings(1, 2, 1, 0, 5)
 			.CreateAsync();
 
-		await sut.UpdateSettingsAsync(settings.Id, true, 1, 2, 1, 0, null, CancellationToken.None);
+		await sut.UpdateSettingsAsync(settings.Id, true, 1, 2, 1, 0, null, false, false, CancellationToken.None);
 
 		var updated = await context.Set<RepostSettings>()
 			.AsNoTracking()

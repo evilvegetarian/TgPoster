@@ -85,6 +85,8 @@ export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
                 defaultRepostEveryNth: detailedSettings.defaultRepostEveryNth,
                 defaultSkipProbability: detailedSettings.defaultSkipProbability,
                 defaultMaxRepostsPerDay: detailedSettings.defaultMaxRepostsPerDay,
+                defaultDropAuthor: detailedSettings.defaultDropAuthor,
+                defaultDropMediaCaptions: detailedSettings.defaultDropMediaCaptions,
             },
         });
     }

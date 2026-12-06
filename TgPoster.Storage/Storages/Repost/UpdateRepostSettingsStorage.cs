@@ -21,6 +21,8 @@ internal sealed class UpdateRepostSettingsStorage(PosterContext context) : IUpda
 		int defaultRepostEveryNth,
 		int defaultSkipProbability,
 		int? defaultMaxRepostsPerDay,
+		bool defaultDropAuthor,
+		bool defaultDropMediaCaptions,
 		CancellationToken ct
 	)
 	{
@@ -33,6 +35,8 @@ internal sealed class UpdateRepostSettingsStorage(PosterContext context) : IUpda
 		settings.DefaultRepostEveryNth = defaultRepostEveryNth;
 		settings.DefaultSkipProbability = defaultSkipProbability;
 		settings.DefaultMaxRepostsPerDay = defaultMaxRepostsPerDay;
+		settings.DefaultDropAuthor = defaultDropAuthor;
+		settings.DefaultDropMediaCaptions = defaultDropMediaCaptions;
 
 		await context.SaveChangesAsync(ct);
 	}

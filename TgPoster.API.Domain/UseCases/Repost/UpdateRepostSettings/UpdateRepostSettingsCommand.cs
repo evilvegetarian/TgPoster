@@ -9,4 +9,6 @@ public sealed record UpdateRepostSettingsCommand(
 	int DefaultDelayMaxSeconds,
 	int DefaultRepostEveryNth,
 	int DefaultSkipProbability,
-	int? DefaultMaxRepostsPerDay) : IRequest;
+	int? DefaultMaxRepostsPerDay,
+	bool DefaultDropAuthor,
+	bool DefaultDropMediaCaptions) : IRequest;

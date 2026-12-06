@@ -46,6 +46,16 @@ public sealed class RepostSettings : BaseEntity
 	/// </summary>
 	public int? DefaultMaxRepostsPerDay { get; set; }
 
+	/// <summary>
+	///     Пересылать без указания исходного канала по умолчанию, копируется на новые каналы
+	/// </summary>
+	public bool DefaultDropAuthor { get; set; }
+
+	/// <summary>
+	///     Убирать подпись у медиа по умолчанию (только при DefaultDropAuthor = true), копируется на новые каналы
+	/// </summary>
+	public bool DefaultDropMediaCaptions { get; set; }
+
 	#region Navigation Properties
 
 	/// <summary>

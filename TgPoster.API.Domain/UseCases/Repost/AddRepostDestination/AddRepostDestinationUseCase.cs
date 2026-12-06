@@ -87,6 +87,8 @@ internal sealed class AddRepostDestinationUseCase(
 			settingsInfo.DefaultRepostEveryNth,
 			settingsInfo.DefaultSkipProbability,
 			settingsInfo.DefaultMaxRepostsPerDay,
+			settingsInfo.DefaultDropAuthor,
+			settingsInfo.DefaultDropMediaCaptions,
 			ct);
 
 		// Аккаунт только что открыл чат и проверил права: прежний бан больше не повод отключать направление

@@ -191,6 +191,8 @@ internal sealed class ImportRepostDestinationsConsumer(
 				job.DefaultRepostEveryNth,
 				job.DefaultSkipProbability,
 				job.DefaultMaxRepostsPerDay,
+				job.DefaultDropAuthor,
+				job.DefaultDropMediaCaptions,
 				ct);
 
 			existingChatIds.Add(info.Id);

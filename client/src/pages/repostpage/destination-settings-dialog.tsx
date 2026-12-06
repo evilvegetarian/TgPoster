@@ -25,6 +25,8 @@ import {usePutApiV1RepostDestinationsId} from "@/api/endpoints/repost/repost.ts"
 import type {RepostDestinationDto} from "@/api/endpoints/tgPosterAPI.schemas.ts";
 import {
     RepostRandomnessFields,
+    captionDropCheck,
+    captionDropError,
     delayRangeCheck,
     delayRangeError,
     repostRandomnessShape,
@@ -33,7 +35,9 @@ import {
 const settingsSchema = z.object({
     isActive: z.boolean(),
     ...repostRandomnessShape,
-}).refine(delayRangeCheck, delayRangeError);
+})
+    .refine(delayRangeCheck, delayRangeError)
+    .refine(captionDropCheck, captionDropError);
 
 type FormValues = z.infer<typeof settingsSchema>;
 
@@ -59,6 +63,8 @@ export function DestinationSettingsDialog({
             repostEveryNth: destination.repostEveryNth ?? 1,
             skipProbability: destination.skipProbability ?? 0,
             maxRepostsPerDay: destination.maxRepostsPerDay ?? null,
+            dropAuthor: destination.dropAuthor ?? false,
+            dropMediaCaptions: destination.dropMediaCaptions ?? false,
         },
     });
 
@@ -89,6 +95,8 @@ export function DestinationSettingsDialog({
                 repostEveryNth: values.repostEveryNth,
                 skipProbability: values.skipProbability,
                 maxRepostsPerDay: values.maxRepostsPerDay,
+                dropAuthor: values.dropAuthor,
+                dropMediaCaptions: values.dropMediaCaptions,
             },
         });
     }

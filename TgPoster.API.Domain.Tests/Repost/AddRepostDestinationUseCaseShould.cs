@@ -27,7 +27,7 @@ public class AddRepostDestinationUseCaseShould
 		identityProvider.Setup(x => x.Current).Returns(new Identity(userId));
 
 		storage.Setup(s => s.GetSettingsInfoAsync(It.IsAny<Guid>(), userId, It.IsAny<CancellationToken>()))
-			.ReturnsAsync(new RepostSettingsInfo(sessionId, 0, 0, 1, 0, null));
+			.ReturnsAsync(new RepostSettingsInfo(sessionId, 0, 0, 1, 0, null, false, false));
 
 		storage.Setup(s => s.UpsertDiscoveredChannelAsync(
 				It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int?>(),
@@ -115,7 +115,7 @@ public class AddRepostDestinationUseCaseShould
 				It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 				It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<ChatStatus>(), It.IsAny<string?>(),
 				It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
-				It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+				It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
 			.ReturnsAsync(destinationId);
 
 		var command = new AddRepostDestinationCommand(Guid.NewGuid(), "@channel");
@@ -128,14 +128,14 @@ public class AddRepostDestinationUseCaseShould
 			It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 			It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<ChatStatus>(), It.IsAny<string?>(),
 			discoveredId, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
-			It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Once);
+			It.IsAny<int?>(), false, false, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
 	public async Task CopyDefaultSettingsToNewDestination()
 	{
 		storage.Setup(s => s.GetSettingsInfoAsync(It.IsAny<Guid>(), userId, It.IsAny<CancellationToken>()))
-			.ReturnsAsync(new RepostSettingsInfo(sessionId, 15, 120, 3, 40, 7));
+			.ReturnsAsync(new RepostSettingsInfo(sessionId, 15, 120, 3, 40, 7, true, true));
 		SetupChat(true, true);
 
 		var command = new AddRepostDestinationCommand(Guid.NewGuid(), "@channel");
@@ -144,7 +144,7 @@ public class AddRepostDestinationUseCaseShould
 		storage.Verify(s => s.AddDestinationAsync(
 			It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 			It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<ChatStatus>(), It.IsAny<string?>(),
-			It.IsAny<Guid>(), 15, 120, 3, 40, 7, It.IsAny<CancellationToken>()), Times.Once);
+			It.IsAny<Guid>(), 15, 120, 3, 40, 7, true, true, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -238,5 +238,5 @@ public class AddRepostDestinationUseCaseShould
 			It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 			It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<ChatStatus>(), It.IsAny<string?>(),
 			It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
-			It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
 }

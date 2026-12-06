@@ -46,7 +46,17 @@ public sealed class UpdateRepostSettingsRequest : IValidatableObject
 	public int? DefaultMaxRepostsPerDay { get; set; }
 
 	/// <summary>
-	///     Кросс-полевая валидация диапазона задержек
+	///     Пересылать без указания исходного канала по умолчанию, копируется на новые каналы
+	/// </summary>
+	public bool DefaultDropAuthor { get; set; }
+
+	/// <summary>
+	///     Убирать подпись у медиа по умолчанию (действует только при DefaultDropAuthor = true), копируется на новые каналы
+	/// </summary>
+	public bool DefaultDropMediaCaptions { get; set; }
+
+	/// <summary>
+	///     Кросс-полевая валидация диапазона задержек и параметров пересылки
 	/// </summary>
 	/// <param name="validationContext">Контекст валидации</param>
 	/// <returns>Ошибки валидации, если диапазон задан некорректно</returns>
@@ -57,6 +67,13 @@ public sealed class UpdateRepostSettingsRequest : IValidatableObject
 			yield return new ValidationResult(
 				"DefaultDelayMaxSeconds не может быть меньше DefaultDelayMinSeconds",
 				[nameof(DefaultDelayMaxSeconds)]);
+		}
+
+		if (DefaultDropMediaCaptions && !DefaultDropAuthor)
+		{
+			yield return new ValidationResult(
+				"Подпись к медиа можно убрать, только если не указывать исходный канал",
+				[nameof(DefaultDropMediaCaptions)]);
 		}
 	}
 }

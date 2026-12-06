@@ -1452,6 +1452,16 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Property<Guid?>("DiscoveredChannelId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("DropAuthor")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("DropMediaCaptions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTimeOffset?>("InfoUpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1730,6 +1740,16 @@ namespace TgPoster.Storage.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
+
+                    b.Property<bool>("DefaultDropAuthor")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("DefaultDropMediaCaptions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<int?>("DefaultMaxRepostsPerDay")
                         .HasColumnType("integer");

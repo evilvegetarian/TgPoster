@@ -21,6 +21,8 @@ public interface IUpdateRepostSettingsStorage
 	/// <param name="defaultRepostEveryNth">Общая настройка "репостить каждое N-е сообщение".</param>
 	/// <param name="defaultSkipProbability">Общая вероятность пропуска репоста (0-100%).</param>
 	/// <param name="defaultMaxRepostsPerDay">Общий лимит репостов в день (null = без лимита).</param>
+	/// <param name="defaultDropAuthor">Пересылать без указания исходного канала по умолчанию</param>
+	/// <param name="defaultDropMediaCaptions">Убирать подпись у медиа по умолчанию</param>
 	/// <param name="ct">Токен отмены.</param>
 	Task UpdateSettingsAsync(
 		Guid id,
@@ -30,6 +32,8 @@ public interface IUpdateRepostSettingsStorage
 		int defaultRepostEveryNth,
 		int defaultSkipProbability,
 		int? defaultMaxRepostsPerDay,
+		bool defaultDropAuthor,
+		bool defaultDropMediaCaptions,
 		CancellationToken ct
 	);
 }

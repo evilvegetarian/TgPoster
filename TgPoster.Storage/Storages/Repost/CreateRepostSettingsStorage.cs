@@ -49,7 +49,9 @@ internal sealed class CreateRepostSettingsStorage(PosterContext context, GuidFac
 			DelayMaxSeconds = settings.DefaultDelayMaxSeconds,
 			RepostEveryNth = settings.DefaultRepostEveryNth,
 			SkipProbability = settings.DefaultSkipProbability,
-			MaxRepostsPerDay = settings.DefaultMaxRepostsPerDay
+			MaxRepostsPerDay = settings.DefaultMaxRepostsPerDay,
+			DropAuthor = settings.DefaultDropAuthor,
+			DropMediaCaptions = settings.DefaultDropMediaCaptions
 		}).ToList();
 
 		await context.AddRangeAsync(destinationEntities, ct);

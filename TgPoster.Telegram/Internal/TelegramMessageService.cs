@@ -334,6 +334,8 @@ internal sealed class TelegramMessageService(
 		TelegramPeer from,
 		TelegramPeer to,
 		int messageId,
+		bool dropAuthor = false,
+		bool dropMediaCaptions = false,
 		CancellationToken ct = default,
 		bool waitOnFloodWait = false
 	)
@@ -346,7 +348,9 @@ internal sealed class TelegramMessageService(
 					PeerMapper.ToInputPeer(from),
 					[messageId],
 					to_peer: PeerMapper.ToInputPeer(to),
-					random_id: [Random.Shared.NextInt64()]);
+					random_id: [Random.Shared.NextInt64()],
+					drop_author: dropAuthor,
+					drop_media_captions: dropAuthor && dropMediaCaptions);
 
 				return ExtractMessageId(result);
 			},

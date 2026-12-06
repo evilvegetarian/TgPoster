@@ -165,6 +165,8 @@ public interface ITelegramMessageService
 	/// <param name="from">Откуда пересылаем</param>
 	/// <param name="to">Куда пересылаем</param>
 	/// <param name="messageId">ID сообщения-источника</param>
+	/// <param name="dropAuthor">Переслать без указания исходного канала/автора</param>
+	/// <param name="dropMediaCaptions">Убрать подпись у медиа (действует только при <paramref name="dropAuthor" /> = true)</param>
 	/// <param name="ct">Токен отмены</param>
 	/// <param name="waitOnFloodWait">Ждать при FLOOD_WAIT</param>
 	/// <returns>ID нового сообщения в destination</returns>
@@ -173,6 +175,8 @@ public interface ITelegramMessageService
 		TelegramPeer from,
 		TelegramPeer to,
 		int messageId,
+		bool dropAuthor = false,
+		bool dropMediaCaptions = false,
 		CancellationToken ct = default,
 		bool waitOnFloodWait = false
 	);

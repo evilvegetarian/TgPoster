@@ -69,7 +69,9 @@ internal sealed class RepostSettingsBuilder(PosterContext context)
 		int delayMaxSeconds,
 		int repostEveryNth,
 		int skipProbability,
-		int? maxRepostsPerDay
+		int? maxRepostsPerDay,
+		bool dropAuthor = false,
+		bool dropMediaCaptions = false
 	)
 	{
 		settings.DefaultDelayMinSeconds = delayMinSeconds;
@@ -77,6 +79,8 @@ internal sealed class RepostSettingsBuilder(PosterContext context)
 		settings.DefaultRepostEveryNth = repostEveryNth;
 		settings.DefaultSkipProbability = skipProbability;
 		settings.DefaultMaxRepostsPerDay = maxRepostsPerDay;
+		settings.DefaultDropAuthor = dropAuthor;
+		settings.DefaultDropMediaCaptions = dropMediaCaptions;
 		return this;
 	}
 }

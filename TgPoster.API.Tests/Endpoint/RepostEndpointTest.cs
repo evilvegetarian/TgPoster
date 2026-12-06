@@ -176,6 +176,38 @@ public sealed class RepostEndpointTest(EndpointTestFixture fixture) : IClassFixt
 	}
 
 	[Fact]
+	public async Task UpdateSettings_WithDropMediaCaptionsWithoutDropAuthor_ShouldReturnBadRequest()
+	{
+		var created = await CreateRepostSettings();
+		var updateRequest = new UpdateRepostSettingsRequest
+		{
+			IsActive = true,
+			DefaultDropAuthor = false,
+			DefaultDropMediaCaptions = true
+		};
+
+		var response = await client.PutAsJsonAsync($"{SettingsUrl}/{created.Id}", updateRequest);
+
+		response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+	}
+
+	[Fact]
+	public async Task UpdateSettings_WithValidDropFlags_ShouldReturnNoContent()
+	{
+		var created = await CreateRepostSettings();
+		var updateRequest = new UpdateRepostSettingsRequest
+		{
+			IsActive = true,
+			DefaultDropAuthor = true,
+			DefaultDropMediaCaptions = true
+		};
+
+		var response = await client.PutAsJsonAsync($"{SettingsUrl}/{created.Id}", updateRequest);
+
+		response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+	}
+
+	[Fact]
 	public async Task DeleteSettings_WithExistingSettings_ShouldReturnNoContent()
 	{
 		var created = await CreateRepostSettings();
@@ -284,6 +316,38 @@ public sealed class RepostEndpointTest(EndpointTestFixture fixture) : IClassFixt
 		var response = await client.PutAsJsonAsync($"{DestinationsUrl}/{Guid.NewGuid()}", updateRequest);
 
 		response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+	}
+
+	[Fact]
+	public async Task UpdateDestination_WithDropMediaCaptionsWithoutDropAuthor_ShouldReturnBadRequest()
+	{
+		var destination = await CreateRepostSettingsWithDestination();
+		var updateRequest = new UpdateRepostDestinationRequest
+		{
+			IsActive = true,
+			DropAuthor = false,
+			DropMediaCaptions = true
+		};
+
+		var response = await client.PutAsJsonAsync($"{DestinationsUrl}/{destination.Id}", updateRequest);
+
+		response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+	}
+
+	[Fact]
+	public async Task UpdateDestination_WithValidDropFlags_ShouldReturnNoContent()
+	{
+		var destination = await CreateRepostSettingsWithDestination();
+		var updateRequest = new UpdateRepostDestinationRequest
+		{
+			IsActive = true,
+			DropAuthor = true,
+			DropMediaCaptions = true
+		};
+
+		var response = await client.PutAsJsonAsync($"{DestinationsUrl}/{destination.Id}", updateRequest);
+
+		response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 	}
 
 	[Fact]

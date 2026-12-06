@@ -17,6 +17,8 @@ namespace TgPoster.Worker.Domain.UseCases.ImportRepostDestinations;
 /// <param name="DefaultRepostEveryNth">Общая настройка "репостить каждое N-е сообщение"</param>
 /// <param name="DefaultSkipProbability">Общая вероятность пропуска репоста (0-100%)</param>
 /// <param name="DefaultMaxRepostsPerDay">Общий лимит репостов в день (null = без лимита)</param>
+/// <param name="DefaultDropAuthor">Пересылать без указания исходного канала по умолчанию</param>
+/// <param name="DefaultDropMediaCaptions">Убирать подпись у медиа по умолчанию</param>
 public sealed record ImportJobData(
 	Guid JobId,
 	Guid RepostSettingsId,
@@ -29,7 +31,9 @@ public sealed record ImportJobData(
 	int DefaultDelayMaxSeconds,
 	int DefaultRepostEveryNth,
 	int DefaultSkipProbability,
-	int? DefaultMaxRepostsPerDay);
+	int? DefaultMaxRepostsPerDay,
+	bool DefaultDropAuthor,
+	bool DefaultDropMediaCaptions);
 
 /// <summary>
 ///     Канал задания, ожидающий обработки
@@ -169,6 +173,8 @@ public interface IImportRepostDestinationsStorage
 	/// <param name="repostEveryNth">Репостить каждое N-е сообщение</param>
 	/// <param name="skipProbability">Вероятность пропуска репоста (0-100%)</param>
 	/// <param name="maxRepostsPerDay">Лимит репостов в день (null = без лимита)</param>
+	/// <param name="dropAuthor">Пересылать без указания исходного канала</param>
+	/// <param name="dropMediaCaptions">Убирать подпись у медиа</param>
 	/// <param name="ct">Токен отмены</param>
 	/// <returns>Id созданного целевого канала</returns>
 	Task<Guid> AddDestinationAsync(
@@ -184,6 +190,8 @@ public interface IImportRepostDestinationsStorage
 		int repostEveryNth,
 		int skipProbability,
 		int? maxRepostsPerDay,
+		bool dropAuthor,
+		bool dropMediaCaptions,
 		CancellationToken ct
 	);
 }

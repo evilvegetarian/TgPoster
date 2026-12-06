@@ -31,6 +31,12 @@ internal sealed class RepostSettingsConfiguration : BaseEntityConfiguration<Repo
 		builder.Property(x => x.DefaultSkipProbability)
 			.HasDefaultValue(0);
 
+		builder.Property(x => x.DefaultDropAuthor)
+			.HasDefaultValue(false);
+
+		builder.Property(x => x.DefaultDropMediaCaptions)
+			.HasDefaultValue(false);
+
 		builder.HasOne(x => x.Schedule)
 			.WithMany(x => x.RepostSettings)
 			.HasForeignKey(x => x.ScheduleId)

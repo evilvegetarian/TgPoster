@@ -22,6 +22,8 @@ internal sealed class UpdateRepostSettingsUseCase(
 			request.DefaultRepostEveryNth,
 			request.DefaultSkipProbability,
 			request.DefaultMaxRepostsPerDay,
+			request.DefaultDropAuthor,
+			request.DefaultDropMediaCaptions,
 			ct);
 	}
 }

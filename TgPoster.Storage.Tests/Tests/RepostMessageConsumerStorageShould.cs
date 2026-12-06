@@ -44,6 +44,7 @@ public sealed class RepostMessageConsumerStorageShould(StorageTestFixture fixtur
 			.WithRepostSettingsId(settings.Id)
 			.WithChatIdentifier(channel1)
 			.WithIsActive(true)
+			.WithDropOptions(true, true)
 			.CreateAsync();
 
 		await new RepostDestinationBuilder(context)
@@ -59,8 +60,8 @@ public sealed class RepostMessageConsumerStorageShould(StorageTestFixture fixtur
 		result.TelegramSessionId.ShouldBe(session.Id);
 		result.SourceChannelIdentifier.ShouldBe(schedule.ChannelName);
 		result.Destinations.Count.ShouldBe(2);
-		result.Destinations.ShouldContain(d => d.ChatIdentifier == channel1);
-		result.Destinations.ShouldContain(d => d.ChatIdentifier == channel2);
+		result.Destinations.ShouldContain(d => d.ChatIdentifier == channel1 && d.DropAuthor && d.DropMediaCaptions);
+		result.Destinations.ShouldContain(d => d.ChatIdentifier == channel2 && !d.DropAuthor && !d.DropMediaCaptions);
 	}
 
 	[Fact]

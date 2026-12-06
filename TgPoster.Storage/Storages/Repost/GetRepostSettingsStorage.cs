@@ -28,6 +28,8 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 				DefaultRepostEveryNth = x.DefaultRepostEveryNth,
 				DefaultSkipProbability = x.DefaultSkipProbability,
 				DefaultMaxRepostsPerDay = x.DefaultMaxRepostsPerDay,
+				DefaultDropAuthor = x.DefaultDropAuthor,
+				DefaultDropMediaCaptions = x.DefaultDropMediaCaptions,
 				Created = x.Created!.Value,
 				Destinations = x.Destinations.Select(d => new RepostDestinationDto
 				{
@@ -51,6 +53,8 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 					RepostEveryNth = d.RepostEveryNth,
 					SkipProbability = d.SkipProbability,
 					MaxRepostsPerDay = d.MaxRepostsPerDay,
+					DropAuthor = d.DropAuthor,
+					DropMediaCaptions = d.DropMediaCaptions,
 					LastRepostAt = d.RepostLogs
 						.Where(l => l.Status == RepostStatus.Success)
 						.Max(l => l.RepostedAt),
@@ -122,6 +126,8 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 				RepostEveryNth = d.RepostEveryNth,
 				SkipProbability = d.SkipProbability,
 				MaxRepostsPerDay = d.MaxRepostsPerDay,
+				DropAuthor = d.DropAuthor,
+				DropMediaCaptions = d.DropMediaCaptions,
 				LastRepostAt = d.RepostLogs
 					.Where(l => l.Status == RepostStatus.Success)
 					.Max(l => l.RepostedAt),

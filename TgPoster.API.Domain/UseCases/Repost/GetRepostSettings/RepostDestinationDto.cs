@@ -88,6 +88,16 @@ public sealed record RepostDestinationDto
 	public int? MaxRepostsPerDay { get; init; }
 
 	/// <summary>
+	///     Пересылать без указания исходного канала
+	/// </summary>
+	public bool DropAuthor { get; init; }
+
+	/// <summary>
+	///     Убирать подпись у медиа (действует только при DropAuthor = true)
+	/// </summary>
+	public bool DropMediaCaptions { get; init; }
+
+	/// <summary>
 	/// Время последнего успешного репоста в канал, null если репостов ещё не было
 	/// </summary>
 	public required DateTime? LastRepostAt { get; init; }

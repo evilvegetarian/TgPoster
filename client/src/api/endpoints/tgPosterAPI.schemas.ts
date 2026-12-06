@@ -1710,6 +1710,8 @@ export interface RepostDestinationDto {
   skipProbability?: number;
   /** @nullable */
   maxRepostsPerDay?: number | null;
+  dropAuthor?: boolean;
+  dropMediaCaptions?: boolean;
   /** @nullable */
   lastRepostAt: string | null;
   repostsToday: number;
@@ -1841,6 +1843,8 @@ export interface RepostSettingsResponse {
   defaultSkipProbability: number;
   /** @nullable */
   defaultMaxRepostsPerDay: number | null;
+  defaultDropAuthor: boolean;
+  defaultDropMediaCaptions: boolean;
   created: string;
   destinations: RepostDestinationDto[];
   removedDestinations: RepostDestinationDto[];
@@ -2377,6 +2381,10 @@ export interface UpdateRepostDestinationRequest {
    * @nullable
    */
   maxRepostsPerDay?: number | null;
+  /** Пересылать без указания исходного канала */
+  dropAuthor?: boolean;
+  /** Убирать подпись у медиа (действует только при DropAuthor = true) */
+  dropMediaCaptions?: boolean;
 }
 
 /**
@@ -2416,6 +2424,10 @@ export interface UpdateRepostSettingsRequest {
    * @nullable
    */
   defaultMaxRepostsPerDay?: number | null;
+  /** Пересылать без указания исходного канала по умолчанию, копируется на новые каналы */
+  defaultDropAuthor?: boolean;
+  /** Убирать подпись у медиа по умолчанию (действует только при DefaultDropAuthor = true), копируется на новые каналы */
+  defaultDropMediaCaptions?: boolean;
 }
 
 /**

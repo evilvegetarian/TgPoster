@@ -67,7 +67,7 @@ public sealed class UpdateRepostDestinationStorageShould : IClassFixture<Storage
 			.WithIsActive(true)
 			.CreateAsync();
 
-		await sut.UpdateDestinationAsync(destination.Id, false, ChatStatus.Active, 0, 0, 1, 0, null,
+		await sut.UpdateDestinationAsync(destination.Id, false, ChatStatus.Active, 0, 0, 1, 0, null, true, true,
 			CancellationToken.None);
 
 		var updatedDestination = await context.RepostDestinations
@@ -75,6 +75,8 @@ public sealed class UpdateRepostDestinationStorageShould : IClassFixture<Storage
 
 		updatedDestination.ShouldNotBeNull();
 		updatedDestination.IsActive.ShouldBeFalse();
+		updatedDestination.DropAuthor.ShouldBeTrue();
+		updatedDestination.DropMediaCaptions.ShouldBeTrue();
 	}
 
 	[Fact]
@@ -85,7 +87,7 @@ public sealed class UpdateRepostDestinationStorageShould : IClassFixture<Storage
 			.WithChatStatus(ChatStatus.Left)
 			.CreateAsync();
 
-		await sut.UpdateDestinationAsync(destination.Id, true, ChatStatus.Active, 0, 0, 1, 0, null,
+		await sut.UpdateDestinationAsync(destination.Id, true, ChatStatus.Active, 0, 0, 1, 0, null, false, false,
 			CancellationToken.None);
 
 		var updatedDestination = await context.RepostDestinations

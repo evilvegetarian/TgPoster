@@ -35,10 +35,12 @@ public class UpdateRepostDestinationUseCaseShould
 	{
 		SetupDestination(true, ChatStatus.Active);
 
-		await sut.Handle(new UpdateRepostDestinationCommand(id, true, 10, 60, 1, 50, 100), CancellationToken.None);
+		await sut.Handle(
+			new UpdateRepostDestinationCommand(id, true, 10, 60, 1, 50, 100, true, true),
+			CancellationToken.None);
 
 		storage.Verify(s => s.UpdateDestinationAsync(
-			id, true, ChatStatus.Active, 10, 60, 1, 50, 100, It.IsAny<CancellationToken>()), Times.Once);
+			id, true, ChatStatus.Active, 10, 60, 1, 50, 100, true, true, It.IsAny<CancellationToken>()), Times.Once);
 		chatService.VerifyNoOtherCalls();
 	}
 
@@ -48,7 +50,7 @@ public class UpdateRepostDestinationUseCaseShould
 		storage.Setup(s => s.GetDestinationAsync(It.IsAny<Guid>(), userId, It.IsAny<CancellationToken>()))
 			.ReturnsAsync((RepostDestinationInfo?)null);
 
-		var command = new UpdateRepostDestinationCommand(Guid.NewGuid(), true, 0, 0, 1, 0, null);
+		var command = new UpdateRepostDestinationCommand(Guid.NewGuid(), true, 0, 0, 1, 0, null, false, false);
 
 		await Should.ThrowAsync<RepostDestinationNotFoundException>(async () =>
 			await sut.Handle(command, CancellationToken.None));
@@ -59,10 +61,12 @@ public class UpdateRepostDestinationUseCaseShould
 	{
 		SetupDestination(true, ChatStatus.Active);
 
-		await sut.Handle(new UpdateRepostDestinationCommand(id, true, 0, 0, 1, 0, null), CancellationToken.None);
+		await sut.Handle(
+			new UpdateRepostDestinationCommand(id, true, 0, 0, 1, 0, null, false, false),
+			CancellationToken.None);
 
 		storage.Verify(s => s.UpdateDestinationAsync(
-			id, true, ChatStatus.Active, 0, 0, 1, 0, null, It.IsAny<CancellationToken>()), Times.Once);
+			id, true, ChatStatus.Active, 0, 0, 1, 0, null, false, false, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -73,7 +77,7 @@ public class UpdateRepostDestinationUseCaseShould
 		await sut.Handle(Disable(), CancellationToken.None);
 
 		storage.Verify(s => s.UpdateDestinationAsync(
-			id, false, ChatStatus.Left, 0, 0, 1, 0, null, It.IsAny<CancellationToken>()), Times.Once);
+			id, false, ChatStatus.Left, 0, 0, 1, 0, null, false, false, It.IsAny<CancellationToken>()), Times.Once);
 		chatService.VerifyNoOtherCalls();
 	}
 
@@ -86,7 +90,7 @@ public class UpdateRepostDestinationUseCaseShould
 		await sut.Handle(Enable(), CancellationToken.None);
 
 		storage.Verify(s => s.UpdateDestinationAsync(
-			id, true, ChatStatus.Active, 0, 0, 1, 0, null, It.IsAny<CancellationToken>()), Times.Once);
+			id, true, ChatStatus.Active, 0, 0, 1, 0, null, false, false, It.IsAny<CancellationToken>()), Times.Once);
 		chatService.Verify(c => c.TryGetChatInfoAsync(sessionId, Username, It.IsAny<bool>()), Times.Never);
 	}
 
@@ -101,7 +105,7 @@ public class UpdateRepostDestinationUseCaseShould
 
 		chatService.Verify(c => c.TryGetChatInfoAsync(sessionId, Username, true), Times.Once);
 		storage.Verify(s => s.UpdateDestinationAsync(
-			id, true, ChatStatus.Active, 0, 0, 1, 0, null, It.IsAny<CancellationToken>()), Times.Once);
+			id, true, ChatStatus.Active, 0, 0, 1, 0, null, false, false, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -115,7 +119,7 @@ public class UpdateRepostDestinationUseCaseShould
 
 		chatService.Verify(c => c.TryGetChatInfoAsync(sessionId, Username, true), Times.Once);
 		storage.Verify(s => s.UpdateDestinationAsync(
-			id, true, ChatStatus.Active, 0, 0, 1, 0, null, It.IsAny<CancellationToken>()), Times.Once);
+			id, true, ChatStatus.Active, 0, 0, 1, 0, null, false, false, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -181,7 +185,7 @@ public class UpdateRepostDestinationUseCaseShould
 		await sut.Handle(Disable(), CancellationToken.None);
 
 		storage.Verify(s => s.UpdateDestinationAsync(
-			id, false, ChatStatus.Active, 0, 0, 1, 0, null, It.IsAny<CancellationToken>()), Times.Once);
+			id, false, ChatStatus.Active, 0, 0, 1, 0, null, false, false, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -282,9 +286,9 @@ public class UpdateRepostDestinationUseCaseShould
 		VerifyNotUpdated();
 	}
 
-	private UpdateRepostDestinationCommand Enable() => new(id, true, 0, 0, 1, 0, null);
+	private UpdateRepostDestinationCommand Enable() => new(id, true, 0, 0, 1, 0, null, false, false);
 
-	private UpdateRepostDestinationCommand Disable() => new(id, false, 0, 0, 1, 0, null);
+	private UpdateRepostDestinationCommand Disable() => new(id, false, 0, 0, 1, 0, null, false, false);
 
 	private void SetupDestination(
 		bool isActive,
@@ -305,7 +309,8 @@ public class UpdateRepostDestinationUseCaseShould
 	private void VerifyNotUpdated() =>
 		storage.Verify(s => s.UpdateDestinationAsync(
 			It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<ChatStatus>(), It.IsAny<int>(), It.IsAny<int>(),
-			It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(),
+			It.IsAny<CancellationToken>()), Times.Never);
 
 	private static TelegramChatInfo ChatInfo(long chatId, bool canSendMedia = true, bool isAccountRestricted = false) =>
 		new()

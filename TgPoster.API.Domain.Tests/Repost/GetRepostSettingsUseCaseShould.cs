@@ -46,6 +46,8 @@ public class GetRepostSettingsUseCaseShould
 			DefaultRepostEveryNth = 1,
 			DefaultSkipProbability = 0,
 			DefaultMaxRepostsPerDay = null,
+			DefaultDropAuthor = false,
+			DefaultDropMediaCaptions = false,
 			Created = DateTimeOffset.UtcNow,
 			Destinations = [],
 			RemovedDestinations = []
@@ -92,6 +94,8 @@ public class GetRepostSettingsUseCaseShould
 			DefaultRepostEveryNth = 1,
 			DefaultSkipProbability = 0,
 			DefaultMaxRepostsPerDay = null,
+			DefaultDropAuthor = false,
+			DefaultDropMediaCaptions = false,
 			Created = DateTimeOffset.UtcNow,
 			Destinations = [],
 			RemovedDestinations = []
@@ -140,6 +144,8 @@ public class GetRepostSettingsUseCaseShould
 			DefaultRepostEveryNth = 1,
 			DefaultSkipProbability = 0,
 			DefaultMaxRepostsPerDay = null,
+			DefaultDropAuthor = false,
+			DefaultDropMediaCaptions = false,
 			Created = DateTimeOffset.UtcNow,
 			Destinations = destinations,
 			RemovedDestinations = []

@@ -17,12 +17,16 @@ import {usePutApiV1RepostSettingsId} from "@/api/endpoints/repost/repost.ts";
 import type {RepostSettingsResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts";
 import {
     RepostRandomnessFields,
+    captionDropCheck,
+    captionDropError,
     delayRangeCheck,
     delayRangeError,
     repostRandomnessShape,
 } from "@/pages/repostpage/repost-randomness-fields.tsx";
 
-const defaultsSchema = z.object(repostRandomnessShape).refine(delayRangeCheck, delayRangeError);
+const defaultsSchema = z.object(repostRandomnessShape)
+    .refine(delayRangeCheck, delayRangeError)
+    .refine(captionDropCheck, captionDropError);
 
 type FormValues = z.infer<typeof defaultsSchema>;
 
@@ -47,6 +51,8 @@ export function RepostDefaultsDialog({
             repostEveryNth: settings.defaultRepostEveryNth,
             skipProbability: settings.defaultSkipProbability,
             maxRepostsPerDay: settings.defaultMaxRepostsPerDay,
+            dropAuthor: settings.defaultDropAuthor,
+            dropMediaCaptions: settings.defaultDropMediaCaptions,
         },
     });
 
@@ -77,6 +83,8 @@ export function RepostDefaultsDialog({
                 defaultRepostEveryNth: values.repostEveryNth,
                 defaultSkipProbability: values.skipProbability,
                 defaultMaxRepostsPerDay: values.maxRepostsPerDay,
+                defaultDropAuthor: values.dropAuthor,
+                defaultDropMediaCaptions: values.dropMediaCaptions,
             },
         });
     }

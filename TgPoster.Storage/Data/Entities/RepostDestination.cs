@@ -89,6 +89,16 @@ public sealed class RepostDestination : BaseEntity
 	public int? MaxRepostsPerDay { get; set; }
 
 	/// <summary>
+	///     Пересылать без указания исходного канала
+	/// </summary>
+	public bool DropAuthor { get; set; }
+
+	/// <summary>
+	///     Убирать подпись у медиа (действует только при DropAuthor = true)
+	/// </summary>
+	public bool DropMediaCaptions { get; set; }
+
+	/// <summary>
 	///     Счётчик сообщений для RepostEveryNth.
 	/// </summary>
 	public int RepostCounter { get; set; }

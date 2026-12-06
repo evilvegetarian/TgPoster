@@ -9,4 +9,6 @@ public sealed record UpdateRepostDestinationCommand(
 	int DelayMaxSeconds,
 	int RepostEveryNth,
 	int SkipProbability,
-	int? MaxRepostsPerDay) : IRequest;
+	int? MaxRepostsPerDay,
+	bool DropAuthor,
+	bool DropMediaCaptions) : IRequest;

@@ -33,6 +33,8 @@ internal sealed class UpdateRepostDestinationStorage(PosterContext context, Guid
 		int repostEveryNth,
 		int skipProbability,
 		int? maxRepostsPerDay,
+		bool dropAuthor,
+		bool dropMediaCaptions,
 		CancellationToken ct
 	)
 	{
@@ -46,6 +48,8 @@ internal sealed class UpdateRepostDestinationStorage(PosterContext context, Guid
 		destination.RepostEveryNth = repostEveryNth;
 		destination.SkipProbability = skipProbability;
 		destination.MaxRepostsPerDay = maxRepostsPerDay;
+		destination.DropAuthor = dropAuthor;
+		destination.DropMediaCaptions = dropMediaCaptions;
 
 		await context.SaveChangesAsync(ct);
 	}

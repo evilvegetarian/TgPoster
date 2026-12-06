@@ -30,7 +30,9 @@ internal sealed class ImportRepostDestinationsStorage(PosterContext context, Gui
 				x.RepostSettings.DefaultDelayMaxSeconds,
 				x.RepostSettings.DefaultRepostEveryNth,
 				x.RepostSettings.DefaultSkipProbability,
-				x.RepostSettings.DefaultMaxRepostsPerDay))
+				x.RepostSettings.DefaultMaxRepostsPerDay,
+				x.RepostSettings.DefaultDropAuthor,
+				x.RepostSettings.DefaultDropMediaCaptions))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -213,6 +215,8 @@ internal sealed class ImportRepostDestinationsStorage(PosterContext context, Gui
 		int repostEveryNth,
 		int skipProbability,
 		int? maxRepostsPerDay,
+		bool dropAuthor,
+		bool dropMediaCaptions,
 		CancellationToken ct
 	)
 	{
@@ -233,7 +237,9 @@ internal sealed class ImportRepostDestinationsStorage(PosterContext context, Gui
 			DelayMaxSeconds = delayMaxSeconds,
 			RepostEveryNth = repostEveryNth,
 			SkipProbability = skipProbability,
-			MaxRepostsPerDay = maxRepostsPerDay
+			MaxRepostsPerDay = maxRepostsPerDay,
+			DropAuthor = dropAuthor,
+			DropMediaCaptions = dropMediaCaptions
 		};
 
 		await context.AddAsync(destination, ct);

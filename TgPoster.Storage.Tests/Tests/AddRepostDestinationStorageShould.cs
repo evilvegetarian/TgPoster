@@ -24,7 +24,7 @@ public sealed class AddRepostDestinationStorageShould(StorageTestFixture fixture
 		var settings = await new RepostSettingsBuilder(context)
 			.WithScheduleId(schedule.Id)
 			.WithTelegramSessionId(session.Id)
-			.WithDefaultSettings(15, 120, 3, 40, 7)
+			.WithDefaultSettings(15, 120, 3, 40, 7, dropAuthor: true, dropMediaCaptions: true)
 			.CreateAsync();
 
 		var result = await sut.GetSettingsInfoAsync(settings.Id, schedule.UserId, CancellationToken.None);
@@ -36,6 +36,8 @@ public sealed class AddRepostDestinationStorageShould(StorageTestFixture fixture
 		result.DefaultRepostEveryNth.ShouldBe(3);
 		result.DefaultSkipProbability.ShouldBe(40);
 		result.DefaultMaxRepostsPerDay.ShouldBe(7);
+		result.DefaultDropAuthor.ShouldBeTrue();
+		result.DefaultDropMediaCaptions.ShouldBeTrue();
 	}
 
 	[Fact]
@@ -107,6 +109,8 @@ public sealed class AddRepostDestinationStorageShould(StorageTestFixture fixture
 			3,
 			40,
 			7,
+			true,
+			true,
 			CancellationToken.None);
 
 		var createdDestination = await context.RepostDestinations
@@ -122,6 +126,8 @@ public sealed class AddRepostDestinationStorageShould(StorageTestFixture fixture
 		createdDestination.RepostEveryNth.ShouldBe(3);
 		createdDestination.SkipProbability.ShouldBe(40);
 		createdDestination.MaxRepostsPerDay.ShouldBe(7);
+		createdDestination.DropAuthor.ShouldBeTrue();
+		createdDestination.DropMediaCaptions.ShouldBeTrue();
 	}
 
 	[Fact]

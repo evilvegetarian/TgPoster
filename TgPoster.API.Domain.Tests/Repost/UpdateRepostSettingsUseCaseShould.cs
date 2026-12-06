@@ -35,10 +35,11 @@ public class UpdateRepostSettingsUseCaseShould
 		existsSetup.ReturnsAsync(true);
 
 		await sut.Handle(
-			new UpdateRepostSettingsCommand(id, false, 10, 60, 2, 30, 5),
+			new UpdateRepostSettingsCommand(id, false, 10, 60, 2, 30, 5, true, true),
 			CancellationToken.None);
 
-		storage.Verify(s => s.UpdateSettingsAsync(id, false, 10, 60, 2, 30, 5, It.IsAny<CancellationToken>()),
+		storage.Verify(s => s.UpdateSettingsAsync(
+				id, false, 10, 60, 2, 30, 5, true, true, It.IsAny<CancellationToken>()),
 			Times.Once);
 	}
 
@@ -50,12 +51,13 @@ public class UpdateRepostSettingsUseCaseShould
 
 		await Should.ThrowAsync<RepostSettingsNotFoundException>(async () =>
 			await sut.Handle(
-				new UpdateRepostSettingsCommand(id, true, 0, 0, 1, 0, null),
+				new UpdateRepostSettingsCommand(id, true, 0, 0, 1, 0, null, false, false),
 				CancellationToken.None));
 
 		storage.Verify(s => s.UpdateSettingsAsync(
 				It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
-				It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()),
+				It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(),
+				It.IsAny<CancellationToken>()),
 			Times.Never);
 	}
 
@@ -66,7 +68,7 @@ public class UpdateRepostSettingsUseCaseShould
 		existsSetup.ReturnsAsync(true);
 
 		await sut.Handle(
-			new UpdateRepostSettingsCommand(id, true, 0, 0, 1, 0, null),
+			new UpdateRepostSettingsCommand(id, true, 0, 0, 1, 0, null, false, false),
 			CancellationToken.None);
 
 		storage.Verify(s => s.SettingsExistsAsync(id, userId, It.IsAny<CancellationToken>()), Times.Once);

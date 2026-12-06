@@ -1,5 +1,5 @@
 import {z} from "zod";
-import type {Control, UseFormReturn} from "react-hook-form";
+import {type Control, type Path, type PathValue, type UseFormReturn, useWatch} from "react-hook-form";
 import {
     FormControl,
     FormDescription,
@@ -9,6 +9,7 @@ import {
     FormMessage,
 } from "@/components/ui/form";
 import {Input} from "@/components/ui/input";
+import {Switch} from "@/components/ui/switch";
 
 // Общие поля рандомизации репоста: используются и в настройках канала,
 // и в общих настройках RepostSettings
@@ -18,6 +19,8 @@ export const repostRandomnessShape = {
     repostEveryNth: z.coerce.number().int().min(1, "Минимум 1"),
     skipProbability: z.coerce.number().int().min(0, "Минимум 0").max(100, "Максимум 100"),
     maxRepostsPerDay: z.coerce.number().int().min(1, "Минимум 1").nullable(),
+    dropAuthor: z.boolean(),
+    dropMediaCaptions: z.boolean(),
 };
 
 export const delayRangeCheck = (data: {delayMinSeconds: number; delayMaxSeconds: number}) =>
@@ -26,6 +29,14 @@ export const delayRangeCheck = (data: {delayMinSeconds: number; delayMaxSeconds:
 export const delayRangeError = {
     message: "Максимальная задержка не может быть меньше минимальной",
     path: ["delayMaxSeconds"],
+};
+
+export const captionDropCheck = (data: {dropAuthor: boolean; dropMediaCaptions: boolean}) =>
+    !data.dropMediaCaptions || data.dropAuthor;
+
+export const captionDropError = {
+    message: "Подпись к медиа можно убрать, только если не указывать исходный канал",
+    path: ["dropMediaCaptions"],
 };
 
 export type RepostRandomnessValues = z.infer<z.ZodObject<typeof repostRandomnessShape>>;
@@ -40,9 +51,64 @@ export function RepostRandomnessFields<T extends RepostRandomnessValues>({
     disabled,
 }: RepostRandomnessFieldsProps<T>) {
     const control = form.control as unknown as Control<RepostRandomnessValues>;
+    const dropAuthor = useWatch({control, name: "dropAuthor"});
 
     return (
         <>
+            <FormField
+                control={control}
+                name="dropAuthor"
+                render={({field}) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                        <div>
+                            <FormLabel>Указывать исходный канал</FormLabel>
+                            <FormDescription>
+                                Если выключить, сообщение придёт как обычный пост без пометки «Переслано от»
+                            </FormDescription>
+                        </div>
+                        <FormControl>
+                            <Switch
+                                checked={!field.value}
+                                onCheckedChange={(checked) => {
+                                    field.onChange(!checked);
+                                    if (checked) {
+                                        form.setValue(
+                                            "dropMediaCaptions" as Path<T>,
+                                            false as PathValue<T, Path<T>>,
+                                        );
+                                    }
+                                }}
+                                disabled={disabled}
+                            />
+                        </FormControl>
+                    </FormItem>
+                )}
+            />
+
+            <FormField
+                control={control}
+                name="dropMediaCaptions"
+                render={({field}) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                        <div>
+                            <FormLabel>Сохранять текст (подпись к медиа)</FormLabel>
+                            <FormDescription>
+                                Убирает подпись у фото и видео; чисто текстовые посты пересылаются как есть.
+                                Выключается, только если не указывать исходный канал
+                            </FormDescription>
+                            <FormMessage/>
+                        </div>
+                        <FormControl>
+                            <Switch
+                                checked={!field.value}
+                                onCheckedChange={(checked) => field.onChange(!checked)}
+                                disabled={disabled || !dropAuthor}
+                            />
+                        </FormControl>
+                    </FormItem>
+                )}
+            />
+
             <div className="grid grid-cols-2 gap-3">
                 <FormField
                     control={control}

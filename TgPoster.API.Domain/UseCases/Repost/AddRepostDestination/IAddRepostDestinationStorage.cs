@@ -59,6 +59,8 @@ public interface IAddRepostDestinationStorage
 	/// <param name="repostEveryNth">Репостить каждое N-е сообщение (1 = каждое).</param>
 	/// <param name="skipProbability">Вероятность пропуска репоста (0-100%).</param>
 	/// <param name="maxRepostsPerDay">Максимальное количество репостов в день (null = без лимита).</param>
+	/// <param name="dropAuthor">Пересылать без указания исходного канала</param>
+	/// <param name="dropMediaCaptions">Убирать подпись у медиа</param>
 	/// <param name="ct">Токен отмены.</param>
 	/// <returns>Id созданного destination.</returns>
 	Task<Guid> AddDestinationAsync(
@@ -76,6 +78,8 @@ public interface IAddRepostDestinationStorage
 		int repostEveryNth,
 		int skipProbability,
 		int? maxRepostsPerDay,
+		bool dropAuthor,
+		bool dropMediaCaptions,
 		CancellationToken ct
 	);
 
