@@ -9,6 +9,7 @@ namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
 internal sealed class BotInboxUpdateHandler(
 	BotConversationStateStore stateStore,
+	BotFeedMessageStore feedStore,
 	BotUiClient ui,
 	HomeBotModule homeModule,
 	ChannelBotModule channelModule,
@@ -146,6 +147,7 @@ internal sealed class BotInboxUpdateHandler(
 		CancellationToken ct
 	)
 	{
+		feedStore.Clear(bot.BotId, chatId);
 		var hadActiveInput = stateStore.Clear(bot.BotId, chatId, out var cleared);
 		if (cleared?.PromptMessageId is { } promptId)
 		{
@@ -237,6 +239,14 @@ internal sealed class BotInboxUpdateHandler(
 		{
 			await ui.AnswerCallbackAsync(botClient, callback.Id, "Кнопка устарела", true, ct);
 			return;
+		}
+
+		if (data.Route != BotNavigation.PostsRoute
+		    && feedStore.TryTake(bot.BotId, chat.Id, out var staleFeed)
+		    && staleFeed is not null)
+		{
+			var idsToDelete = staleFeed.GetAllMessageIds().Where(id => id != callback.Message.MessageId);
+			await ui.TryDeleteMessagesAsync(botClient, chat.Id, idsToDelete, ct);
 		}
 
 		var ctx = new BotCallbackContext(botClient, bot, callback, chat.Id, callback.Message.MessageId, data);

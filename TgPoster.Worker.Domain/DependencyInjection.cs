@@ -99,6 +99,7 @@ public static class DependencyInjection
 		services.AddScoped<HangfireNextRunProvider>();
 		services.AddSingleton<PendingBotPostStore>();
 		services.AddSingleton<BotConversationStateStore>();
+		services.AddSingleton<BotFeedMessageStore>();
 		services.AddSingleton<BotMediaGroupBuffer>();
 		services.AddScoped<BotUiClient>();
 		services.AddScoped<HomeBotModule>();

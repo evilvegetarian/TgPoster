@@ -124,6 +124,7 @@ internal sealed class ScheduleQueueBotModule(
 		var encodedId = BotCallbackCodec.EncodeGuid(scheduleId);
 		var keyboard = new InlineKeyboardMarkup([
 			[InlineKeyboardButton.WithCallbackData(postsButtonText, BotNavigation.PostsList(scheduleId, defaultCategory, 0))],
+			[InlineKeyboardButton.WithCallbackData("🖼 Лента с медиа", BotNavigation.PostsFeed(scheduleId, defaultCategory, 0))],
 			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время", BotCallbackCodec.Build(BotNavigation.QueueRoute, "recalc", encodedId))],
 			[InlineKeyboardButton.WithCallbackData("🔀 Перемешать очередь", BotCallbackCodec.Build(BotNavigation.QueueRoute, "shuf", encodedId))],
 			[InlineKeyboardButton.WithCallbackData("🔄 Обновить", BotNavigation.QueueOpen(scheduleId))],

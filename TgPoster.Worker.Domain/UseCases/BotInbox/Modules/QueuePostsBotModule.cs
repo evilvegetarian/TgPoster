@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using Hangfire;
 using Shared.CrossPosting;
 using Shared.Utilities;
@@ -10,10 +12,11 @@ using SenderWorker = TgPoster.Worker.Domain.UseCases.SenderMessageWorker.SenderM
 
 namespace TgPoster.Worker.Domain.UseCases.BotInbox.Modules;
 
-internal sealed class QueuePostsBotModule(
+internal sealed partial class QueuePostsBotModule(
 	IBotInboxStorage storage,
 	InboxBotModule inboxModule,
 	BotConversationStateStore stateStore,
+	BotFeedMessageStore feedStore,
 	IBackgroundJobClient backgroundJobClient,
 	BotUiClient ui,
 	TimeProvider timeProvider
@@ -43,11 +46,15 @@ internal sealed class QueuePostsBotModule(
 
 		var (category, catCode) = ParseCategory(ctx.Data.Arg(1));
 		var page = ctx.Data.TryGetIntArg(2, out var parsedPage) ? Math.Max(0, parsedPage) : 0;
+		var isFeed = string.Equals(ctx.Data.Arg(3), "f", StringComparison.Ordinal);
 
 		switch (ctx.Data.Action)
 		{
 			case "l":
 				await ShowPostsListAsync(ctx, targetId, category, catCode, page, toast: null, ct);
+				return;
+			case "f":
+				await ShowPostFeedAsync(ctx, targetId, category, catCode, page, toast: null, noticeHtml: null, ct);
 				return;
 			case "v":
 				await OpenPostAsync(ctx, targetId, catCode, page, sendMediaPreview: true, toast: null, noticeHtml: null,
@@ -58,43 +65,43 @@ internal sealed class QueuePostsBotModule(
 					ct);
 				return;
 			case "et":
-				await StartEditTextAsync(ctx, targetId, catCode, page, ct);
+				await StartEditTextAsync(ctx, targetId, catCode, page, isFeed, ct);
 				return;
 			case "cta":
-				await ShowClearTextConfirmAsync(ctx, targetId, catCode, page, ct);
+				await ShowClearTextConfirmAsync(ctx, targetId, catCode, page, isFeed, ct);
 				return;
 			case "cto":
-				await HandleClearTextAsync(ctx, targetId, catCode, page, ct);
+				await HandleClearTextAsync(ctx, targetId, category, catCode, page, isFeed, ct);
 				return;
 			case "ed":
-				await StartEditTimeAsync(ctx, targetId, catCode, page, ct);
+				await StartEditTimeAsync(ctx, targetId, catCode, page, isFeed, ct);
 				return;
 			case "ep":
-				await StartEditMediaAsync(ctx, targetId, catCode, page, ct);
+				await StartEditMediaAsync(ctx, targetId, catCode, page, isFeed, ct);
 				return;
 			case "cma":
-				await ShowClearMediaConfirmAsync(ctx, targetId, catCode, page, ct);
+				await ShowClearMediaConfirmAsync(ctx, targetId, catCode, page, isFeed, ct);
 				return;
 			case "cmo":
-				await HandleClearMediaAsync(ctx, targetId, catCode, page, ct);
+				await HandleClearMediaAsync(ctx, targetId, category, catCode, page, isFeed, ct);
 				return;
 			case "ap":
-				await HandleApprovePostAsync(ctx, targetId, catCode, page, ct);
+				await HandleApprovePostAsync(ctx, targetId, category, catCode, page, isFeed, ct);
 				return;
 			case "rs":
-				await HandleRetryToSlotAsync(ctx, targetId, catCode, page, ct);
+				await HandleRetryToSlotAsync(ctx, targetId, category, catCode, page, isFeed, ct);
 				return;
 			case "rn":
-				await HandleRetryNowAsync(ctx, targetId, catCode, page, ct);
+				await HandleRetryNowAsync(ctx, targetId, catCode, page, isFeed, ct);
 				return;
 			case "sn":
-				await HandleSendNowAsync(ctx, targetId, catCode, page, ct);
+				await HandleSendNowAsync(ctx, targetId, catCode, page, isFeed, ct);
 				return;
 			case "da":
-				await ShowDeleteConfirmAsync(ctx, targetId, catCode, page, ct);
+				await ShowDeleteConfirmAsync(ctx, targetId, catCode, page, isFeed, ct);
 				return;
 			case "do":
-				await HandleDeletePostAsync(ctx, targetId, category, catCode, page, ct);
+				await HandleDeletePostAsync(ctx, targetId, category, catCode, page, isFeed, ct);
 				return;
 			default:
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
@@ -395,28 +402,10 @@ internal sealed class QueuePostsBotModule(
 
 		if (stats.AwaitingApprovalCount > 0 || stats.ErrorCount > 0 || category != BotPostListCategory.Planned)
 		{
-			List<InlineKeyboardButton> tabs =
-			[
-				InlineKeyboardButton.WithCallbackData(
-					TabLabel("📋", stats.PlannedCount, category == BotPostListCategory.Planned),
-					BotNavigation.PostsList(scheduleId, "p", 0))
-			];
-
-			if (stats.AwaitingApprovalCount > 0 || category == BotPostListCategory.Moderation)
-			{
-				tabs.Add(InlineKeyboardButton.WithCallbackData(
-					TabLabel("🕒 Мод.", stats.AwaitingApprovalCount, category == BotPostListCategory.Moderation),
-					BotNavigation.PostsList(scheduleId, "m", 0)));
-			}
-
-			if (stats.ErrorCount > 0 || category == BotPostListCategory.Error)
-			{
-				tabs.Add(InlineKeyboardButton.WithCallbackData(
-					TabLabel("⚠️ Ошибки", stats.ErrorCount, category == BotPostListCategory.Error),
-					BotNavigation.PostsList(scheduleId, "e", 0)));
-			}
-
-			rows.Add([.. tabs]);
+			rows.Add(BuildCategoryTabsRow(
+				stats,
+				category,
+				targetCat => BotNavigation.PostsList(scheduleId, targetCat, 0)));
 		}
 
 		for (var i = 0; i < pageData.Items.Count; i++)
@@ -466,14 +455,170 @@ internal sealed class QueuePostsBotModule(
 
 		rows.Add([
 			InlineKeyboardButton.WithCallbackData(
+				"🖼 С медиа",
+				BotNavigation.PostsFeed(scheduleId, catCode, pageData.Page * PageSize)),
+			InlineKeyboardButton.WithCallbackData(
 				"🔄 Обновить",
 				BotNavigation.PostsList(scheduleId, catCode, pageData.Page))
 		]);
 		rows.Add(BotNavigation.NavRow("⬅️ Очередь", BotNavigation.QueueOpen(scheduleId)));
 
+		await CleanupCompanionFeedMessagesAsync(ctx, ct);
 		await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, sb.ToString().TrimEnd(),
 			new InlineKeyboardMarkup(rows), ct);
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, toast, ct: ct);
+	}
+
+	private async Task ShowPostFeedAsync(
+		BotCallbackContext ctx,
+		Guid scheduleId,
+		BotPostListCategory category,
+		string catCode,
+		int index,
+		string? toast,
+		string? noticeHtml,
+		CancellationToken ct
+	)
+	{
+		var details = await storage.GetScheduleDetailsAsync(ctx.Bot.BotId, scheduleId, ct);
+		if (details is null)
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Расписание не найдено", true, ct);
+			return;
+		}
+
+		var now = timeProvider.GetUtcNow();
+		var stats = await storage.GetScheduleQueueStatsAsync(ctx.Bot.BotId, scheduleId, now, ct);
+		var pageData = await storage.GetSchedulePostsPageAsync(
+			ctx.Bot.BotId, scheduleId, category, now, index, pageSize: 1, ct);
+
+		BotPostDetails? post = null;
+		if (pageData.TotalCount > 0 && pageData.Items.Count > 0)
+		{
+			post = await storage.GetPostDetailsAsync(ctx.Bot.BotId, pageData.Items[0].Id, ct);
+			if (post is null)
+			{
+				pageData = await storage.GetSchedulePostsPageAsync(
+					ctx.Bot.BotId, scheduleId, category, now, index, pageSize: 1, ct);
+				if (pageData.TotalCount > 0 && pageData.Items.Count > 0)
+				{
+					post = await storage.GetPostDetailsAsync(ctx.Bot.BotId, pageData.Items[0].Id, ct);
+				}
+			}
+		}
+
+		if (pageData.TotalCount == 0 || pageData.Items.Count == 0)
+		{
+			var (emptyText, emptyKeyboard) = BuildEmptyFeedScreen(
+				details, stats, category, catCode, noticeHtml);
+
+			await CleanupCompanionFeedMessagesAsync(ctx, ct);
+			await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, emptyText, emptyKeyboard, ct);
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, toast, ct: ct);
+			return;
+		}
+
+		if (post is null)
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост уже отправлен или удалён", true, ct);
+			return;
+		}
+
+		var currentIndex = pageData.Page;
+		var totalCount = pageData.TotalCount;
+		var (htmlText, fallbackHtmlText, keyboard) = BuildFeedCard(
+			post, stats, category, catCode, currentIndex, totalCount, previewFailed: false, noticeHtml);
+
+		int newCardId;
+		IReadOnlyList<int> newCompanionIds = [];
+
+		if (post.Media.Count == 0)
+		{
+			var sent = await ui.SendHtmlWithFallbackAsync(
+				ctx.BotClient, ctx.ChatId, htmlText, fallbackHtmlText, keyboard, ct: ct);
+			newCardId = sent.MessageId;
+		}
+		else if (post.Media.Count == 1 && EstimateTelegramPlainLength(htmlText) <= TelegramLimits.CaptionLength)
+		{
+			var singleRes = await ui.TrySendSingleMediaWithCaptionAsync(
+				ctx.BotClient, ctx.ChatId, post.Media[0], htmlText, fallbackHtmlText, keyboard, ct);
+			if (singleRes.Status == MediaCaptionSendStatus.Sent && singleRes.Message is not null)
+			{
+				newCardId = singleRes.Message.MessageId;
+			}
+			else if (singleRes.Status == MediaCaptionSendStatus.CaptionTooLong)
+			{
+				(newCardId, newCompanionIds) = await SendSeparateFeedMediaAndCardAsync(
+					ctx, post, stats, category, catCode, currentIndex, totalCount,
+					htmlText, fallbackHtmlText, keyboard, noticeHtml, ct);
+			}
+			else
+			{
+				(htmlText, fallbackHtmlText, keyboard) = BuildFeedCard(
+					post, stats, category, catCode, currentIndex, totalCount, previewFailed: true, noticeHtml);
+				var sent = await ui.SendHtmlWithFallbackAsync(
+					ctx.BotClient, ctx.ChatId, htmlText, fallbackHtmlText, keyboard, ct: ct);
+				newCardId = sent.MessageId;
+			}
+		}
+		else
+		{
+			(newCardId, newCompanionIds) = await SendSeparateFeedMediaAndCardAsync(
+				ctx, post, stats, category, catCode, currentIndex, totalCount,
+				htmlText, fallbackHtmlText, keyboard, noticeHtml, ct);
+		}
+
+		HashSet<int> newIds = [newCardId, .. newCompanionIds];
+		List<int> toDelete = [];
+		if (feedStore.TryTake(ctx.Bot.BotId, ctx.ChatId, out var oldFeed) && oldFeed is not null)
+		{
+			toDelete.AddRange(oldFeed.GetAllMessageIds());
+		}
+
+		toDelete.Add(ctx.MessageId);
+		await ui.TryDeleteMessagesAsync(ctx.BotClient, ctx.ChatId, toDelete.Where(id => !newIds.Contains(id)), ct);
+		feedStore.Set(ctx.Bot.BotId, ctx.ChatId, newCardId, newCompanionIds);
+
+		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, toast, ct: ct);
+	}
+
+	private async Task<(int CardMessageId, IReadOnlyList<int> CompanionIds)> SendSeparateFeedMediaAndCardAsync(
+		BotCallbackContext ctx,
+		BotPostDetails post,
+		BotScheduleQueueStats stats,
+		BotPostListCategory category,
+		string catCode,
+		int currentIndex,
+		int totalCount,
+		string htmlText,
+		string fallbackHtmlText,
+		InlineKeyboardMarkup keyboard,
+		string? noticeHtml,
+		CancellationToken ct
+	)
+	{
+		var preview = await ui.TrySendMediaPreviewAsync(ctx.BotClient, ctx.ChatId, post.Media, ct);
+		if (!preview.IsSuccess)
+		{
+			(htmlText, fallbackHtmlText, keyboard) = BuildFeedCard(
+				post, stats, category, catCode, currentIndex, totalCount, previewFailed: true, noticeHtml);
+		}
+
+		var sent = await ui.SendHtmlWithFallbackAsync(
+			ctx.BotClient, ctx.ChatId, htmlText, fallbackHtmlText, keyboard, ct: ct);
+		return (sent.MessageId, preview.MessageIds);
+	}
+
+	private async Task CleanupCompanionFeedMessagesAsync(BotCallbackContext ctx, CancellationToken ct)
+	{
+		if (feedStore.TryTake(ctx.Bot.BotId, ctx.ChatId, out var oldFeed) && oldFeed is not null)
+		{
+			await ui.TryDeleteMessagesAsync(
+				ctx.BotClient,
+				ctx.ChatId,
+				oldFeed.GetAllMessageIds().Where(id => id != ctx.MessageId),
+				ct);
+		}
 	}
 
 	private async Task OpenPostAsync(
@@ -497,9 +642,11 @@ internal sealed class QueuePostsBotModule(
 		var previewFailed = false;
 		if (sendMediaPreview && post.Media.Count > 0)
 		{
-			previewFailed = !await ui.TrySendMediaPreviewAsync(ctx.BotClient, ctx.ChatId, post.Media, ct);
+			var preview = await ui.TrySendMediaPreviewAsync(ctx.BotClient, ctx.ChatId, post.Media, ct);
+			previewFailed = !preview.IsSuccess;
 		}
 
+		await CleanupCompanionFeedMessagesAsync(ctx, ct);
 		var (htmlText, fallbackHtmlText, keyboard) = BuildPostCard(post, catCode, page, previewFailed, noticeHtml);
 
 		if (sendMediaPreview && post.Media.Count > 0)
@@ -520,6 +667,7 @@ internal sealed class QueuePostsBotModule(
 		Guid messageId,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -538,14 +686,18 @@ internal sealed class QueuePostsBotModule(
 			BotNavigation.BuildCancelInputKeyboard(),
 			ct: ct);
 
+		var returnCallback = isFeed
+			? BotNavigation.PostsFeed(post.ScheduleId, catCode, page)
+			: BotNavigation.PostCard(messageId, catCode, page);
+
 		stateStore.Set(
 			ctx.Bot.BotId,
 			ctx.ChatId,
 			TextInputKey,
 			post.ScheduleId,
 			prompt.MessageId,
-			BotNavigation.PostCard(messageId, catCode, page),
-			new PostEditPayload(messageId, catCode, page));
+			returnCallback,
+			new PostEditPayload(messageId, catCode, page, isFeed));
 
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
 	}
@@ -555,6 +707,7 @@ internal sealed class QueuePostsBotModule(
 		Guid messageId,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -572,9 +725,13 @@ internal sealed class QueuePostsBotModule(
 			return;
 		}
 
+		var cancelCallback = isFeed
+			? BotNavigation.PostsFeed(post.ScheduleId, catCode, page)
+			: BotNavigation.PostCard(messageId, catCode, page);
+
 		var keyboard = BotNavigation.BuildConfirmKeyboard(
-			PostCallback("cto", messageId, catCode, page),
-			BotNavigation.PostCard(messageId, catCode, page),
+			PostCallback("cto", messageId, catCode, page, isFeed),
+			cancelCallback,
 			"🧹 Да, очистить текст",
 			"⬅️ Отмена");
 
@@ -591,8 +748,10 @@ internal sealed class QueuePostsBotModule(
 	private async Task HandleClearTextAsync(
 		BotCallbackContext ctx,
 		Guid messageId,
+		BotPostListCategory category,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -604,6 +763,17 @@ internal sealed class QueuePostsBotModule(
 			return;
 		}
 
+		if (isFeed)
+		{
+			var post = await storage.GetPostDetailsAsync(ctx.Bot.BotId, messageId, ct);
+			if (post is not null)
+			{
+				await ShowPostFeedAsync(ctx, post.ScheduleId, category, catCode, page, toast: "Текст очищен",
+					noticeHtml: null, ct);
+				return;
+			}
+		}
+
 		await OpenPostAsync(ctx, messageId, catCode, page, sendMediaPreview: false, toast: "Текст очищен",
 			noticeHtml: null, ct);
 	}
@@ -613,6 +783,7 @@ internal sealed class QueuePostsBotModule(
 		Guid messageId,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -638,14 +809,18 @@ internal sealed class QueuePostsBotModule(
 			BotNavigation.BuildCancelInputKeyboard(),
 			ct: ct);
 
+		var returnCallback = isFeed
+			? BotNavigation.PostsFeed(post.ScheduleId, catCode, page)
+			: BotNavigation.PostCard(messageId, catCode, page);
+
 		stateStore.Set(
 			ctx.Bot.BotId,
 			ctx.ChatId,
 			TimeInputKey,
 			post.ScheduleId,
 			prompt.MessageId,
-			BotNavigation.PostCard(messageId, catCode, page),
-			new PostEditPayload(messageId, catCode, page));
+			returnCallback,
+			new PostEditPayload(messageId, catCode, page, isFeed));
 
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
 	}
@@ -655,6 +830,7 @@ internal sealed class QueuePostsBotModule(
 		Guid messageId,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -673,14 +849,18 @@ internal sealed class QueuePostsBotModule(
 			BotNavigation.BuildCancelInputKeyboard(),
 			ct: ct);
 
+		var returnCallback = isFeed
+			? BotNavigation.PostsFeed(post.ScheduleId, catCode, page)
+			: BotNavigation.PostCard(messageId, catCode, page);
+
 		stateStore.Set(
 			ctx.Bot.BotId,
 			ctx.ChatId,
 			MediaInputKey,
 			post.ScheduleId,
 			prompt.MessageId,
-			BotNavigation.PostCard(messageId, catCode, page),
-			new PostEditPayload(messageId, catCode, page));
+			returnCallback,
+			new PostEditPayload(messageId, catCode, page, isFeed));
 
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
 	}
@@ -690,6 +870,7 @@ internal sealed class QueuePostsBotModule(
 		Guid messageId,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -707,9 +888,13 @@ internal sealed class QueuePostsBotModule(
 			return;
 		}
 
+		var cancelCallback = isFeed
+			? BotNavigation.PostsFeed(post.ScheduleId, catCode, page)
+			: BotNavigation.PostCard(messageId, catCode, page);
+
 		var keyboard = BotNavigation.BuildConfirmKeyboard(
-			PostCallback("cmo", messageId, catCode, page),
-			BotNavigation.PostCard(messageId, catCode, page),
+			PostCallback("cmo", messageId, catCode, page, isFeed),
+			cancelCallback,
 			"🗑 Да, убрать медиа",
 			"⬅️ Отмена");
 
@@ -726,8 +911,10 @@ internal sealed class QueuePostsBotModule(
 	private async Task HandleClearMediaAsync(
 		BotCallbackContext ctx,
 		Guid messageId,
+		BotPostListCategory category,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -739,6 +926,17 @@ internal sealed class QueuePostsBotModule(
 			return;
 		}
 
+		if (isFeed)
+		{
+			var post = await storage.GetPostDetailsAsync(ctx.Bot.BotId, messageId, ct);
+			if (post is not null)
+			{
+				await ShowPostFeedAsync(ctx, post.ScheduleId, category, catCode, page, toast: "Медиа удалены",
+					noticeHtml: null, ct);
+				return;
+			}
+		}
+
 		await OpenPostAsync(ctx, messageId, catCode, page, sendMediaPreview: false, toast: "Медиа удалены",
 			noticeHtml: null, ct);
 	}
@@ -746,8 +944,10 @@ internal sealed class QueuePostsBotModule(
 	private async Task HandleApprovePostAsync(
 		BotCallbackContext ctx,
 		Guid messageId,
+		BotPostListCategory category,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -822,6 +1022,13 @@ internal sealed class QueuePostsBotModule(
 					notice = "✅ Пост одобрен и готов к отправке.";
 				}
 
+				if (isFeed)
+				{
+					await ShowPostFeedAsync(ctx, initial.ScheduleId, category, catCode, page,
+						toast: "Пост одобрен", noticeHtml: notice, ct);
+					return;
+				}
+
 				await OpenPostAsync(ctx, messageId, catCode, page, sendMediaPreview: false, toast: "Пост одобрен",
 					noticeHtml: notice, ct);
 				return;
@@ -832,8 +1039,10 @@ internal sealed class QueuePostsBotModule(
 	private async Task HandleRetryToSlotAsync(
 		BotCallbackContext ctx,
 		Guid messageId,
+		BotPostListCategory category,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -895,6 +1104,13 @@ internal sealed class QueuePostsBotModule(
 				var formatted = BotScheduleTimeHelper.FormatLocalDateTime(
 					outcome.NewTime!.Value, outcome.TimeZoneId);
 				var notice = $"✅ Пост возвращён в очередь на {BotUiClient.Html(formatted)}.";
+				if (isFeed)
+				{
+					await ShowPostFeedAsync(ctx, initial.ScheduleId, category, catCode, page,
+						toast: "Пост возвращён в очередь", noticeHtml: notice, ct);
+					return;
+				}
+
 				await OpenPostAsync(ctx, messageId, catCode == "e" ? "p" : catCode, 0,
 					sendMediaPreview: false, toast: "Пост возвращён в очередь", noticeHtml: notice, ct);
 				return;
@@ -907,6 +1123,7 @@ internal sealed class QueuePostsBotModule(
 		Guid messageId,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -935,14 +1152,17 @@ internal sealed class QueuePostsBotModule(
 		}
 
 		backgroundJobClient.Enqueue<SenderWorker>(w => w.SendMessageAsync(messageId));
+		if (isFeed)
+		{
+			await CleanupCompanionFeedMessagesAsync(ctx, ct);
+		}
+
 		await ui.EditHtmlAsync(
 			ctx.BotClient,
 			ctx.ChatId,
 			ctx.MessageId,
 			"⚡ Пост отправляется повторно…",
-			new InlineKeyboardMarkup([
-				BotNavigation.NavRow("⬅️ К списку", BotNavigation.PostsList(post.ScheduleId, catCode, page))
-			]),
+			BuildAfterSendKeyboard(post, catCode, page, isFeed),
 			ct);
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост отправляется", ct: ct);
 	}
@@ -952,6 +1172,7 @@ internal sealed class QueuePostsBotModule(
 		Guid messageId,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -974,10 +1195,13 @@ internal sealed class QueuePostsBotModule(
 		}
 
 		backgroundJobClient.Enqueue<SenderWorker>(w => w.SendMessageAsync(messageId));
+		if (isFeed)
+		{
+			await CleanupCompanionFeedMessagesAsync(ctx, ct);
+		}
+
 		var markup = post is not null
-			? new InlineKeyboardMarkup([
-				BotNavigation.NavRow("⬅️ К списку", BotNavigation.PostsList(post.ScheduleId, catCode, page))
-			])
+			? BuildAfterSendKeyboard(post, catCode, page, isFeed)
 			: null;
 
 		await ui.EditHtmlAsync(
@@ -995,6 +1219,7 @@ internal sealed class QueuePostsBotModule(
 		Guid messageId,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -1006,9 +1231,13 @@ internal sealed class QueuePostsBotModule(
 		}
 
 		var localTime = BotScheduleTimeHelper.FormatLocalDateTime(post.TimePosting, post.TimeZoneId);
+		var cancelCallback = isFeed
+			? BotNavigation.PostsFeed(post.ScheduleId, catCode, page)
+			: BotNavigation.PostCard(messageId, catCode, page);
+
 		var keyboard = BotNavigation.BuildConfirmKeyboard(
-			PostCallback("do", messageId, catCode, page),
-			BotNavigation.PostCard(messageId, catCode, page),
+			PostCallback("do", messageId, catCode, page, isFeed),
+			cancelCallback,
 			"🗑 Да, удалить",
 			"⬅️ Отмена");
 
@@ -1028,6 +1257,7 @@ internal sealed class QueuePostsBotModule(
 		BotPostListCategory category,
 		string catCode,
 		int page,
+		bool isFeed,
 		CancellationToken ct
 	)
 	{
@@ -1045,6 +1275,13 @@ internal sealed class QueuePostsBotModule(
 			return;
 		}
 
+		if (isFeed)
+		{
+			await ShowPostFeedAsync(ctx, post.ScheduleId, category, catCode, page, toast: "Пост удалён",
+				noticeHtml: null, ct);
+			return;
+		}
+
 		await ShowPostsListAsync(ctx, post.ScheduleId, category, catCode, page, toast: "Пост удалён", ct);
 	}
 
@@ -1054,6 +1291,148 @@ internal sealed class QueuePostsBotModule(
 		int page,
 		bool previewFailed,
 		string? noticeHtml = null
+	)
+	{
+		var title = $"📄 <b>Пост — {BotUiClient.Html(post.ScheduleName)}</b>";
+		var (htmlText, fallbackHtmlText) = BuildPostCardText(post, title, previewFailed, noticeHtml);
+
+		List<InlineKeyboardButton[]> rows = [];
+		if (post.IsEditable)
+		{
+			BuildEditableActionRows(rows, post, catCode, page, isFeed: false, previewFailed);
+		}
+
+		rows.Add(BotNavigation.NavRow("⬅️ К списку", BotNavigation.PostsList(post.ScheduleId, catCode, page)));
+		return (htmlText, fallbackHtmlText, new InlineKeyboardMarkup(rows));
+	}
+
+	private static (string HtmlText, string FallbackHtmlText, InlineKeyboardMarkup Keyboard) BuildFeedCard(
+		BotPostDetails post,
+		BotScheduleQueueStats stats,
+		BotPostListCategory category,
+		string catCode,
+		int index,
+		int totalCount,
+		bool previewFailed,
+		string? noticeHtml
+	)
+	{
+		var title = $"📄 <b>Пост {index + 1}/{totalCount} — {BotUiClient.Html(post.ScheduleName)}</b>";
+		var (htmlText, fallbackHtmlText) = BuildPostCardText(post, title, previewFailed, noticeHtml);
+
+		List<InlineKeyboardButton[]> rows = [];
+		if (totalCount > 1)
+		{
+			List<InlineKeyboardButton> pager = [];
+			if (index > 0)
+			{
+				pager.Add(InlineKeyboardButton.WithCallbackData(
+					"◀️",
+					BotNavigation.PostsFeed(post.ScheduleId, catCode, index - 1)));
+			}
+
+			pager.Add(InlineKeyboardButton.WithCallbackData(
+				$"{index + 1}/{totalCount}",
+				BotCallbackCodec.Noop));
+
+			if (index < totalCount - 1)
+			{
+				pager.Add(InlineKeyboardButton.WithCallbackData(
+					"▶️",
+					BotNavigation.PostsFeed(post.ScheduleId, catCode, index + 1)));
+			}
+
+			rows.Add([.. pager]);
+		}
+
+		if (stats.AwaitingApprovalCount > 0 || stats.ErrorCount > 0 || category != BotPostListCategory.Planned)
+		{
+			rows.Add(BuildCategoryTabsRow(
+				stats,
+				category,
+				targetCat => BotNavigation.PostsFeed(post.ScheduleId, targetCat, 0)));
+		}
+
+		if (post.IsEditable)
+		{
+			BuildEditableActionRows(rows, post, catCode, index, isFeed: true, previewFailed);
+		}
+
+		rows.Add([
+			InlineKeyboardButton.WithCallbackData(
+				"📋 Списком",
+				BotNavigation.PostsList(post.ScheduleId, catCode, index / PageSize)),
+			InlineKeyboardButton.WithCallbackData(
+				"🔄 Обновить",
+				BotNavigation.PostsFeed(post.ScheduleId, catCode, index))
+		]);
+		rows.Add(BotNavigation.NavRow("⬅️ Очередь", BotNavigation.QueueOpen(post.ScheduleId)));
+
+		return (htmlText, fallbackHtmlText, new InlineKeyboardMarkup(rows));
+	}
+
+	private static (string HtmlText, InlineKeyboardMarkup Keyboard) BuildEmptyFeedScreen(
+		BotScheduleDetails details,
+		BotScheduleQueueStats stats,
+		BotPostListCategory category,
+		string catCode,
+		string? noticeHtml
+	)
+	{
+		var sb = new StringBuilder();
+		var titlePrefix = category switch
+		{
+			BotPostListCategory.Planned => "🖼 <b>Лента постов",
+			BotPostListCategory.Moderation => "🕒 <b>На модерации",
+			BotPostListCategory.Error => "⚠️ <b>Посты с ошибкой",
+			_ => "🖼 <b>Лента постов"
+		};
+
+		sb.Append(titlePrefix)
+			.Append(" — ")
+			.Append(BotUiClient.Html(details.Name))
+			.AppendLine("</b>");
+		sb.AppendLine();
+		sb.Append(category switch
+		{
+			BotPostListCategory.Planned => "В очереди пока нет запланированных постов.",
+			BotPostListCategory.Moderation => "Нет постов, ожидающих модерации.",
+			BotPostListCategory.Error => "Нет постов с ошибкой отправки.",
+			_ => "Постов не найдено."
+		});
+
+		if (!string.IsNullOrWhiteSpace(noticeHtml))
+		{
+			sb.AppendLine().AppendLine().Append(noticeHtml);
+		}
+
+		List<InlineKeyboardButton[]> rows = [];
+		if (stats.AwaitingApprovalCount > 0 || stats.ErrorCount > 0 || category != BotPostListCategory.Planned)
+		{
+			rows.Add(BuildCategoryTabsRow(
+				stats,
+				category,
+				targetCat => BotNavigation.PostsFeed(details.Id, targetCat, 0)));
+		}
+
+		rows.Add([
+			InlineKeyboardButton.WithCallbackData(
+				"📋 Списком",
+				BotNavigation.PostsList(details.Id, catCode, 0)),
+			InlineKeyboardButton.WithCallbackData(
+				"🔄 Обновить",
+				BotNavigation.PostsFeed(details.Id, catCode, 0))
+		]);
+		rows.Add(BotNavigation.NavRow("⬅️ Очередь", BotNavigation.QueueOpen(details.Id)));
+
+		return (sb.ToString().TrimEnd(), new InlineKeyboardMarkup(rows));
+	}
+
+	private static (string HtmlText, string FallbackHtmlText) BuildPostCardText(
+		BotPostDetails post,
+		string titleHtml,
+		bool previewFailed,
+		string? noticeHtml
 	)
 	{
 		var stateLabel = post.State switch
@@ -1070,9 +1449,8 @@ internal sealed class QueuePostsBotModule(
 		var mediaSummary = FormatMediaSummary(post.Media);
 
 		var header = new StringBuilder();
-		header.Append("📄 <b>Пост — ")
-			.Append(BotUiClient.Html(post.ScheduleName))
-			.Append("</b> (<code>")
+		header.Append(titleHtml)
+			.Append(" (<code>")
 			.Append(BotUiClient.Html(post.ChannelName))
 			.AppendLine("</code>)");
 		header.Append("Статус: ").AppendLine(stateLabel);
@@ -1128,117 +1506,177 @@ internal sealed class QueuePostsBotModule(
 			fallbackBody = primaryBody;
 		}
 
-		var htmlText = header + primaryBody + footer;
-		var fallbackHtmlText = header + fallbackBody + footer;
+		return (header + primaryBody + footer, header + fallbackBody + footer);
+	}
 
-		List<InlineKeyboardButton[]> rows = [];
-		if (post.IsEditable)
+	private static void BuildEditableActionRows(
+		List<InlineKeyboardButton[]> rows,
+		BotPostDetails post,
+		string catCode,
+		int page,
+		bool isFeed,
+		bool previewFailed
+	)
+	{
+		var hasText = !string.IsNullOrWhiteSpace(post.TextMessage);
+		var hasMedia = post.Media.Count > 0;
+
+		List<InlineKeyboardButton> textRow =
+		[
+			InlineKeyboardButton.WithCallbackData(
+				"✏️ Изменить текст",
+				PostCallback("et", post.Id, catCode, page, isFeed))
+		];
+		if (hasText && hasMedia)
 		{
-			var hasText = !string.IsNullOrWhiteSpace(post.TextMessage);
-			var hasMedia = post.Media.Count > 0;
-
-			List<InlineKeyboardButton> textRow =
-			[
-				InlineKeyboardButton.WithCallbackData(
-					"✏️ Изменить текст",
-					PostCallback("et", post.Id, catCode, page))
-			];
-			if (hasText && hasMedia)
-			{
-				textRow.Add(InlineKeyboardButton.WithCallbackData(
-					"🧹 Очистить текст",
-					PostCallback("cta", post.Id, catCode, page)));
-			}
-
-			rows.Add([.. textRow]);
-
-			List<InlineKeyboardButton> mediaRow =
-			[
-				InlineKeyboardButton.WithCallbackData(
-					"🖼 Заменить медиа",
-					PostCallback("ep", post.Id, catCode, page))
-			];
-			if (hasMedia && hasText)
-			{
-				mediaRow.Add(InlineKeyboardButton.WithCallbackData(
-					"🗑 Убрать медиа",
-					PostCallback("cma", post.Id, catCode, page)));
-			}
-
-			rows.Add([.. mediaRow]);
-
-			List<InlineKeyboardButton> timeRow =
-			[
-				InlineKeyboardButton.WithCallbackData(
-					"🕒 Изменить время",
-					PostCallback("ed", post.Id, catCode, page))
-			];
-			if (hasMedia)
-			{
-				timeRow.Add(InlineKeyboardButton.WithCallbackData(
-					"👁 Показать медиа",
-					BotNavigation.PostView(post.Id, catCode, page)));
-			}
-
-			rows.Add([.. timeRow]);
-
-			switch (post.State)
-			{
-				case BotPostState.AwaitingApproval:
-					rows.Add([
-						InlineKeyboardButton.WithCallbackData(
-							"✅ Одобрить",
-							PostCallback("ap", post.Id, catCode, page)),
-						InlineKeyboardButton.WithCallbackData(
-							"🗑 Удалить",
-							PostCallback("da", post.Id, catCode, page))
-					]);
-					break;
-				case BotPostState.Error:
-				{
-					List<InlineKeyboardButton> retryRow =
-					[
-						InlineKeyboardButton.WithCallbackData(
-							"🔁 В ближайший слот",
-							PostCallback("rs", post.Id, catCode, page))
-					];
-					if (post.ScheduleIsActive)
-					{
-						retryRow.Add(InlineKeyboardButton.WithCallbackData(
-							"⚡ Отправить сейчас",
-							PostCallback("rn", post.Id, catCode, page)));
-					}
-
-					rows.Add([.. retryRow]);
-					rows.Add([
-						InlineKeyboardButton.WithCallbackData(
-							"🗑 Удалить",
-							PostCallback("da", post.Id, catCode, page))
-					]);
-					break;
-				}
-				default:
-				{
-					List<InlineKeyboardButton> actionRow = [];
-					if (post.State == BotPostState.Planned && post.ScheduleIsActive)
-					{
-						actionRow.Add(InlineKeyboardButton.WithCallbackData(
-							"⚡ Опубликовать сейчас",
-							PostCallback("sn", post.Id, catCode, page)));
-					}
-
-					actionRow.Add(InlineKeyboardButton.WithCallbackData(
-						"🗑 Удалить",
-						PostCallback("da", post.Id, catCode, page)));
-					rows.Add([.. actionRow]);
-					break;
-				}
-			}
+			textRow.Add(InlineKeyboardButton.WithCallbackData(
+				"🧹 Очистить текст",
+				PostCallback("cta", post.Id, catCode, page, isFeed)));
 		}
 
-		rows.Add(BotNavigation.NavRow("⬅️ К списку", BotNavigation.PostsList(post.ScheduleId, catCode, page)));
-		return (htmlText, fallbackHtmlText, new InlineKeyboardMarkup(rows));
+		rows.Add([.. textRow]);
+
+		List<InlineKeyboardButton> mediaRow =
+		[
+			InlineKeyboardButton.WithCallbackData(
+				"🖼 Заменить медиа",
+				PostCallback("ep", post.Id, catCode, page, isFeed))
+		];
+		if (hasMedia && hasText)
+		{
+			mediaRow.Add(InlineKeyboardButton.WithCallbackData(
+				"🗑 Убрать медиа",
+				PostCallback("cma", post.Id, catCode, page, isFeed)));
+		}
+
+		rows.Add([.. mediaRow]);
+
+		List<InlineKeyboardButton> timeRow =
+		[
+			InlineKeyboardButton.WithCallbackData(
+				"🕒 Изменить время",
+				PostCallback("ed", post.Id, catCode, page, isFeed))
+		];
+		if (!isFeed && hasMedia)
+		{
+			timeRow.Add(InlineKeyboardButton.WithCallbackData(
+				"👁 Показать медиа",
+				BotNavigation.PostView(post.Id, catCode, page)));
+		}
+		else if (isFeed && previewFailed && hasMedia)
+		{
+			timeRow.Add(InlineKeyboardButton.WithCallbackData(
+				"🔄 Показать медиа",
+				BotNavigation.PostsFeed(post.ScheduleId, catCode, page)));
+		}
+
+		rows.Add([.. timeRow]);
+
+		switch (post.State)
+		{
+			case BotPostState.AwaitingApproval:
+				rows.Add([
+					InlineKeyboardButton.WithCallbackData(
+						"✅ Одобрить",
+						PostCallback("ap", post.Id, catCode, page, isFeed)),
+					InlineKeyboardButton.WithCallbackData(
+						"🗑 Удалить",
+						PostCallback("da", post.Id, catCode, page, isFeed))
+				]);
+				break;
+			case BotPostState.Error:
+			{
+				List<InlineKeyboardButton> retryRow =
+				[
+					InlineKeyboardButton.WithCallbackData(
+						"🔁 В ближайший слот",
+						PostCallback("rs", post.Id, catCode, page, isFeed))
+				];
+				if (post.ScheduleIsActive)
+				{
+					retryRow.Add(InlineKeyboardButton.WithCallbackData(
+						"⚡ Отправить сейчас",
+						PostCallback("rn", post.Id, catCode, page, isFeed)));
+				}
+
+				rows.Add([.. retryRow]);
+				rows.Add([
+					InlineKeyboardButton.WithCallbackData(
+						"🗑 Удалить",
+						PostCallback("da", post.Id, catCode, page, isFeed))
+				]);
+				break;
+			}
+			default:
+			{
+				List<InlineKeyboardButton> actionRow = [];
+				if (post.State == BotPostState.Planned && post.ScheduleIsActive)
+				{
+					actionRow.Add(InlineKeyboardButton.WithCallbackData(
+						"⚡ Опубликовать сейчас",
+						PostCallback("sn", post.Id, catCode, page, isFeed)));
+				}
+
+				actionRow.Add(InlineKeyboardButton.WithCallbackData(
+					"🗑 Удалить",
+					PostCallback("da", post.Id, catCode, page, isFeed)));
+				rows.Add([.. actionRow]);
+				break;
+			}
+		}
 	}
+
+	private static InlineKeyboardButton[] BuildCategoryTabsRow(
+		BotScheduleQueueStats stats,
+		BotPostListCategory category,
+		Func<string, string> callbackFactory
+	)
+	{
+		List<InlineKeyboardButton> tabs =
+		[
+			InlineKeyboardButton.WithCallbackData(
+				TabLabel("📋", stats.PlannedCount, category == BotPostListCategory.Planned),
+				callbackFactory("p"))
+		];
+
+		if (stats.AwaitingApprovalCount > 0 || category == BotPostListCategory.Moderation)
+		{
+			tabs.Add(InlineKeyboardButton.WithCallbackData(
+				TabLabel("🕒 Мод.", stats.AwaitingApprovalCount, category == BotPostListCategory.Moderation),
+				callbackFactory("m")));
+		}
+
+		if (stats.ErrorCount > 0 || category == BotPostListCategory.Error)
+		{
+			tabs.Add(InlineKeyboardButton.WithCallbackData(
+				TabLabel("⚠️ Ошибки", stats.ErrorCount, category == BotPostListCategory.Error),
+				callbackFactory("e")));
+		}
+
+		return [.. tabs];
+	}
+
+	private static InlineKeyboardMarkup BuildAfterSendKeyboard(
+		BotPostDetails post,
+		string catCode,
+		int page,
+		bool isFeed
+	) =>
+		isFeed
+			? new InlineKeyboardMarkup([
+				[
+					InlineKeyboardButton.WithCallbackData(
+						"▶️ Следующий пост",
+						BotNavigation.PostsFeed(post.ScheduleId, catCode, page)),
+					InlineKeyboardButton.WithCallbackData(
+						"📋 К списку",
+						BotNavigation.PostsList(post.ScheduleId, catCode, page / PageSize))
+				],
+				BotNavigation.NavRow("⬅️ Очередь", BotNavigation.QueueOpen(post.ScheduleId))
+			])
+			: new InlineKeyboardMarkup([
+				BotNavigation.NavRow("⬅️ К списку", BotNavigation.PostsList(post.ScheduleId, catCode, page))
+			]);
 
 	private InlineKeyboardMarkup BuildPostResultKeyboard(
 		PostEditPayload payload,
@@ -1246,6 +1684,20 @@ internal sealed class QueuePostsBotModule(
 		bool openWithPreview
 	)
 	{
+		if (payload.IsFeed && scheduleId is { } feedScheduleId)
+		{
+			return new InlineKeyboardMarkup([
+				[
+					InlineKeyboardButton.WithCallbackData(
+						"🖼 К ленте",
+						BotNavigation.PostsFeed(feedScheduleId, payload.CategoryCode, payload.Page)),
+					InlineKeyboardButton.WithCallbackData(
+						"📋 К списку",
+						BotNavigation.PostsList(feedScheduleId, payload.CategoryCode, payload.Page / PageSize))
+				]
+			]);
+		}
+
 		var postCallback = openWithPreview
 			? BotNavigation.PostView(payload.MessageId, payload.CategoryCode, payload.Page)
 			: BotNavigation.PostCard(payload.MessageId, payload.CategoryCode, payload.Page);
@@ -1309,13 +1761,27 @@ internal sealed class QueuePostsBotModule(
 		}
 	}
 
-	private static string PostCallback(string action, Guid messageId, string catCode, int page) =>
-		BotCallbackCodec.Build(
-			BotNavigation.PostsRoute,
-			action,
-			BotCallbackCodec.EncodeGuid(messageId),
-			catCode,
-			page.ToString(CultureInfo.InvariantCulture));
+	private static string PostCallback(
+		string action,
+		Guid messageId,
+		string catCode,
+		int page,
+		bool isFeed = false
+	) =>
+		isFeed
+			? BotCallbackCodec.Build(
+				BotNavigation.PostsRoute,
+				action,
+				BotCallbackCodec.EncodeGuid(messageId),
+				catCode,
+				page.ToString(CultureInfo.InvariantCulture),
+				"f")
+			: BotCallbackCodec.Build(
+				BotNavigation.PostsRoute,
+				action,
+				BotCallbackCodec.EncodeGuid(messageId),
+				catCode,
+				page.ToString(CultureInfo.InvariantCulture));
 
 	private static (BotPostListCategory Category, string Code) ParseCategory(string? raw) => raw switch
 	{
@@ -1402,7 +1868,13 @@ internal sealed class QueuePostsBotModule(
 		return string.Concat(singleLine.AsSpan(0, maxLength - 1), "…");
 	}
 
-	private sealed record PostEditPayload(Guid MessageId, string CategoryCode, int Page);
+	private static int EstimateTelegramPlainLength(string html) =>
+		WebUtility.HtmlDecode(HtmlTagRegex().Replace(html, string.Empty)).Length;
+
+	[GeneratedRegex("<[^<>]*>")]
+	private static partial Regex HtmlTagRegex();
+
+	private sealed record PostEditPayload(Guid MessageId, string CategoryCode, int Page, bool IsFeed = false);
 
 	private enum SlotActionStatus
 	{

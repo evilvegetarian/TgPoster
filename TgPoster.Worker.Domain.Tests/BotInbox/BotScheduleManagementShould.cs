@@ -59,6 +59,7 @@ public sealed class BotScheduleManagementShould
 		var timePostingService = new TimePostingService();
 		var pendingStore = new PendingBotPostStore(fakeTime);
 		stateStore = new BotConversationStateStore(fakeTime);
+		var feedStore = new BotFeedMessageStore(fakeTime);
 
 		storage.Setup(s => s.GetAllBotSchedulesAsync(botId, It.IsAny<CancellationToken>()))
 			.ReturnsAsync(() => [.. allSchedules]);
@@ -174,6 +175,7 @@ public sealed class BotScheduleManagementShould
 
 		sut = new BotInboxUpdateHandler(
 			stateStore,
+			feedStore,
 			ui,
 			homeModule,
 			channelModule,

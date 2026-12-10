@@ -52,6 +52,7 @@ public sealed class BotInboxUpdateHandlerShould
 		var timePostingService = new TimePostingService();
 		pendingStore = new PendingBotPostStore(fakeTime);
 		stateStore = new BotConversationStateStore(fakeTime);
+		var feedStore = new BotFeedMessageStore(fakeTime);
 
 		scheduleTimes = new Dictionary<DayOfWeek, List<TimeOnly>>
 		{
@@ -140,6 +141,7 @@ public sealed class BotInboxUpdateHandlerShould
 
 		sut = new BotInboxUpdateHandler(
 			stateStore,
+			feedStore,
 			ui,
 			homeModule,
 			channelModule,

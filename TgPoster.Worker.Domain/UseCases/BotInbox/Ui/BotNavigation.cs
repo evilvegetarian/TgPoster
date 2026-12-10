@@ -47,6 +47,13 @@ internal static class BotNavigation
 			BotCallbackCodec.EncodeGuid(scheduleId),
 			category,
 			page.ToString(CultureInfo.InvariantCulture));
+	public static string PostsFeed(Guid scheduleId, string category = "p", int index = 0) =>
+		BotCallbackCodec.Build(
+			PostsRoute,
+			"f",
+			BotCallbackCodec.EncodeGuid(scheduleId),
+			category,
+			index.ToString(CultureInfo.InvariantCulture));
 	public static string PostView(Guid messageId, string category = "p", int page = 0) =>
 		BotCallbackCodec.Build(
 			PostsRoute,

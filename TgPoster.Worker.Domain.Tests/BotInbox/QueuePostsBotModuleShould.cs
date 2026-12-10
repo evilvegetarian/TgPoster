@@ -40,6 +40,7 @@ public sealed class QueuePostsBotModuleShould
 	private readonly List<SendPhotoRequest> sentPhotos = [];
 	private readonly List<SendVideoRequest> sentVideos = [];
 	private readonly List<SendMediaGroupRequest> sentMediaGroups = [];
+	private readonly List<DeleteMessageRequest> deletedMessages = [];
 
 	private BotScheduleDetails scheduleDetails;
 	private BotScheduleQueueStats queueStats;
@@ -70,6 +71,7 @@ public sealed class QueuePostsBotModuleShould
 		var timePostingService = new TimePostingService();
 		var pendingStore = new PendingBotPostStore(fakeTime);
 		stateStore = new BotConversationStateStore(fakeTime);
+		var feedStore = new BotFeedMessageStore(fakeTime);
 
 		SetupStorage();
 		SetupBotClient();
@@ -86,10 +88,11 @@ public sealed class QueuePostsBotModuleShould
 		var signatureModule = new ScheduleSignatureBotModule(storage.Object, stateStore, ui);
 		var reactionsModule = new ScheduleReactionsBotModule(storage.Object, ui);
 		var postsModule = new QueuePostsBotModule(
-			storage.Object, inboxModule, stateStore, jobs.Object, ui, fakeTime);
+			storage.Object, inboxModule, stateStore, feedStore, jobs.Object, ui, fakeTime);
 
 		sut = new BotInboxUpdateHandler(
 			stateStore,
+			feedStore,
 			ui,
 			homeModule,
 			channelModule,
@@ -485,6 +488,209 @@ public sealed class QueuePostsBotModuleShould
 		editedMessages[0].Text.ShouldNotContain("<b>битый тег");
 	}
 
+	[Fact]
+	public async Task OpenMediaFeedFromQueueAndList_NavigateCarouselAndDeletePreviousMessages()
+	{
+		var post1Id = Guid.NewGuid();
+		var post2Id = Guid.NewGuid();
+		var post3Id = Guid.NewGuid();
+		posts.Add(new StoredPost(
+			post1Id,
+			FixedNow.AddHours(1),
+			"Пост с фото",
+			BotPostState.Planned,
+			null,
+			[new BotPostMediaView("photo-feed-1", "image/jpeg", false)]));
+		posts.Add(new StoredPost(
+			post2Id,
+			FixedNow.AddHours(2),
+			"Пост с альбомом",
+			BotPostState.Planned,
+			null,
+			[
+				new BotPostMediaView("album-photo-1", "image/jpeg", false),
+				new BotPostMediaView("album-video-1", "video/mp4", true)
+			]));
+		posts.Add(new StoredPost(
+			post3Id,
+			FixedNow.AddHours(3),
+			"Только текст",
+			BotPostState.Planned,
+			null,
+			[]));
+
+		await SendCallback(BotNavigation.QueueOpen(scheduleId), messageId: 10);
+		var queueButtons = AllButtons(editedMessages.Last().ReplyMarkup as InlineKeyboardMarkup);
+		var openFeedBtn = queueButtons.First(b => b.Text == "🖼 Лента с медиа");
+
+		await SendCallback(openFeedBtn.CallbackData!, messageId: 10);
+
+		sentPhotos.Count.ShouldBe(1);
+		var photo1Req = sentPhotos[0];
+		photo1Req.Caption.ShouldNotBeNull();
+		photo1Req.Caption.ShouldContain("Пост 1/3");
+		photo1Req.Caption.ShouldContain("Пост с фото");
+		var feed1Buttons = AllButtons(photo1Req.ReplyMarkup as InlineKeyboardMarkup);
+		feed1Buttons.ShouldNotContain(b => b.Text == "👁 Показать медиа");
+		feed1Buttons.ShouldContain(b => b.Text == "1/3");
+		feed1Buttons.ShouldContain(b => b.Text == "📋 Списком");
+		deletedMessages.Select(d => d.MessageId).ShouldContain(10);
+
+		var nextBtn1 = feed1Buttons.First(b => b.Text == "▶️");
+		await SendCallback(nextBtn1.CallbackData!, messageId: 601);
+
+		sentMediaGroups.Count.ShouldBe(1);
+		sentMediaGroups[0].Media.Count().ShouldBe(2);
+		var feed2Msg = sentMessages.Last();
+		feed2Msg.Text.ShouldContain("Пост 2/3");
+		feed2Msg.Text.ShouldContain("Пост с альбомом");
+		deletedMessages.Select(d => d.MessageId).ShouldContain(601);
+
+		var feed2Buttons = AllButtons(feed2Msg.ReplyMarkup as InlineKeyboardMarkup);
+		var nextBtn2 = feed2Buttons.First(b => b.Text == "▶️");
+		await SendCallback(nextBtn2.CallbackData!, messageId: 501);
+
+		var feed3Msg = sentMessages.Last();
+		feed3Msg.Text.ShouldContain("Пост 3/3");
+		feed3Msg.Text.ShouldContain("Только текст");
+		deletedMessages.Select(d => d.MessageId).ShouldContain(800);
+		deletedMessages.Select(d => d.MessageId).ShouldContain(801);
+		deletedMessages.Select(d => d.MessageId).ShouldContain(501);
+
+		var toListBtn = AllButtons(feed3Msg.ReplyMarkup as InlineKeyboardMarkup).First(b => b.Text == "📋 Списком");
+		await SendCallback(toListBtn.CallbackData!, messageId: 502);
+
+		editedMessages.Last().Text.ShouldContain("Очередь постов");
+		var listButtons = AllButtons(editedMessages.Last().ReplyMarkup as InlineKeyboardMarkup);
+		var fromListToFeedBtn = listButtons.First(b => b.Text == "🖼 С медиа");
+		fromListToFeedBtn.CallbackData.ShouldBe(BotNavigation.PostsFeed(scheduleId, "p", 0));
+	}
+
+	[Fact]
+	public async Task MediaFeed_SinglePhotoWithLongText_SendsMediaAndSeparateCard_AndDeletesBothOnNext()
+	{
+		var longText = new string('А', 1200);
+		var post1Id = Guid.NewGuid();
+		var post2Id = Guid.NewGuid();
+		posts.Add(new StoredPost(
+			post1Id,
+			FixedNow.AddHours(1),
+			longText,
+			BotPostState.Planned,
+			null,
+			[new BotPostMediaView("long-photo-1", "image/jpeg", false)]));
+		posts.Add(new StoredPost(
+			post2Id,
+			FixedNow.AddHours(2),
+			"Короткий второй",
+			BotPostState.Planned,
+			null,
+			[]));
+
+		await SendCallback(BotNavigation.PostsFeed(scheduleId, "p", 0), messageId: 15);
+
+		sentPhotos.Count.ShouldBe(1);
+		sentPhotos[0].Caption.ShouldBeNull();
+		var cardMsg = sentMessages.Last();
+		cardMsg.Text.ShouldContain("Пост 1/2");
+		cardMsg.Text.ShouldContain(longText);
+
+		var nextBtn = AllButtons(cardMsg.ReplyMarkup as InlineKeyboardMarkup).First(b => b.Text == "▶️");
+		await SendCallback(nextBtn.CallbackData!, messageId: 501);
+
+		deletedMessages.Select(d => d.MessageId).ShouldContain(601);
+		deletedMessages.Select(d => d.MessageId).ShouldContain(501);
+		sentMessages.Last().Text.ShouldContain("Пост 2/2");
+	}
+
+	[Fact]
+	public async Task MediaFeed_DeleteApproveAndSendNow_StayInFeedAndAdvance()
+	{
+		var post1Id = Guid.NewGuid();
+		var post2Id = Guid.NewGuid();
+		var mod1Id = Guid.NewGuid();
+		var mod2Id = Guid.NewGuid();
+		posts.Add(new StoredPost(post1Id, FixedNow.AddHours(1), "План 1", BotPostState.Planned, null, []));
+		posts.Add(new StoredPost(post2Id, FixedNow.AddHours(2), "План 2", BotPostState.Planned, null, []));
+		posts.Add(new StoredPost(mod1Id, FixedNow.AddHours(3), "Модерация 1", BotPostState.AwaitingApproval, null, []));
+		posts.Add(new StoredPost(mod2Id, FixedNow.AddHours(4), "Модерация 2", BotPostState.AwaitingApproval, null, []));
+
+		await SendCallback(BotNavigation.PostsFeed(scheduleId, "p", 0), messageId: 20);
+		var deleteAskCb = AllButtons(sentMessages.Last().ReplyMarkup as InlineKeyboardMarkup)
+			.First(b => b.Text == "🗑 Удалить").CallbackData!;
+		await SendCallback(deleteAskCb, messageId: 501);
+
+		var deleteOkCb = AllButtons(editedMessages.Last().ReplyMarkup as InlineKeyboardMarkup)
+			.First(b => b.Text == "🗑 Да, удалить").CallbackData!;
+		await SendCallback(deleteOkCb, messageId: 501);
+
+		posts.Count.ShouldBe(3);
+		sentMessages.Last().Text.ShouldContain("Пост 1/1");
+		sentMessages.Last().Text.ShouldContain("План 2");
+
+		var sendNowCb = AllButtons(sentMessages.Last().ReplyMarkup as InlineKeyboardMarkup)
+			.First(b => b.Text == "⚡ Опубликовать сейчас").CallbackData!;
+		await SendCallback(sendNowCb, messageId: 502);
+
+		editedMessages.Last().Text.ShouldContain("Пост отправляется в канал");
+		AllButtons(editedMessages.Last().ReplyMarkup as InlineKeyboardMarkup)
+			.ShouldContain(b => b.Text == "▶️ Следующий пост");
+
+		await SendCallback(BotNavigation.PostsFeed(scheduleId, "m", 0), messageId: 502);
+		var approveCb = AllButtons(sentMessages.Last().ReplyMarkup as InlineKeyboardMarkup)
+			.First(b => b.Text == "✅ Одобрить").CallbackData!;
+		await SendCallback(approveCb, messageId: 503);
+
+		sentMessages.Last().Text.ShouldContain("Пост одобрен");
+		sentMessages.Last().Text.ShouldContain("Модерация 2");
+	}
+
+	[Fact]
+	public async Task MediaFeed_LeaveToQueueFromMediaMessage_ReplacesMessageAndDeletesOldMedia()
+	{
+		var postId = Guid.NewGuid();
+		posts.Add(new StoredPost(
+			postId,
+			FixedNow.AddHours(1),
+			"Пост с альбомом",
+			BotPostState.Planned,
+			null,
+			[
+				new BotPostMediaView("p1", "image/jpeg", false),
+				new BotPostMediaView("p2", "image/jpeg", false)
+			]));
+
+		await SendCallback(BotNavigation.PostsFeed(scheduleId, "p", 0), messageId: 30);
+		var cardMsgId = 500 + sentMessages.Count;
+
+		// Имитируем клик по кнопке с фото-сообщения (без text) — EditMessageText вернёт ошибку Telegram
+		posts[0] = posts[0] with
+		{
+			Media = [new BotPostMediaView("single-p", "image/jpeg", false)],
+			TextMessage = "Короткий текст"
+		};
+		await SendCallback(BotNavigation.PostsFeed(scheduleId, "p", 0), messageId: cardMsgId);
+
+		var photoCardId = 600 + sentPhotos.Count;
+		botClient.Setup(c => c.SendRequest(It.IsAny<EditMessageTextRequest>(), It.IsAny<CancellationToken>()))
+			.Callback<IRequest<Message>, CancellationToken>((req, _) =>
+			{
+				var edit = (EditMessageTextRequest)req;
+				if (edit.MessageId == photoCardId)
+				{
+					throw new ApiRequestException("Bad Request: there is no text in the message to edit", 400);
+				}
+
+				editedMessages.Add(edit);
+			})
+			.ReturnsAsync(new Message { Id = 100 });
+
+		await SendCallback(BotNavigation.QueueOpen(scheduleId), messageId: photoCardId);
+
+		sentMessages.Last().Text.ShouldContain("Очередь —");
+		deletedMessages.Select(d => d.MessageId).ShouldContain(photoCardId);
+	}
+
 	private void SetupStorage()
 	{
 		storage.Setup(s => s.GetScheduleDetailsAsync(botId, scheduleId, It.IsAny<CancellationToken>()))
@@ -682,6 +888,23 @@ public sealed class QueuePostsBotModuleShould
 				return true;
 			});
 
+		storage.Setup(s => s.PrepareMessageForImmediateSendAsync(
+				botId,
+				It.IsAny<Guid>(),
+				It.IsAny<DateTimeOffset>(),
+				It.IsAny<CancellationToken>()))
+			.ReturnsAsync((Guid _, Guid id, DateTimeOffset sendAt, CancellationToken _) =>
+			{
+				var idx = posts.FindIndex(p => p.Id == id && p.State == BotPostState.Planned);
+				if (idx < 0 || !scheduleDetails.IsActive)
+				{
+					return false;
+				}
+
+				posts[idx] = posts[idx] with { State = BotPostState.InHandle, TimePosting = sendAt };
+				return true;
+			});
+
 		storage.Setup(s => s.DeleteEditableMessageAsync(botId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
 			.ReturnsAsync((Guid _, Guid id, CancellationToken _) =>
 			{
@@ -719,14 +942,22 @@ public sealed class QueuePostsBotModuleShould
 			.ReturnsAsync(true);
 		botClient.Setup(c => c.SendRequest(It.IsAny<SendPhotoRequest>(), It.IsAny<CancellationToken>()))
 			.Callback<IRequest<Message>, CancellationToken>((req, _) => sentPhotos.Add((SendPhotoRequest)req))
-			.ReturnsAsync(new Message { Id = 601 });
+			.ReturnsAsync(() => new Message { Id = 600 + sentPhotos.Count });
 		botClient.Setup(c => c.SendRequest(It.IsAny<SendVideoRequest>(), It.IsAny<CancellationToken>()))
 			.Callback<IRequest<Message>, CancellationToken>((req, _) => sentVideos.Add((SendVideoRequest)req))
-			.ReturnsAsync(new Message { Id = 602 });
+			.ReturnsAsync(() => new Message { Id = 700 + sentVideos.Count });
 		botClient.Setup(c => c.SendRequest(It.IsAny<SendMediaGroupRequest>(), It.IsAny<CancellationToken>()))
 			.Callback<IRequest<Message[]>, CancellationToken>((req, _) =>
 				sentMediaGroups.Add((SendMediaGroupRequest)req))
-			.ReturnsAsync([new Message { Id = 603 }, new Message { Id = 604 }]);
+			.ReturnsAsync((IRequest<Message[]> req, CancellationToken _) =>
+			{
+				var group = (SendMediaGroupRequest)req;
+				var baseId = 800 + (sentMediaGroups.Count - 1) * 10;
+				return group.Media.Select((_, idx) => new Message { Id = baseId + idx }).ToArray();
+			});
+		botClient.Setup(c => c.SendRequest(It.IsAny<DeleteMessageRequest>(), It.IsAny<CancellationToken>()))
+			.Callback<IRequest<bool>, CancellationToken>((req, _) => deletedMessages.Add((DeleteMessageRequest)req))
+			.ReturnsAsync(true);
 	}
 
 	private Task SendCallback(string data, int messageId) =>
