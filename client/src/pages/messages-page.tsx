@@ -200,9 +200,9 @@ export function MessagesPage() {
 
     // -- RENDER --
     return (
-        <div className="container mx-auto p-6 space-y-6">
-            <div className="flex items-center justify-between">
-                <h1 className="text-3xl font-bold">Управление сообщениями</h1>
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-2xl font-bold tracking-tight">Управление сообщениями</h1>
                 {scheduleId && (
                     <div className="flex items-center gap-2">
                         <AlertDialog>

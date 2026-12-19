@@ -10,24 +10,18 @@ import {ProtectedRoute} from "@/protected-route.tsx";
 import {HomePage} from "@/pages/home-page.tsx";
 import {App} from "@/app.tsx";
 import {PublicRoute} from "@/public-route.tsx";
-import {TelegramBotPage} from "@/pages/telegram-bot-page.tsx";
 import {ErrorPage} from "@/pages/error-page.tsx";
-import {ApproveMessagesPage} from "@/pages/approve-messages-page.tsx";
 import {ParseChannelPage} from "@/pages/parse-channel-page.tsx";
 import {ParseChannelStatsPage} from "@/pages/parse-channel-stats-page.tsx";
 import {MessagesPage} from "@/pages/messages-page.tsx";
 import {LogOutPage} from "@/pages/logout-page.tsx";
 import {SchedulePage} from "@/pages/schedulepage/schedule-page.tsx";
-import {OpenRouterPage} from "@/pages/openrouterpage/open-router-page.tsx";
-import {YouTubeAccountPage} from "@/pages/youtube-account-page.tsx";
-import {SocialAccountsPage} from "@/pages/social-accounts-page.tsx";
-import TelegramAccountPage from "@/pages/telegram-account-page.tsx";
 import {RepostSettingsPage} from "@/pages/repostpage/repost-settings-page.tsx";
 import {RepostLogsPage} from "@/pages/repostpage/repost-logs-page.tsx";
 import {CommentRepostPage} from "@/pages/commentrepostpage/comment-repost-page.tsx";
-import ProxyPage from "@/pages/proxy-page.tsx"
 import {DiscoverPage} from "@/pages/discover-page.tsx";
 import {DiscoverClassificationPage} from "@/pages/discover-classification-page.tsx";
+import {ConnectionsPage} from "@/pages/connections-page.tsx";
 
 const router = createBrowserRouter([
     {
@@ -67,20 +61,16 @@ const router = createBrowserRouter([
                                 element: <SchedulePage/>,
                             },
                             {
-                                path: "/telegram-bot",
-                                element: <TelegramBotPage/>
-                            },
-                            {
-                                path: "/approve-messages",
-                                element: <ApproveMessagesPage/>
-                            },
-                            {
                                 path: "/messages",
                                 element: <MessagesPage/>
                             },
                             {
+                                path: "/approve-messages",
+                                element: <Navigate to="/messages" replace/>
+                            },
+                            {
                                 path: "/parse-channel",
-                                element:  <ParseChannelPage/>
+                                element: <ParseChannelPage/>
                             },
                             {
                                 path: "/parse-channel/stats",
@@ -91,20 +81,32 @@ const router = createBrowserRouter([
                                 element: <LogOutPage/>,
                             },
                             {
-                                path: "/open-router",
-                                element: <OpenRouterPage/>,
+                                path: "/connections",
+                                element: <ConnectionsPage/>,
                             },
                             {
-                                path: "/youtube-accounts",
-                                element: <YouTubeAccountPage/>,
-                            },
-                            {
-                                path: "/social-accounts",
-                                element: <SocialAccountsPage/>,
+                                path: "/telegram-bot",
+                                element: <Navigate to="/connections?tab=bots" replace/>
                             },
                             {
                                 path: "/telegram-accounts",
-                                element: <TelegramAccountPage/>,
+                                element: <Navigate to="/connections?tab=telegram" replace/>
+                            },
+                            {
+                                path: "/social-accounts",
+                                element: <Navigate to="/connections?tab=social" replace/>
+                            },
+                            {
+                                path: "/youtube-accounts",
+                                element: <Navigate to="/connections?tab=youtube" replace/>
+                            },
+                            {
+                                path: "/open-router",
+                                element: <Navigate to="/connections?tab=openrouter" replace/>
+                            },
+                            {
+                                path: "/proxies",
+                                element: <Navigate to="/connections?tab=proxies" replace/>
                             },
                             {
                                 path: "/repost-settings",
@@ -117,10 +119,6 @@ const router = createBrowserRouter([
                             {
                                 path: "/comment-repost",
                                 element: <CommentRepostPage/>,
-                            },
-                            {
-                                path: "/proxies",
-                                element: <ProxyPage/>,
                             },
                             {
                                 path: "/discover",

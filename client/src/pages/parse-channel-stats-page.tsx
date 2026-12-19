@@ -1,6 +1,7 @@
 import {useState} from "react"
 import {Link} from "react-router-dom"
 import {
+    BarChart3,
     CheckCircle2,
     Clock,
     Database,
@@ -8,12 +9,13 @@ import {
     FileText,
     Filter,
     Inbox,
+    List,
     ListChecks,
     Loader2,
-    MessageCircleMore,
     RefreshCw,
     Sparkles,
 } from "lucide-react"
+import {SectionTabs} from "@/components/navigation/section-tabs"
 import {
     useGetApiV1ParseChannel,
     useGetApiV1ParseChannelRuns,
@@ -132,7 +134,7 @@ function StatsTiles({stats}: {stats: ParseChannelStatsResponse}) {
                 label="Ждут подтверждения"
                 value={posts.awaitingApproval}
                 hint={posts.awaitingApproval > 0
-                    ? <Link to="/approve-messages" className="underline underline-offset-2">открыть подтверждение</Link>
+                    ? <Link to="/messages" className="underline underline-offset-2">открыть посты</Link>
                     : "из спарсенных постов"}
                 icon={<CheckCircle2 className="h-4 w-4"/>}
                 accent={posts.awaitingApproval > 0 ? "bg-amber-100 text-amber-700" : undefined}
@@ -490,10 +492,10 @@ export function ParseChannelStatsPage() {
     const {data: status} = useGetApiV1ParseChannelStatus({query: {refetchInterval: 15_000}})
 
     return (
-        <div className="container mx-auto p-6 max-w-6xl space-y-4">
+        <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 className="text-2xl font-bold">Статистика парсинга</h1>
+                    <h1 className="text-2xl font-bold tracking-tight">Парсинг каналов</h1>
                     <p className="text-sm text-muted-foreground mt-1">
                         Сколько новых постов приносят источники, что отсеивается и где парсинг ломается
                     </p>
@@ -513,14 +515,15 @@ export function ParseChannelStatsPage() {
                         <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`}/>
                         Обновить
                     </Button>
-                    <Button variant="outline" size="sm" className="gap-1.5" asChild>
-                        <Link to="/parse-channel">
-                            <MessageCircleMore className="h-3.5 w-3.5"/>
-                            К источникам
-                        </Link>
-                    </Button>
                 </div>
             </div>
+
+            <SectionTabs
+                items={[
+                    {label: "Источники", to: "/parse-channel", active: false, icon: List},
+                    {label: "Статистика и журнал", to: "/parse-channel/stats", active: true, icon: BarChart3},
+                ]}
+            />
 
             {status && <WorkerStatusCard title="Воркер парсинга" status={status}/>}
 

@@ -1,4 +1,4 @@
-﻿import type {ReactNode} from "react"
+import type {ReactNode} from "react"
 import {Link} from "react-router-dom"
 import {useQueryClient} from "@tanstack/react-query"
 import {format} from "date-fns"
@@ -194,7 +194,7 @@ export function HomePage() {
 
     return (
         <div className="space-y-4">
-            <h1 className="text-2xl font-semibold">Главная</h1>
+            <h1 className="text-2xl font-bold tracking-tight">Главная</h1>
 
             {hasAttention && (
                 <Section title="Требует внимания">
@@ -236,7 +236,7 @@ export function HomePage() {
                         </AttentionLink>
                     ))}
                     {problemSessions.map((s, i) => (
-                        <AttentionLink key={s.id ?? i} to="/telegram-accounts">
+                        <AttentionLink key={s.id ?? i} to="/connections?tab=telegram">
                             <span className="font-medium">{sessionName(s)}</span>: проблема с Telegram-аккаунтом
                             ({SESSION_STATUS_LABELS[s.status ?? ""] ?? s.status})
                         </AttentionLink>
@@ -321,7 +321,7 @@ export function HomePage() {
                 </Section>
 
                 <Section title="Telegram-аккаунты"
-                         action={<Button asChild variant="link" size="sm"><Link to="/telegram-accounts">Все</Link></Button>}>
+                         action={<Button asChild variant="link" size="sm"><Link to="/connections?tab=telegram">Все</Link></Button>}>
                     {data.telegramSessions.length === 0 && <Empty>Аккаунтов нет.</Empty>}
                     {data.telegramSessions.map((s, i) => (
                         <div key={s.id ?? i}

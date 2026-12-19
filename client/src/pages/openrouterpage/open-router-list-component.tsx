@@ -1,11 +1,20 @@
-﻿import {useGetApiV1OpenRouterSetting} from "@/api/endpoints/open-router-setting/open-router-setting.ts";
+import {useGetApiV1OpenRouterSetting} from "@/api/endpoints/open-router-setting/open-router-setting.ts";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/components/ui/card.tsx";
-import {AlertCircle, Bot,Users} from "lucide-react";
+import {AlertCircle, Bot, Sparkles} from "lucide-react";
 import {Skeleton} from "@/components/ui/skeleton.tsx";
 import {Badge} from "@/components/ui/badge.tsx";
 import type {OpenRouterSettingResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts";
 
 import {DeleteOpenRouterComponent} from "@/pages/openrouterpage/delete-open-router-component.tsx";
+
+function formatSettingsCount(count: number): string {
+    const mod100 = count % 100
+    const mod10 = count % 10
+    if (mod100 >= 11 && mod100 <= 14) return `${count} настроек`
+    if (mod10 === 1) return `${count} настройка`
+    if (mod10 >= 2 && mod10 <= 4) return `${count} настройки`
+    return `${count} настроек`
+}
 
 export function OpenRouterListComponent() {
     const {data, error, isLoading} = useGetApiV1OpenRouterSetting();
@@ -16,7 +25,7 @@ export function OpenRouterListComponent() {
                 <CardHeader>
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                            <Users className="h-5 w-5 text-green-500"/>
+                            <Sparkles className="h-5 w-5 text-primary"/>
                             <CardTitle>Мои настройки</CardTitle>
                         </div>
                         <Skeleton className="h-6 w-16"/>
@@ -44,7 +53,7 @@ export function OpenRouterListComponent() {
             <Card>
                 <CardHeader>
                     <div className="flex items-center gap-2">
-                        <Users className="h-5 w-5 text-green-500"/>
+                        <Sparkles className="h-5 w-5 text-primary"/>
                         <CardTitle>Мои настройки</CardTitle>
                     </div>
                 </CardHeader>
@@ -63,11 +72,11 @@ export function OpenRouterListComponent() {
             <CardHeader>
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                        <Users className="h-5 w-5 text-green-500"/>
+                        <Sparkles className="h-5 w-5 text-primary"/>
                         <CardTitle>Мои настройки</CardTitle>
                     </div>
                     <Badge variant="secondary">
-                        {data?.openRouterSettingResponses.length || 0} {data?.openRouterSettingResponses.length === 1 ? 'настройки' : 'настроек'}
+                        {formatSettingsCount(data?.openRouterSettingResponses.length || 0)}
                     </Badge>
                 </div>
                 <CardDescription>
@@ -76,7 +85,8 @@ export function OpenRouterListComponent() {
             </CardHeader>
             <CardContent>
                 {data?.openRouterSettingResponses && data.openRouterSettingResponses.length > 0 ? (
-                    data.openRouterSettingResponses.map((open: OpenRouterSettingResponse) => (
+                    <div className="space-y-3">
+                    {data.openRouterSettingResponses.map((open: OpenRouterSettingResponse) => (
                         <div
                             key={open.id}
                             className="flex items-center gap-4 p-4 border rounded-lg hover:bg-muted/50 transition-colors"
@@ -100,7 +110,8 @@ export function OpenRouterListComponent() {
                             <DeleteOpenRouterComponent setting={open}/>
                         </div>
 
-                    ))
+                    ))}
+                    </div>
                 ) : (
                     <div className="text-center py-8">
                         <Bot className="h-12 w-12 text-muted-foreground mx-auto mb-4"/>

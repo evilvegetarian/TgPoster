@@ -1,6 +1,7 @@
 import {useState} from "react"
 import {useSearchParams} from "react-router-dom"
-import {AlertCircle, CheckCircle2, ExternalLink, Loader2, RefreshCw, SkipForward} from "lucide-react"
+import {AlertCircle, CheckCircle2, ExternalLink, Loader2, MessageSquareShare, RefreshCw, Repeat2, ScrollText, SkipForward} from "lucide-react"
+import {SectionTabs} from "@/components/navigation/section-tabs"
 import {useGetApiV1RepostLogs, useGetApiV1RepostLogsSummary, useGetApiV1RepostSettings, useGetApiV1RepostSettingsId} from "@/api/endpoints/repost/repost"
 import {Badge} from "@/components/ui/badge"
 import {Button} from "@/components/ui/button"
@@ -234,10 +235,10 @@ export function RepostLogsPage() {
     }
 
     return (
-        <div className="container mx-auto p-6 max-w-5xl">
-            <div className="flex items-center justify-between gap-4 mb-6">
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 className="text-2xl font-bold">Логи репостов</h1>
+                    <h1 className="text-2xl font-bold tracking-tight">Репосты</h1>
                     <p className="text-sm text-muted-foreground mt-1">
                         По каждому посту видно, в какой канал он ушёл, дошёл ли и что помешало
                     </p>
@@ -248,7 +249,15 @@ export function RepostLogsPage() {
                 </Button>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+            <SectionTabs
+                items={[
+                    {label: "Кампании", to: "/repost-settings", active: false, icon: Repeat2},
+                    {label: "Логи", to: "/repost-logs", active: true, icon: ScrollText},
+                    {label: "Комментирующий репост", to: "/comment-repost", active: false, icon: MessageSquareShare},
+                ]}
+            />
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <SummaryTile
                     label="Всего записей"
                     value={summary?.total ?? 0}

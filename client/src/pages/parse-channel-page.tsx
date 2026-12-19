@@ -4,8 +4,8 @@ import {Card, CardContent, CardHeader, CardTitle} from "@/components/ui/card"
 import {Badge} from "@/components/ui/badge"
 import {Input} from "@/components/ui/input"
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select"
-import {Link} from "react-router-dom"
-import {BarChart3, Calendar, Edit, ExternalLink, Eye, EyeOff, Filter, Hash, Loader2, Plus, RefreshCw, Search, Settings, User} from "lucide-react"
+import {BarChart3, Calendar, Edit, ExternalLink, Eye, EyeOff, Filter, Hash, List, Loader2, Plus, RefreshCw, Search, Settings, User} from "lucide-react"
+import {SectionTabs} from "@/components/navigation/section-tabs"
 import {toast} from "sonner"
 
 import {
@@ -156,7 +156,7 @@ export function ParseChannelPage() {
 
     if (isLoading) {
         return (
-            <div className="container mx-auto p-6 max-w-6xl">
+            <div className="space-y-6">
                 <div className="flex items-center justify-center py-12">
                     <Loader2 className="h-8 w-8 animate-spin"/>
                     <span className="ml-2">Загрузка настроек парсинга...</span>
@@ -167,7 +167,7 @@ export function ParseChannelPage() {
 
     if (error) {
         return (
-            <div className="container mx-auto p-6 max-w-6xl">
+            <div className="space-y-6">
                 <div className="text-center py-12">
                     <p className="text-red-500 mb-4">Ошибка загрузки настроек парсинга</p>
                     <p className="text-sm text-muted-foreground mb-4">{error?.title || "Произошла неизвестная ошибка"}</p>
@@ -180,30 +180,29 @@ export function ParseChannelPage() {
     }
 
     return (
-        <div className="container mx-auto p-6 max-w-6xl">
-            <div className="flex items-center justify-between mb-8">
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 className="text-3xl font-bold">Настройки парсинга</h1>
-                    <p className="text-muted-foreground mt-2">
-                        Управляйте настройками парсинга каналов и расписаниями публикаций
+                    <h1 className="text-2xl font-bold tracking-tight">Парсинг каналов</h1>
+                    <p className="text-sm text-muted-foreground mt-1">
+                        Управляйте источниками парсинга и расписаниями публикаций
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Button variant="outline" className="gap-2" asChild>
-                        <Link to="/parse-channel/stats">
-                            <BarChart3 className="h-4 w-4"/>
-                            Статистика
-                        </Link>
-                    </Button>
-                    <Button onClick={() => setIsAddDialogOpen(true)} className="gap-2">
-                        <Plus className="h-4 w-4"/>
-                        Добавить настройку
-                    </Button>
-                </div>
+                <Button onClick={() => setIsAddDialogOpen(true)} className="gap-2">
+                    <Plus className="h-4 w-4"/>
+                    Добавить настройку
+                </Button>
             </div>
 
+            <SectionTabs
+                items={[
+                    {label: "Источники", to: "/parse-channel", active: true, icon: List},
+                    {label: "Статистика и журнал", to: "/parse-channel/stats", active: false, icon: BarChart3},
+                ]}
+            />
+
             {settings.length > 0 && (
-                <Card className="mb-6">
+                <Card>
                     <CardContent className="pt-6">
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                             <div>

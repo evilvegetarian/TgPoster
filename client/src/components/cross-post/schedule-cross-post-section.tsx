@@ -182,7 +182,7 @@ export function ScheduleCrossPostSection({scheduleId}: {scheduleId: string}) {
                 ) : (
                     <p className="text-sm text-muted-foreground">
                         Сначала подключите аккаунт в разделе{" "}
-                        <Link to="/social-accounts" className="text-primary hover:underline">
+                        <Link to="/connections?tab=social" className="text-primary hover:underline">
                             Соцсети
                         </Link>
                     </p>

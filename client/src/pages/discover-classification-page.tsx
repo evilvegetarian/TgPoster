@@ -1,5 +1,5 @@
 import {useState} from "react"
-import {Link, useSearchParams} from "react-router-dom"
+import {useSearchParams} from "react-router-dom"
 import {
     BarChart3,
     CheckCircle2,
@@ -8,6 +8,7 @@ import {
     ExternalLink,
     Gauge,
     Languages,
+    List,
     Loader2,
     RefreshCw,
     Search,
@@ -15,9 +16,9 @@ import {
     Sparkles,
     Tag,
     Tags,
-    Telescope,
     Users,
 } from "lucide-react"
+import {SectionTabs} from "@/components/navigation/section-tabs"
 import {
     useGetApiV1DiscoverClassificationBalance,
     useGetApiV1DiscoverClassificationHistory,
@@ -696,11 +697,11 @@ export function DiscoverClassificationPage() {
         setSearchParams(value === SETTINGS_TAB ? {tab: SETTINGS_TAB} : {}, {replace: true})
 
     return (
-        <div className="container mx-auto p-6 max-w-6xl space-y-4">
+        <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-2xl font-bold">Классификация каналов</h1>
+                        <h1 className="text-2xl font-bold tracking-tight">Классификация каналов</h1>
                         {settings && !settings.isEnabled && (
                             <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700">
                                 Выключена
@@ -711,21 +712,16 @@ export function DiscoverClassificationPage() {
                         Как LLM раскладывает каналы по тематикам — статистика, история и настройки классификатора
                     </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="outline" size="sm" className="gap-1.5" asChild>
-                        <Link to="/discover?tab=stats">
-                            <BarChart3 className="h-3.5 w-3.5"/>
-                            Статистика Discover
-                        </Link>
-                    </Button>
-                    <Button variant="outline" size="sm" className="gap-1.5" asChild>
-                        <Link to="/discover">
-                            <Telescope className="h-3.5 w-3.5"/>
-                            К списку каналов
-                        </Link>
-                    </Button>
-                </div>
             </div>
+
+            <SectionTabs
+                items={[
+                    {label: "Каналы", to: "/discover", active: false, icon: List},
+                    {label: "Статистика", to: "/discover?tab=stats", active: false, icon: BarChart3},
+                    {label: "Настройки", to: "/discover?tab=settings", active: false, icon: Settings2},
+                    {label: "Классификация", to: "/discover/classification", active: true, icon: Tags},
+                ]}
+            />
 
             {status && <WorkerStatusCard title="Воркер классификации" status={status}/>}
             {balance && <ClassifierBalanceCard balance={balance}/>}

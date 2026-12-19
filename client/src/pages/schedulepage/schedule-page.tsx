@@ -531,11 +531,11 @@ export function SchedulePage() {
     }
 
     return (
-        <div className="max-w-6xl mx-auto p-6 space-y-8">
-            <header className="flex items-center justify-between">
+        <div className="space-y-6">
+            <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 className="text-3xl font-bold">Расписания</h1>
-                    <p className="text-muted-foreground">Управление расписаниями постинга в Telegram</p>
+                    <h1 className="text-2xl font-bold tracking-tight">Расписания</h1>
+                    <p className="text-sm text-muted-foreground mt-1">Управление расписаниями постинга в Telegram</p>
                 </div>
                 <CreateScheduleComponent/>
             </header>
@@ -582,8 +582,8 @@ export function SchedulePage() {
                                                 YouTube
                                             </Badge>
                                         </div>
-                                        <CardDescription className="mt-1">Канал: {schedule.botName}</CardDescription>
-                                        <CardDescription className="mt-1">Бот: {schedule.channelName}</CardDescription>
+                                        <CardDescription className="mt-1">Канал: {schedule.channelName}</CardDescription>
+                                        <CardDescription className="mt-1">Бот: {schedule.botName}</CardDescription>
                                     </div>
                                     <Switch
                                         checked={schedule.isActive}

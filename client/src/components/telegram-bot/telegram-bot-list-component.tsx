@@ -1,4 +1,4 @@
-﻿import {
+import {
     getGetApiV1TelegramBotQueryKey,
     useDeleteApiV1TelegramBotId,
     useGetApiV1TelegramBot
@@ -7,7 +7,7 @@ import type {TelegramBotResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/components/ui/card.tsx";
 import {Badge} from "@/components/ui/badge.tsx";
 import {Skeleton} from "@/components/ui/skeleton.tsx";
-import {AlertCircle, Bot, Loader2, MoreVertical, Trash2, Users} from "lucide-react";
+import {AlertCircle, Bot, Loader2, MoreVertical, Trash2} from "lucide-react";
 import {Button} from "@/components/ui/button.tsx";
 import {
     DropdownMenu,
@@ -73,7 +73,7 @@ export function TelegramBotListComponent() {
                 <CardHeader>
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                            <Users className="h-5 w-5 text-green-500"/>
+                            <Bot className="h-5 w-5 text-primary"/>
                             <CardTitle>Мои Telegram боты</CardTitle>
                         </div>
                         <Skeleton className="h-6 w-16"/>
@@ -101,7 +101,7 @@ export function TelegramBotListComponent() {
             <Card>
                 <CardHeader>
                     <div className="flex items-center gap-2">
-                        <Users className="h-5 w-5 text-green-500"/>
+                        <Bot className="h-5 w-5 text-primary"/>
                         <CardTitle>Мои Telegram боты</CardTitle>
                     </div>
                 </CardHeader>
@@ -121,7 +121,7 @@ export function TelegramBotListComponent() {
                 <CardHeader>
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                            <Users className="h-5 w-5 text-green-500"/>
+                            <Bot className="h-5 w-5 text-primary"/>
                             <CardTitle>Мои Telegram боты</CardTitle>
                         </div>
                         <Badge variant="secondary">

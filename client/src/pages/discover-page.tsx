@@ -1,5 +1,5 @@
 import {useState} from "react"
-import {Link, useSearchParams} from "react-router-dom"
+import {useNavigate, useSearchParams} from "react-router-dom"
 import {BarChart3, ExternalLink, List, ListPlus, Loader2, Search, Send, Settings2, Tags, Users, X} from "lucide-react"
 import {
     useGetApiV1Discover,
@@ -40,6 +40,7 @@ const PAGE_SIZE = 20
 const CHANNELS_TAB = "channels"
 const STATS_TAB = "stats"
 const SETTINGS_TAB = "settings"
+const CLASSIFICATION_TAB = "classification"
 
 const SORT_OPTIONS: ReadonlyArray<{value: DiscoverSortBy; label: string}> = [
     {value: "Participants", label: "По подписчикам"},
@@ -540,6 +541,7 @@ function ChannelsTab() {
 }
 
 export function DiscoverPage() {
+    const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
     const tabParam = searchParams.get("tab")
     const tab = tabParam === STATS_TAB || tabParam === SETTINGS_TAB ? tabParam : CHANNELS_TAB
@@ -547,15 +549,20 @@ export function DiscoverPage() {
     const {data: status} = useGetApiV1DiscoverStatus({query: {refetchInterval: 15_000}})
     const {data: settings} = useGetApiV1DiscoverSettings()
 
-    const openTab = (value: string) =>
+    const openTab = (value: string) => {
+        if (value === CLASSIFICATION_TAB) {
+            navigate("/discover/classification")
+            return
+        }
         setSearchParams(value === CHANNELS_TAB ? {} : {tab: value}, {replace: true})
+    }
 
     return (
-        <div className="container mx-auto p-6 max-w-6xl space-y-4">
+        <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-2xl font-bold">Discover каналы</h1>
+                        <h1 className="text-2xl font-bold tracking-tight">Discover каналы</h1>
                         {settings && !settings.isEnabled && (
                             <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700">
                                 Поиск выключен
@@ -566,18 +573,12 @@ export function DiscoverPage() {
                         Каналы, найденные по ссылкам в других каналах, — список, статистика парсинга и настройки воркера
                     </p>
                 </div>
-                <Button variant="outline" size="sm" className="gap-1.5" asChild>
-                    <Link to="/discover/classification">
-                        <Tags className="h-3.5 w-3.5"/>
-                        Классификация
-                    </Link>
-                </Button>
             </div>
 
             {status && <WorkerStatusCard title="Воркер парсинга" status={status}/>}
 
             <Tabs value={tab} onValueChange={openTab}>
-                <TabsList>
+                <TabsList className="flex-wrap h-auto">
                     <TabsTrigger value={CHANNELS_TAB} className="gap-1.5">
                         <List className="h-3.5 w-3.5"/>
                         Каналы
@@ -589,6 +590,10 @@ export function DiscoverPage() {
                     <TabsTrigger value={SETTINGS_TAB} className="gap-1.5">
                         <Settings2 className="h-3.5 w-3.5"/>
                         Настройки
+                    </TabsTrigger>
+                    <TabsTrigger value={CLASSIFICATION_TAB} className="gap-1.5">
+                        <Tags className="h-3.5 w-3.5"/>
+                        Классификация
                     </TabsTrigger>
                 </TabsList>
                 {/* Список не размонтируется при переключении вкладок: фильтры, страница и выбор каналов сохраняются */}
