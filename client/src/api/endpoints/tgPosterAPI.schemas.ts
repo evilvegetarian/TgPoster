@@ -2125,6 +2125,33 @@ export interface TelegramBotResponse {
   name: string;
 }
 
+export interface TelegramPersonalChannelResponse {
+  id: number;
+  /** @minLength 1 */
+  title: string;
+  /** @minLength 1 */
+  username: string;
+}
+
+export interface TelegramProfileResponse {
+  /** @minLength 1 */
+  firstName: string;
+  /** @nullable */
+  lastName?: string | null;
+  /** @nullable */
+  username?: string | null;
+  /** @nullable */
+  bio?: string | null;
+  isPremium: boolean;
+  bioMaxLength: number;
+  hasAvatar: boolean;
+  /** @nullable */
+  avatarUrl?: string | null;
+  /** @nullable */
+  personalChannelId?: number | null;
+  availablePersonalChannels: TelegramPersonalChannelResponse[];
+}
+
 export interface TelegramSessionListResponse {
   items: TelegramSessionResponse[];
 }
@@ -2506,6 +2533,35 @@ export interface UpdateTelegramBotRequest {
   name?: string | null;
   /** Активность телеграм бота */
   isActive?: boolean;
+}
+
+/**
+ * Запрос на обновление профиля Telegram-аккаунта
+ */
+export interface UpdateTelegramProfileRequest {
+  /**
+   * Имя аккаунта
+   * @minLength 1
+   * @maxLength 64
+   */
+  firstName: string;
+  /**
+   * Фамилия аккаунта
+   * @maxLength 64
+   * @nullable
+   */
+  lastName?: string | null;
+  /**
+   * Описание «О себе» (Bio)
+   * @maxLength 140
+   * @nullable
+   */
+  bio?: string | null;
+  /**
+   * ID личного канала для закрепления в профиле (null — убрать канал из профиля)
+   * @nullable
+   */
+  personalChannelId?: number | null;
 }
 
 /**
@@ -2920,6 +2976,11 @@ export type PostApiV1TelegramSessionImportBody = {
   NotificationBotId?: string;
   /** ID существующей сессии для переиспользования API ID и API Hash (опционально) */
   CredentialsSessionId?: string;
+};
+
+export type PostApiV1TelegramSessionIdProfileAvatarBody = {
+  /** Файл изображения (JPG, PNG или WebP, до 10 МБ) */
+  File: Blob;
 };
 
 export type PostApiV1YoutubeBody = {

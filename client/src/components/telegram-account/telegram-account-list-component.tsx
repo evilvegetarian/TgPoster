@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Bell, Eraser, Network, Pencil, Smartphone, Trash2, MoreVertical } from "lucide-react";
+import { AlertCircle, Bell, Eraser, Network, Pencil, Smartphone, Trash2, MoreVertical, UserCircle } from "lucide-react";
 import { toast } from "sonner";
 import {
     Card,
@@ -38,6 +38,7 @@ import { TelegramSessionStatus } from "@/api/endpoints/tgPosterAPI.schemas";
 import { TelegramAccountAuthDialog } from "./telegram-account-auth-dialog";
 import { TelegramAccountEditDialog } from "./telegram-account-edit-dialog";
 import { TelegramAccountCleanupDialog } from "./telegram-account-cleanup-dialog";
+import { TelegramAccountProfileDialog } from "./telegram-account-profile-dialog";
 
 function getStatusConfig(status?: string) {
     switch (status) {
@@ -62,6 +63,7 @@ export function TelegramAccountListComponent() {
     const [accountToDelete, setAccountToDelete] = useState<TelegramSessionResponse | null>(null);
     const [accountToEdit, setAccountToEdit] = useState<TelegramSessionResponse | null>(null);
     const [accountToClean, setAccountToClean] = useState<TelegramSessionResponse | null>(null);
+    const [accountProfile, setAccountProfile] = useState<TelegramSessionResponse | null>(null);
 
     const { mutate: deleteAccount, isPending: isDeleting } = useDeleteApiV1TelegramSessionId({
         mutation: {
@@ -217,12 +219,20 @@ export function TelegramAccountListComponent() {
                                                     Изменить
                                                 </DropdownMenuItem>
                                                 {account.status === TelegramSessionStatus.Authorized && (
-                                                    <DropdownMenuItem
-                                                        onClick={() => setAccountToClean(account)}
-                                                    >
-                                                        <Eraser className="h-4 w-4 mr-2" />
-                                                        Очистить каналы
-                                                    </DropdownMenuItem>
+                                                    <>
+                                                        <DropdownMenuItem
+                                                            onClick={() => setAccountProfile(account)}
+                                                        >
+                                                            <UserCircle className="h-4 w-4 mr-2" />
+                                                            Профиль Telegram
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem
+                                                            onClick={() => setAccountToClean(account)}
+                                                        >
+                                                            <Eraser className="h-4 w-4 mr-2" />
+                                                            Очистить каналы
+                                                        </DropdownMenuItem>
+                                                    </>
                                                 )}
                                                 <DropdownMenuItem
                                                     onClick={() => setAccountToDelete(account)}
@@ -275,6 +285,11 @@ export function TelegramAccountListComponent() {
             <TelegramAccountCleanupDialog
                 account={accountToClean}
                 onClose={() => setAccountToClean(null)}
+            />
+
+            <TelegramAccountProfileDialog
+                account={accountProfile}
+                onClose={() => setAccountProfile(null)}
             />
         </>
     );

@@ -4,12 +4,16 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TgPoster.API.Common;
 using TgPoster.API.Domain.UseCases.TelegramSessions.CreateTelegramSession;
+using TgPoster.API.Domain.UseCases.TelegramSessions.DeleteTelegramAvatar;
 using TgPoster.API.Domain.UseCases.TelegramSessions.DeleteTelegramSession;
+using TgPoster.API.Domain.UseCases.TelegramSessions.GetTelegramProfile;
 using TgPoster.API.Domain.UseCases.TelegramSessions.ImportTelegramSession;
 using TgPoster.API.Domain.UseCases.TelegramSessions.ListTelegramSessions;
 using TgPoster.API.Domain.UseCases.TelegramSessions.SendPassword;
 using TgPoster.API.Domain.UseCases.TelegramSessions.StartAuth;
+using TgPoster.API.Domain.UseCases.TelegramSessions.UpdateTelegramProfile;
 using TgPoster.API.Domain.UseCases.TelegramSessions.UpdateTelegramSession;
+using TgPoster.API.Domain.UseCases.TelegramSessions.UploadTelegramAvatar;
 using TgPoster.API.Domain.UseCases.TelegramSessions.VerifyCode;
 using TgPoster.API.Models;
 
@@ -176,6 +180,92 @@ public class TelegramSessionController(ISender sender) : ControllerBase
 	)
 	{
 		var response = await sender.Send(new SendPasswordCommand(id, request.Password), ct);
+		return Ok(response);
+	}
+
+	/// <summary>
+	/// Получение текущего профиля Telegram-аккаунта
+	/// </summary>
+	/// <param name="id"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	[HttpGet(Routes.TelegramSession.Profile)]
+	[ProducesResponseType(StatusCodes.Status200OK, Type = typeof(TelegramProfileResponse))]
+	[ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> GetProfile([FromRoute] [Required] Guid id, CancellationToken ct)
+	{
+		var response = await sender.Send(new GetTelegramProfileQuery(id), ct);
+		return Ok(response);
+	}
+
+	/// <summary>
+	/// Обновление имени, фамилии, описания «О себе» и личного канала Telegram-аккаунта
+	/// </summary>
+	/// <param name="id"></param>
+	/// <param name="request"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	[HttpPut(Routes.TelegramSession.Profile)]
+	[ProducesResponseType(StatusCodes.Status200OK, Type = typeof(TelegramProfileResponse))]
+	[ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> UpdateProfile(
+		[FromRoute] [Required] Guid id,
+		[FromBody] [Required] UpdateTelegramProfileRequest request,
+		CancellationToken ct
+	)
+	{
+		var response = await sender.Send(
+			new UpdateTelegramProfileCommand(
+				id,
+				request.FirstName,
+				request.LastName,
+				request.Bio,
+				request.PersonalChannelId),
+			ct);
+		return Ok(response);
+	}
+
+	/// <summary>
+	/// Загрузка новой аватарки профиля Telegram-аккаунта
+	/// </summary>
+	/// <param name="id"></param>
+	/// <param name="request"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	[HttpPost(Routes.TelegramSession.ProfileAvatar)]
+	[Consumes("multipart/form-data")]
+	[ProducesResponseType(StatusCodes.Status200OK, Type = typeof(TelegramProfileResponse))]
+	[ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> UploadAvatar(
+		[FromRoute] [Required] Guid id,
+		[FromForm] [Required] UploadTelegramAvatarRequest request,
+		CancellationToken ct
+	)
+	{
+		var response = await sender.Send(new UploadTelegramAvatarCommand(id, request.File), ct);
+		return Ok(response);
+	}
+
+	/// <summary>
+	/// Удаление текущей аватарки профиля Telegram-аккаунта
+	/// </summary>
+	/// <param name="id"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	[HttpDelete(Routes.TelegramSession.ProfileAvatar)]
+	[ProducesResponseType(StatusCodes.Status200OK, Type = typeof(TelegramProfileResponse))]
+	[ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> DeleteAvatar([FromRoute] [Required] Guid id, CancellationToken ct)
+	{
+		var response = await sender.Send(new DeleteTelegramAvatarCommand(id), ct);
 		return Ok(response);
 	}
 }

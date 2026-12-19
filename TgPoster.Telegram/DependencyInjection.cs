@@ -28,6 +28,7 @@ public static class DependencyInjection
 		services.AddScoped<ITelegramClientResolver>(sp => sp.GetRequiredService<TelegramAuthService>());
 		services.AddScoped<ITelegramChatService, TelegramChatService>();
 		services.AddScoped<ITelegramMessageService, TelegramMessageService>();
+		services.AddScoped<ITelegramProfileService, TelegramProfileService>();
 		services.AddScoped<ITelegramPublicLookupService, TelegramPublicLookupService>();
 		services.TryAddSingleton(TimeProvider.System);
 		services.AddSingleton<AlertThrottle>();

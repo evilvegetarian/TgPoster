@@ -148,6 +148,8 @@ internal static class Routes
 		internal const string VerifyCode = Root + "/{id:guid}/verify-code";
 		internal const string SendPassword = Root + "/{id:guid}/send-password";
 		internal const string Import = Root + "/import";
+		internal const string Profile = Root + "/{id:guid}/profile";
+		internal const string ProfileAvatar = Root + "/{id:guid}/profile/avatar";
 	}
 
 	internal static class ChannelCleanup

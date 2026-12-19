@@ -27,12 +27,15 @@ import type {
   CreateTelegramSessionRequest,
   CreateTelegramSessionResponse,
   ImportTelegramSessionResponse,
+  PostApiV1TelegramSessionIdProfileAvatarBody,
   PostApiV1TelegramSessionImportBody,
   ProblemDetails,
   SendPasswordRequest,
   SendPasswordResponse,
   StartAuthResponse,
+  TelegramProfileResponse,
   TelegramSessionListResponse,
+  UpdateTelegramProfileRequest,
   UpdateTelegramSessionRequest,
   VerifyCodeRequest,
   VerifyCodeResponse
@@ -594,6 +597,290 @@ export const usePostApiV1TelegramSessionIdSendPassword = <TError = ProblemDetail
       > => {
 
       const mutationOptions = getPostApiV1TelegramSessionIdSendPasswordMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    /**
+ * @summary Получение текущего профиля Telegram-аккаунта
+ */
+export const getApiV1TelegramSessionIdProfile = (
+    id: string,
+ signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<TelegramProfileResponse>(
+      {url: `/api/v1/telegram-session/${id}/profile`, method: 'GET', signal
+    },
+      );
+    }
+  
+
+
+
+export const getGetApiV1TelegramSessionIdProfileQueryKey = (id?: string,) => {
+    return [
+    `/api/v1/telegram-session/${id}/profile`
+    ] as const;
+    }
+
+    
+export const getGetApiV1TelegramSessionIdProfileQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError = ProblemDetails>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError, TData>>, }
+) => {
+
+const {query: queryOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1TelegramSessionIdProfileQueryKey(id);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>> = ({ signal }) => getApiV1TelegramSessionIdProfile(id, signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1TelegramSessionIdProfileQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>>
+export type GetApiV1TelegramSessionIdProfileQueryError = ProblemDetails
+
+
+export function useGetApiV1TelegramSessionIdProfile<TData = Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError = ProblemDetails>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>
+        > , 'initialData'
+      >, }
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetApiV1TelegramSessionIdProfile<TData = Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError = ProblemDetails>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>
+        > , 'initialData'
+      >, }
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetApiV1TelegramSessionIdProfile<TData = Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError = ProblemDetails>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError, TData>>, }
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Получение текущего профиля Telegram-аккаунта
+ */
+
+export function useGetApiV1TelegramSessionIdProfile<TData = Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError = ProblemDetails>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1TelegramSessionIdProfile>>, TError, TData>>, }
+ , queryClient?: QueryClient 
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1TelegramSessionIdProfileQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+/**
+ * @summary Обновление имени, фамилии, описания «О себе» и личного канала Telegram-аккаунта
+ */
+export const putApiV1TelegramSessionIdProfile = (
+    id: string,
+    updateTelegramProfileRequest: UpdateTelegramProfileRequest,
+ ) => {
+      
+      
+      return customInstance<TelegramProfileResponse>(
+      {url: `/api/v1/telegram-session/${id}/profile`, method: 'PUT',
+      headers: {'Content-Type': 'application/json', },
+      data: updateTelegramProfileRequest
+    },
+      );
+    }
+  
+
+
+export const getPutApiV1TelegramSessionIdProfileMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1TelegramSessionIdProfile>>, TError,{id: string;data: UpdateTelegramProfileRequest}, TContext>, }
+): UseMutationOptions<Awaited<ReturnType<typeof putApiV1TelegramSessionIdProfile>>, TError,{id: string;data: UpdateTelegramProfileRequest}, TContext> => {
+
+const mutationKey = ['putApiV1TelegramSessionIdProfile'];
+const {mutation: mutationOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putApiV1TelegramSessionIdProfile>>, {id: string;data: UpdateTelegramProfileRequest}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  putApiV1TelegramSessionIdProfile(id,data,)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutApiV1TelegramSessionIdProfileMutationResult = NonNullable<Awaited<ReturnType<typeof putApiV1TelegramSessionIdProfile>>>
+    export type PutApiV1TelegramSessionIdProfileMutationBody = UpdateTelegramProfileRequest
+    export type PutApiV1TelegramSessionIdProfileMutationError = ProblemDetails
+
+    /**
+ * @summary Обновление имени, фамилии, описания «О себе» и личного канала Telegram-аккаунта
+ */
+export const usePutApiV1TelegramSessionIdProfile = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1TelegramSessionIdProfile>>, TError,{id: string;data: UpdateTelegramProfileRequest}, TContext>, }
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putApiV1TelegramSessionIdProfile>>,
+        TError,
+        {id: string;data: UpdateTelegramProfileRequest},
+        TContext
+      > => {
+
+      const mutationOptions = getPutApiV1TelegramSessionIdProfileMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    /**
+ * @summary Загрузка новой аватарки профиля Telegram-аккаунта
+ */
+export const postApiV1TelegramSessionIdProfileAvatar = (
+    id: string,
+    postApiV1TelegramSessionIdProfileAvatarBody: PostApiV1TelegramSessionIdProfileAvatarBody,
+ signal?: AbortSignal
+) => {
+      
+      const formData = new FormData();
+formData.append(`File`, postApiV1TelegramSessionIdProfileAvatarBody.File)
+
+      return customInstance<TelegramProfileResponse>(
+      {url: `/api/v1/telegram-session/${id}/profile/avatar`, method: 'POST',
+      headers: {'Content-Type': 'multipart/form-data', },
+       data: formData, signal
+    },
+      );
+    }
+  
+
+
+export const getPostApiV1TelegramSessionIdProfileAvatarMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1TelegramSessionIdProfileAvatar>>, TError,{id: string;data: PostApiV1TelegramSessionIdProfileAvatarBody}, TContext>, }
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1TelegramSessionIdProfileAvatar>>, TError,{id: string;data: PostApiV1TelegramSessionIdProfileAvatarBody}, TContext> => {
+
+const mutationKey = ['postApiV1TelegramSessionIdProfileAvatar'];
+const {mutation: mutationOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1TelegramSessionIdProfileAvatar>>, {id: string;data: PostApiV1TelegramSessionIdProfileAvatarBody}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  postApiV1TelegramSessionIdProfileAvatar(id,data,)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1TelegramSessionIdProfileAvatarMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1TelegramSessionIdProfileAvatar>>>
+    export type PostApiV1TelegramSessionIdProfileAvatarMutationBody = PostApiV1TelegramSessionIdProfileAvatarBody
+    export type PostApiV1TelegramSessionIdProfileAvatarMutationError = ProblemDetails
+
+    /**
+ * @summary Загрузка новой аватарки профиля Telegram-аккаунта
+ */
+export const usePostApiV1TelegramSessionIdProfileAvatar = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1TelegramSessionIdProfileAvatar>>, TError,{id: string;data: PostApiV1TelegramSessionIdProfileAvatarBody}, TContext>, }
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1TelegramSessionIdProfileAvatar>>,
+        TError,
+        {id: string;data: PostApiV1TelegramSessionIdProfileAvatarBody},
+        TContext
+      > => {
+
+      const mutationOptions = getPostApiV1TelegramSessionIdProfileAvatarMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    /**
+ * @summary Удаление текущей аватарки профиля Telegram-аккаунта
+ */
+export const deleteApiV1TelegramSessionIdProfileAvatar = (
+    id: string,
+ ) => {
+      
+      
+      return customInstance<TelegramProfileResponse>(
+      {url: `/api/v1/telegram-session/${id}/profile/avatar`, method: 'DELETE'
+    },
+      );
+    }
+  
+
+
+export const getDeleteApiV1TelegramSessionIdProfileAvatarMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1TelegramSessionIdProfileAvatar>>, TError,{id: string}, TContext>, }
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1TelegramSessionIdProfileAvatar>>, TError,{id: string}, TContext> => {
+
+const mutationKey = ['deleteApiV1TelegramSessionIdProfileAvatar'];
+const {mutation: mutationOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1TelegramSessionIdProfileAvatar>>, {id: string}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteApiV1TelegramSessionIdProfileAvatar(id,)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1TelegramSessionIdProfileAvatarMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1TelegramSessionIdProfileAvatar>>>
+    
+    export type DeleteApiV1TelegramSessionIdProfileAvatarMutationError = ProblemDetails
+
+    /**
+ * @summary Удаление текущей аватарки профиля Telegram-аккаунта
+ */
+export const useDeleteApiV1TelegramSessionIdProfileAvatar = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1TelegramSessionIdProfileAvatar>>, TError,{id: string}, TContext>, }
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1TelegramSessionIdProfileAvatar>>,
+        TError,
+        {id: string},
+        TContext
+      > => {
+
+      const mutationOptions = getDeleteApiV1TelegramSessionIdProfileAvatarMutationOptions(options);
 
       return useMutation(mutationOptions, queryClient);
     }
