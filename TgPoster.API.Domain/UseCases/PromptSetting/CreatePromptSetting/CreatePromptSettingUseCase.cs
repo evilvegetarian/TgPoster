@@ -15,7 +15,7 @@ public class CreatePromptSettingUseCase(ICreatePromptSettingStorage storage, IId
 		}
 
 		var id = await storage.CreatePromptSettingAsync(request.Schedule, request.TextPrompt, request.VideoPrompt,
-			request.PhotoPrompt, ctx);
+			request.PhotoPrompt, request.Topic, ctx);
 		return new CreatePromptSettingResponse(id);
 	}
 }

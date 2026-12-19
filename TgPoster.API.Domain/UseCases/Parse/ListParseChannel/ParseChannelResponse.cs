@@ -58,6 +58,11 @@ public sealed record ParseChannelResponse
 	/// Пропускать рекламные посты источника
 	/// </summary>
 	public required bool SkipAds { get; init; }
+
+	/// <summary>
+	/// Обрабатывать спарсенные посты через AI
+	/// </summary>
+	public required bool UseAiForPosts { get; init; }
 }
 
 public sealed record ParseChannelListResponse

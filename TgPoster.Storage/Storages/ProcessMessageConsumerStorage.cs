@@ -33,7 +33,7 @@ internal sealed class ProcessMessageConsumerStorage(PosterContext context, GuidF
 				TokenOpenRouter =
 					ch.Schedule.OpenRouterSetting != null ? ch.Schedule.OpenRouterSetting.TokenHash : null,
 				ModelOpenRouter =
-					ch.Schedule.OpenRouterSetting != null ? ch.Schedule.OpenRouterSetting.TokenHash : null,
+					ch.Schedule.OpenRouterSetting != null ? ch.Schedule.OpenRouterSetting.Model : null,
 				Prompt = ch.Schedule.PromptSetting != null ? ch.Schedule.PromptSetting.TextPrompt : null,
 				TelegramSessionId = ch.TelegramSessionId,
 				TimeJitterMinutes = ch.Schedule.TimeJitterMinutes
@@ -41,7 +41,7 @@ internal sealed class ProcessMessageConsumerStorage(PosterContext context, GuidF
 			.FirstOrDefaultAsync(ct);
 	}
 
-	public Task CreateMessageAsync(MessageDto messageDto, CancellationToken ct)
+	public Task<Guid?> CreateMessageAsync(MessageDto messageDto, CancellationToken ct)
 	{
 		return context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
 		{
@@ -52,7 +52,7 @@ internal sealed class ProcessMessageConsumerStorage(PosterContext context, GuidF
 				await context.Database.ExecuteSqlInterpolatedAsync(
 					$"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", ct);
 				if (await IsSourceMessageParsedAsync(sourceId, sourceMessageId, ct))
-					return;
+					return (Guid?)null;
 			}
 
 			var id = guidFactory.New();
@@ -104,6 +104,7 @@ internal sealed class ProcessMessageConsumerStorage(PosterContext context, GuidF
 			await context.Messages.AddAsync(message, ct);
 			await context.SaveChangesAsync(ct);
 			await transaction.CommitAsync(ct);
+			return (Guid?)id;
 		});
 	}
 

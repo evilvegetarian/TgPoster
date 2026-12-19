@@ -31,6 +31,7 @@ import type {
   GetTimeResponse,
   MessageResponse,
   MessageResponsePagedResponse,
+  PostApiV1MessageAiContentBody,
   PostApiV1MessageBatchFromFilesBody,
   PostApiV1MessageBody,
   ProblemDetails,
@@ -894,6 +895,87 @@ export function useGetApiV1MessageMessageIdAiContent<TData = Awaited<ReturnType<
 
 
 /**
+ * @summary Сгенерировать текст или подпись поста по теме, черновику и медиафайлам
+ */
+export const postApiV1MessageAiContent = (
+    postApiV1MessageAiContentBody: PostApiV1MessageAiContentBody,
+ signal?: AbortSignal
+) => {
+      
+      const formData = new FormData();
+formData.append(`ScheduleId`, postApiV1MessageAiContentBody.ScheduleId)
+if(postApiV1MessageAiContentBody.TextMessage !== undefined) {
+ formData.append(`TextMessage`, postApiV1MessageAiContentBody.TextMessage)
+ }
+if(postApiV1MessageAiContentBody.Topic !== undefined) {
+ formData.append(`Topic`, postApiV1MessageAiContentBody.Topic)
+ }
+if(postApiV1MessageAiContentBody.MessageId !== undefined) {
+ formData.append(`MessageId`, postApiV1MessageAiContentBody.MessageId)
+ }
+if(postApiV1MessageAiContentBody.ExistingFileIds !== undefined) {
+ postApiV1MessageAiContentBody.ExistingFileIds.forEach(value => formData.append(`ExistingFileIds`, value));
+ }
+if(postApiV1MessageAiContentBody.Files !== undefined) {
+ postApiV1MessageAiContentBody.Files.forEach(value => formData.append(`Files`, value));
+ }
+
+      return customInstance<GenerateAiContentResponse>(
+      {url: `/api/v1/message/ai-content`, method: 'POST',
+      headers: {'Content-Type': 'multipart/form-data', },
+       data: formData, signal
+    },
+      );
+    }
+  
+
+
+export const getPostApiV1MessageAiContentMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MessageAiContent>>, TError,{data: PostApiV1MessageAiContentBody}, TContext>, }
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1MessageAiContent>>, TError,{data: PostApiV1MessageAiContentBody}, TContext> => {
+
+const mutationKey = ['postApiV1MessageAiContent'];
+const {mutation: mutationOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1MessageAiContent>>, {data: PostApiV1MessageAiContentBody}> = (props) => {
+          const {data} = props ?? {};
+
+          return  postApiV1MessageAiContent(data,)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1MessageAiContentMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1MessageAiContent>>>
+    export type PostApiV1MessageAiContentMutationBody = PostApiV1MessageAiContentBody
+    export type PostApiV1MessageAiContentMutationError = ProblemDetails
+
+    /**
+ * @summary Сгенерировать текст или подпись поста по теме, черновику и медиафайлам
+ */
+export const usePostApiV1MessageAiContent = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MessageAiContent>>, TError,{data: PostApiV1MessageAiContentBody}, TContext>, }
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1MessageAiContent>>,
+        TError,
+        {data: PostApiV1MessageAiContentBody},
+        TContext
+      > => {
+
+      const mutationOptions = getPostApiV1MessageAiContentMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    /**
  * @summary Обновляет время для всех постов.
 Использовать при добавлние дат в расписании.
  */

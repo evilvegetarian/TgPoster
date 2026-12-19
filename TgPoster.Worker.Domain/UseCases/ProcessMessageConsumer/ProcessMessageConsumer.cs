@@ -22,6 +22,7 @@ internal sealed class ProcessMessageConsumer(
 	IProcessMessageConsumerStorage storage,
 	ITelegramMessageService tgMessages,
 	TelegramBotManager botManager,
+	IPublishEndpoint publishEndpoint,
 	ILogger<ProcessMessageConsumer> logger
 ) : IConsumer<ProcessMessage>
 {
@@ -47,8 +48,8 @@ internal sealed class ProcessMessageConsumer(
 		var deleteText = parameters.DeleteText;
 		var encryptedToken = parameters.Token;
 		var useAi = parameters.UseAi
-		            && string.IsNullOrWhiteSpace(parameters.TokenOpenRouter)
-		            && string.IsNullOrWhiteSpace(parameters.ModelOpenRouter);
+		            && !string.IsNullOrWhiteSpace(parameters.TokenOpenRouter)
+		            && !string.IsNullOrWhiteSpace(parameters.ModelOpenRouter);
 
 		var ct = context.CancellationToken;
 
@@ -264,7 +265,11 @@ internal sealed class ProcessMessageConsumer(
 			var postingTime = timePostingService.GetTimeForPosting(
 				1, scheduleTime, lastMessageTimePosting, parameters.TimeJitterMinutes);
 			messageDto.TimePosting = postingTime.First();
-			await storage.CreateMessageAsync(messageDto, ct);
+			var createdMessageId = await storage.CreateMessageAsync(messageDto, ct);
+			if (useAi && createdMessageId is { } messageId)
+			{
+				await publishEndpoint.Publish(new GenerateMessageAiContentContract { MessageId = messageId }, ct);
+			}
 		}
 	}
 

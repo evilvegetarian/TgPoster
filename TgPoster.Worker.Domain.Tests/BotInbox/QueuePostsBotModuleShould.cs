@@ -2,6 +2,7 @@ using Hangfire;
 using Hangfire.Common;
 using Hangfire.States;
 using Microsoft.Extensions.Logging.Abstractions;
+using MassTransit;
 using Moq;
 using Shared.Services;
 using Shouldly;
@@ -79,7 +80,8 @@ public sealed class QueuePostsBotModuleShould
 		var ui = new BotUiClient(NullLogger<BotUiClient>.Instance);
 		var homeModule = new HomeBotModule(storage.Object, ui, fakeTime);
 		var inboxModule = new InboxBotModule(
-			storage.Object, timePostingService, pendingStore, ui, fakeTime, NullLogger<InboxBotModule>.Instance);
+			storage.Object, timePostingService, pendingStore, ui, fakeTime, new Mock<IPublishEndpoint>().Object,
+			NullLogger<InboxBotModule>.Instance);
 		var postActionsModule = new PostActionsBotModule(
 			storage.Object, pendingStore, inboxModule, jobs.Object, ui, fakeTime);
 		var channelModule = new ChannelBotModule(storage.Object, ui, fakeTime);

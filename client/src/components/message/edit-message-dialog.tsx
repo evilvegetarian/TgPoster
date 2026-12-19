@@ -6,7 +6,7 @@ import {Input} from "@/components/ui/input"
 import {Label} from "@/components/ui/label"
 import {FilePreview} from "./file-preview"
 import type {MessageResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts";
-import {useGetApiV1MessageMessageIdAiContent, usePutApiV1MessageId} from "@/api/endpoints/message/message.ts";
+import {usePostApiV1MessageAiContent, usePutApiV1MessageId} from "@/api/endpoints/message/message.ts";
 import {toast} from "sonner";
 import {z} from "zod";
 import {Controller, useForm} from "react-hook-form";
@@ -39,6 +39,7 @@ interface EditMessageDialogProps {
 
 export function EditMessageDialog({message, availableTimes, onTimeSelect, onSuccess, timeZone}: EditMessageDialogProps) {
     const [open, setOpen] = useState(false); // 1. Контролируемый диалог
+    const [aiTopic, setAiTopic] = useState("");
     const textReadOnly = message.isSent && !message.canEditPublishedText;
 
     const form = useForm<EditMessageFormValues>({
@@ -55,18 +56,30 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
     });
 
     const {
-        refetch: aiContentRefetch,
-        isFetching: aiContentIsFetching
-    } = useGetApiV1MessageMessageIdAiContent(
-        message.id,
-        {query: {enabled: false}}
-    );
+        mutate: aiContentMutate,
+        isPending: aiContentIsPending
+    } = usePostApiV1MessageAiContent({
+        mutation: {
+            onSuccess: (data) => {
+                if (data?.content) {
+                    form.setValue('textMessage', data.content, {shouldValidate: true, shouldDirty: true});
+                    toast.success("Текст сгенерирован");
+                } else {
+                    toast.warning("AI не вернул контент");
+                }
+            },
+            onError: (err) => {
+                toast.error("Ошибка генерации", {description: err.title ?? "Не удалось сгенерировать текст"});
+            },
+        },
+    });
 
     const {mutate: updateMutate, isPending: updateIsPending} = usePutApiV1MessageId({
         mutation: {
             onSuccess: () => {
                 toast.success("Сохранено", {description: "Сообщение успешно обновлено"});
                 setOpen(false);
+                setAiTopic("");
                 form.reset();
                 onSuccess?.();
             },
@@ -101,15 +114,21 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
         onTimeSelect(time);
     };
 
-    const handleAIContent = async () => {
-        const {data} = await aiContentRefetch();
-        if (data?.content) {
-            form.setValue('textMessage', data.content, {shouldValidate: true, shouldDirty: true});
-            toast.info("Текст сгенерирован");
-        } else {
-            toast.warning("AI не вернул контент");
-        }
+    const handleAIContent = () => {
+        const currentText = form.getValues('textMessage')?.trim();
+        aiContentMutate({
+            data: {
+                ScheduleId: form.getValues('scheduleId'),
+                MessageId: message.id,
+                TextMessage: currentText || undefined,
+                Topic: aiTopic.trim() || undefined,
+                ExistingFileIds: watchedOldFiles.length > 0 ? watchedOldFiles : undefined,
+                Files: watchedNewFiles.length > 0 ? watchedNewFiles : undefined,
+            },
+        });
     };
+
+    const currentTextValue = form.watch('textMessage')?.trim() ?? "";
 
     const onSubmit = (values: EditMessageFormValues) => {
         updateMutate({
@@ -147,26 +166,37 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
                             </p>
                         )}
                         <div className="space-y-2">
+                            {!textReadOnly && (
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                    <Input
+                                        placeholder="Тема поста или подсказка для AI (необязательно)"
+                                        value={aiTopic}
+                                        onChange={(e) => setAiTopic(e.target.value)}
+                                        disabled={aiContentIsPending}
+                                    />
+                                    <Button
+                                        variant="outline"
+                                        type="button"
+                                        className="gap-1.5 shrink-0 border-violet-200 hover:bg-violet-50 text-violet-700"
+                                        onClick={handleAIContent}
+                                        disabled={aiContentIsPending}
+                                    >
+                                        {aiContentIsPending ? <Loader2 className="h-4 w-4 animate-spin"/> :
+                                            <Sparkles className="h-4 w-4"/>}
+                                        {aiContentIsPending
+                                            ? "Генерация..."
+                                            : currentTextValue
+                                                ? "AI: переписать"
+                                                : "AI: сгенерировать"}
+                                    </Button>
+                                </div>
+                            )}
                             <FormField
                                 control={form.control}
                                 name="textMessage"
                                 render={({field}) => (
                                     <FormItem>
-                                        <div className="flex justify-between items-center mb-1">
-                                            <FormLabel>Сообщение</FormLabel>
-                                            {/* 4. Button вместо Badge для интерактивности */}
-                                            <Button
-                                                variant="outline"
-                                                type="button"
-                                                className="h-6 text-xs gap-1 border-violet-200 hover:bg-violet-50 text-violet-700"
-                                                onClick={handleAIContent}
-                                                disabled={aiContentIsFetching || textReadOnly}
-                                            >
-                                                {aiContentIsFetching ? <Loader2 className="h-3 w-3 animate-spin"/> :
-                                                    <Sparkles className="h-3 w-3"/>}
-                                                {aiContentIsFetching ? 'Генерация...' : 'AI Rewrite'}
-                                            </Button>
-                                        </div>
+                                        <FormLabel>Сообщение</FormLabel>
                                         <FormControl>
                                             <Textarea
                                                 placeholder="Введите текст поста..."

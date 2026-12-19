@@ -27,6 +27,8 @@ import type {
   CreatePromptSettingRequest,
   CreatePromptSettingResponse,
   EditPromptSettingRequest,
+  GeneratePromptSettingRequest,
+  GeneratePromptSettingResponse,
   GetApiV1PromptSettingParams,
   ProblemDetails,
   PromptSettingResponse,
@@ -348,6 +350,70 @@ export const usePutApiV1PromptSettingId = <TError = ProblemDetails,
       > => {
 
       const mutationOptions = getPutApiV1PromptSettingIdMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    /**
+ * @summary Сгенерировать тему и промпты расписания по теме или примерам сообщений канала
+ */
+export const postApiV1PromptSettingGenerate = (
+    generatePromptSettingRequest: GeneratePromptSettingRequest,
+ signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<GeneratePromptSettingResponse>(
+      {url: `/api/v1/prompt-setting/generate`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: generatePromptSettingRequest, signal
+    },
+      );
+    }
+  
+
+
+export const getPostApiV1PromptSettingGenerateMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1PromptSettingGenerate>>, TError,{data: GeneratePromptSettingRequest}, TContext>, }
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1PromptSettingGenerate>>, TError,{data: GeneratePromptSettingRequest}, TContext> => {
+
+const mutationKey = ['postApiV1PromptSettingGenerate'];
+const {mutation: mutationOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1PromptSettingGenerate>>, {data: GeneratePromptSettingRequest}> = (props) => {
+          const {data} = props ?? {};
+
+          return  postApiV1PromptSettingGenerate(data,)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1PromptSettingGenerateMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1PromptSettingGenerate>>>
+    export type PostApiV1PromptSettingGenerateMutationBody = GeneratePromptSettingRequest
+    export type PostApiV1PromptSettingGenerateMutationError = ProblemDetails
+
+    /**
+ * @summary Сгенерировать тему и промпты расписания по теме или примерам сообщений канала
+ */
+export const usePostApiV1PromptSettingGenerate = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1PromptSettingGenerate>>, TError,{data: GeneratePromptSettingRequest}, TContext>, }
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1PromptSettingGenerate>>,
+        TError,
+        {data: GeneratePromptSettingRequest},
+        TContext
+      > => {
+
+      const mutationOptions = getPostApiV1PromptSettingGenerateMutationOptions(options);
 
       return useMutation(mutationOptions, queryClient);
     }

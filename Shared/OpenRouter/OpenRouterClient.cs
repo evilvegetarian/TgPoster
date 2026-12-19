@@ -92,10 +92,17 @@ public sealed class OpenRouterClient(IHttpClientFactory httpClientFactory) : IOp
 	}
 
 	/// <inheritdoc />
-	public string ToLocalImageDataUrl(byte[] picture)
+	public string ToLocalImageDataUrl(byte[] picture) => ToLocalImageDataUrl(picture, "image/jpeg");
+
+	/// <inheritdoc />
+	public string ToLocalImageDataUrl(byte[] picture, string mimeType)
 	{
+		var normalizedMime = !string.IsNullOrWhiteSpace(mimeType)
+		                     && mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+			? mimeType.Trim()
+			: "image/jpeg";
 		var base64Image = Convert.ToBase64String(picture);
-		return $"data:image/jpeg;base64,{base64Image}";
+		return $"data:{normalizedMime};base64,{base64Image}";
 	}
 
 	/// <inheritdoc />

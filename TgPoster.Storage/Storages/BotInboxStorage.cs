@@ -807,6 +807,17 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		return true;
 	}
 
+	public Task<bool> HasAiGenerationConfiguredAsync(Guid scheduleId, CancellationToken ct) =>
+		context.Schedules.AnyAsync(
+			s => s.Id == scheduleId
+			     && s.OpenRouterSetting != null
+			     && s.PromptSetting != null
+			     && (!string.IsNullOrEmpty(s.PromptSetting.Topic)
+			         || !string.IsNullOrEmpty(s.PromptSetting.TextPrompt)
+			         || !string.IsNullOrEmpty(s.PromptSetting.PicturePrompt)
+			         || !string.IsNullOrEmpty(s.PromptSetting.VideoPrompt)),
+			ct);
+
 	private List<MessageFile> BuildMessageFiles(Guid messageId, IReadOnlyList<BotInboxMediaItem> media)
 	{
 		List<MessageFile> messageFiles = [];

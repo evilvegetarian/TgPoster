@@ -17,6 +17,7 @@ internal class CreatePromptSettingStorage(PosterContext context, GuidFactory gui
 		string? textPrompt,
 		string? videoPrompt,
 		string? photoPrompt,
+		string? topic,
 		CancellationToken ctx
 	)
 	{
@@ -24,6 +25,7 @@ internal class CreatePromptSettingStorage(PosterContext context, GuidFactory gui
 		{
 			Id = guidFactory.New(),
 			ScheduleId = scheduleId,
+			Topic = topic,
 			PicturePrompt = photoPrompt,
 			VideoPrompt = videoPrompt,
 			TextPrompt = textPrompt

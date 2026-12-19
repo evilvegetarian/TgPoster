@@ -8,6 +8,11 @@ public sealed record PromptSettingResponse
 	public required Guid Id { get; init; }
 
 	/// <summary>
+	/// Тема и общий стиль канала
+	/// </summary>
+	public string? Topic { get; init; }
+
+	/// <summary>
 	///     Промпт для видео
 	/// </summary>
 	public string? VideoPrompt { get; init; }

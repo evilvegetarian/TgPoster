@@ -25,6 +25,7 @@ using TgPoster.Worker.Domain.UseCases.CrossPosting.Media;
 using TgPoster.Worker.Domain.UseCases.CrossPosting.Publishing;
 using TgPoster.Worker.Domain.UseCases.CrossPosting.Publishing.Bluesky;
 using TgPoster.Worker.Domain.UseCases.DiscoverChannelLinks;
+using TgPoster.Worker.Domain.UseCases.GenerateMessageAiContentConsumer;
 using TgPoster.Worker.Domain.UseCases.ImportRepostDestinations;
 using TgPoster.Worker.Domain.UseCases.ParseChannel;
 using TgPoster.Worker.Domain.UseCases.ParseChannelConsumer;
@@ -161,6 +162,10 @@ public static class DependencyInjection
 			x.AddConsumer<CleanupChannelsConsumer>(opt =>
 			{
 				opt.ConcurrentMessageLimit = 1;
+			});
+			x.AddConsumer<GenerateMessageAiContentConsumer>(opt =>
+			{
+				opt.ConcurrentMessageLimit = 2;
 			});
 			x.UsingPostgres((context, cfg) =>
 			{

@@ -391,4 +391,12 @@ public interface IBotInboxStorage
 	/// <param name="ct"></param>
 	/// <returns></returns>
 	Task<bool> DeleteEditableMessageAsync(Guid botId, Guid messageId, CancellationToken ct);
+
+	/// <summary>
+	/// Проверить, настроены ли у расписания OpenRouter и хотя бы одна AI-инструкция
+	/// </summary>
+	/// <param name="scheduleId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> HasAiGenerationConfiguredAsync(Guid scheduleId, CancellationToken ct);
 }

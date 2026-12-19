@@ -14,10 +14,18 @@ public interface ICreateMessagesFromFilesUseCaseStorage
 
 	Task<int> GetTimeJitterMinutesAsync(Guid scheduleId, CancellationToken ct);
 
-	Task CreateMessagesAsync(
+	Task<List<Guid>> CreateMessagesAsync(
 		Guid requestScheduleId,
 		List<MediaFileResult> files,
 		List<DateTimeOffset> postingTime,
 		CancellationToken ct
 	);
+
+	/// <summary>
+	/// Проверить, настроены ли у расписания OpenRouter и хотя бы одна AI-инструкция
+	/// </summary>
+	/// <param name="scheduleId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> HasAiGenerationConfiguredAsync(Guid scheduleId, CancellationToken ct);
 }

@@ -9,6 +9,7 @@ public interface ICreatePromptSettingStorage
 		string? requestTextPrompt,
 		string? requestVideoPrompt,
 		string? requestPhotoPrompt,
+		string? topic,
 		CancellationToken ctx
 	);
 }

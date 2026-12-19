@@ -18,8 +18,17 @@ internal sealed class AddScheduleOpenRouterSettingStorage(PosterContext context)
 
 	public async Task UpdateOpenRouterAsync(Guid openRouterId, Guid scheduleId, CancellationToken ctx)
 	{
-		var entity = await context.OpenRouterSettings.FirstOrDefaultAsync(ctx);
-		entity!.ScheduleId = scheduleId;
+		// Сначала снимаем старую привязку отдельным сохранением, чтобы не нарушить уникальный индекс по ScheduleId
+		var previous = await context.OpenRouterSettings
+			.FirstOrDefaultAsync(x => x.ScheduleId == scheduleId && x.Id != openRouterId, ctx);
+		if (previous is not null)
+		{
+			previous.ScheduleId = null;
+			await context.SaveChangesAsync(ctx);
+		}
+
+		var entity = await context.OpenRouterSettings.FirstAsync(x => x.Id == openRouterId, ctx);
+		entity.ScheduleId = scheduleId;
 		await context.SaveChangesAsync(ctx);
 	}
 }

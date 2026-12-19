@@ -28,6 +28,7 @@ public sealed class ProcessMessageConsumerShould
 			new TelegramOptions { SecretKey = "test-key", TelegramSessionId = Guid.Empty },
 			new TelegramExecuteServices(NullLogger<TelegramExecuteServices>.Instance),
 			new TimePostingService(), storage.Object, messages.Object, botManager,
+			new Mock<IPublishEndpoint>().Object,
 			NullLogger<ProcessMessageConsumer>.Instance);
 		var context = new Mock<ConsumeContext<ProcessMessage>>();
 		context.SetupGet(x => x.Message).Returns(new ProcessMessage

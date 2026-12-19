@@ -13,6 +13,7 @@ internal sealed class ListPromptSettingStorage(PosterContext context) : IListPro
 			.Select(x => new PromptSettingResponse
 			{
 				Id = x.Id,
+				Topic = x.Topic,
 				VideoPrompt = x.VideoPrompt,
 				PicturePrompt = x.PicturePrompt,
 				TextPrompt = x.TextPrompt

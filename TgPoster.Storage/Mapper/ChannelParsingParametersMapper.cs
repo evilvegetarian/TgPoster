@@ -27,6 +27,7 @@ public static class ChannelParsingParametersMapper
 			TelegramSessionPhoneNumber = entity.TelegramSession.PhoneNumber,
 			TotalMessagesCount = entity.TotalMessagesCount,
 			ParsedMessagesCount = parsedMessagesCount,
-			SkipAds = entity.SkipAds
+			SkipAds = entity.SkipAds,
+			UseAiForPosts = entity.UseAiForPosts
 		};
 }

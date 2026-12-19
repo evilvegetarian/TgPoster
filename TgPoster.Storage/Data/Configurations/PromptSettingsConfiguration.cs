@@ -11,6 +11,7 @@ internal class PromptSettingsConfiguration : BaseEntityConfiguration<PromptSetti
 
 		builder.HasIndex(x => x.ScheduleId);
 
+		builder.Property(x => x.Topic).HasMaxLength(2000);
 		builder.Property(x => x.VideoPrompt).HasMaxLength(5000);
 		builder.Property(x => x.PicturePrompt).HasMaxLength(5000);
 		builder.Property(x => x.TextPrompt).HasMaxLength(5000);

@@ -563,17 +563,26 @@ export interface CreatePromptSettingRequest {
   /** Id расписания для которого Промпты */
   scheduleId: string;
   /**
+   * Тема и общий стиль канала
+   * @maxLength 2000
+   * @nullable
+   */
+  topic?: string | null;
+  /**
    * Промпт для текста
+   * @maxLength 5000
    * @nullable
    */
   textPrompt?: string | null;
   /**
    * Промпт для видео
+   * @maxLength 5000
    * @nullable
    */
   videoPrompt?: string | null;
   /**
    * Промпт для фото
+   * @maxLength 5000
    * @nullable
    */
   photoPrompt?: string | null;
@@ -1221,17 +1230,26 @@ export interface DiscoverStatusResponse {
  */
 export interface EditPromptSettingRequest {
   /**
+   * Тема и общий стиль канала
+   * @maxLength 2000
+   * @nullable
+   */
+  topic?: string | null;
+  /**
    * Промпт для текста
+   * @maxLength 5000
    * @nullable
    */
   textPrompt?: string | null;
   /**
    * Промпт для видео
+   * @maxLength 5000
    * @nullable
    */
   videoPrompt?: string | null;
   /**
    * Промпт для фото
+   * @maxLength 5000
    * @nullable
    */
   photoPrompt?: string | null;
@@ -1270,6 +1288,55 @@ export interface FileTypesEnumViewModel {
 
 export interface GenerateAiContentResponse {
   content: string;
+}
+
+/**
+ * Запрос автоматической генерации промптов расписания
+ */
+export interface GeneratePromptSettingRequest {
+  /** Идентификатор расписания */
+  scheduleId: string;
+  /**
+   * Идентификатор настройки OpenRouter (необязательно, если модель уже привязана к расписанию)
+   * @nullable
+   */
+  openRouterSettingId?: string | null;
+  source: PromptGenerationSource;
+  /**
+   * Тема и пожелания к стилю канала
+   * @maxLength 2000
+   * @nullable
+   */
+  topic?: string | null;
+  /**
+   * Username или ссылка на публичный Telegram-канал
+   * @maxLength 200
+   * @nullable
+   */
+  channel?: string | null;
+  /**
+   * Идентификатор Telegram-сессии для чтения сообщений канала
+   * @nullable
+   */
+  telegramSessionId?: string | null;
+  /**
+   * Количество последних сообщений-образцов для анализа
+   * @minimum 5
+   * @maximum 50
+   */
+  sampleCount?: number;
+}
+
+export interface GeneratePromptSettingResponse {
+  /** @minLength 1 */
+  topic: string;
+  /** @minLength 1 */
+  textPrompt: string;
+  /** @minLength 1 */
+  photoPrompt: string;
+  /** @minLength 1 */
+  videoPrompt: string;
+  analyzedMessagesCount: number;
 }
 
 export interface GetCommentRepostResponse {
@@ -1457,6 +1524,7 @@ export interface ParseChannelResponse {
   totalMessagesCount?: number | null;
   parsedMessagesCount?: number;
   skipAds: boolean;
+  useAiForPosts: boolean;
 }
 
 export interface ParseChannelRunResponse {
@@ -1621,8 +1689,20 @@ export interface ProblemDetails {
   [key: string]: unknown;
 }
 
+export type PromptGenerationSource = typeof PromptGenerationSource[keyof typeof PromptGenerationSource];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const PromptGenerationSource = {
+  TopicOnly: 'TopicOnly',
+  TelegramChannel: 'TelegramChannel',
+  ScheduleMessages: 'ScheduleMessages',
+} as const;
+
 export interface PromptSettingResponse {
   id: string;
+  /** @nullable */
+  topic?: string | null;
   /** @nullable */
   videoPrompt?: string | null;
   /** @nullable */
@@ -2856,6 +2936,27 @@ export type PutApiV1MessageIdBody = {
   /** Кросс-постить ли пост; null — не менять */
   CrossPostEnabled?: boolean;
   CrossPostFormat?: MessageCrossPostFormat;
+};
+
+export type PostApiV1MessageAiContentBody = {
+  /** Идентификатор расписания */
+  ScheduleId: string;
+  /**
+   * Текущий текст поста для переписывания или дополнения
+   * @maxLength 4096
+   */
+  TextMessage?: string;
+  /**
+   * Тема поста или подсказка для модели
+   * @maxLength 1000
+   */
+  Topic?: string;
+  /** Идентификатор редактируемого сообщения для учёта уже загруженных файлов */
+  MessageId?: string;
+  /** Идентификаторы уже загруженных файлов сообщения */
+  ExistingFileIds?: string[];
+  /** Новые медиафайлы (фото или видео) */
+  Files?: Blob[];
 };
 
 export type GetApiV1ParseChannelStatsParams = {

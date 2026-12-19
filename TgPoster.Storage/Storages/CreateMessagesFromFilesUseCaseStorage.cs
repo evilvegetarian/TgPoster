@@ -49,13 +49,14 @@ internal sealed class CreateMessagesFromFilesUseCaseStorage(PosterContext contex
 			.FirstOrDefaultAsync(ct);
 	}
 
-	public async Task CreateMessagesAsync(
+	public async Task<List<Guid>> CreateMessagesAsync(
 		Guid scheduleId,
 		List<MediaFileResult> files,
 		List<DateTimeOffset> postingTime,
 		CancellationToken ct
 	)
 	{
+		List<Guid> createdIds = [];
 		for (var i = 0; i < files.Count; i++)
 		{
 			var messageId = guidFactory.New();
@@ -73,8 +74,21 @@ internal sealed class CreateMessagesFromFilesUseCaseStorage(PosterContext contex
 			};
 
 			await context.Messages.AddAsync(message, ct);
+			createdIds.Add(messageId);
 		}
 
 		await context.SaveChangesAsync(ct);
+		return createdIds;
 	}
+
+	public Task<bool> HasAiGenerationConfiguredAsync(Guid scheduleId, CancellationToken ct) =>
+		context.Schedules.AnyAsync(
+			s => s.Id == scheduleId
+			     && s.OpenRouterSetting != null
+			     && s.PromptSetting != null
+			     && (!string.IsNullOrEmpty(s.PromptSetting.Topic)
+			         || !string.IsNullOrEmpty(s.PromptSetting.TextPrompt)
+			         || !string.IsNullOrEmpty(s.PromptSetting.PicturePrompt)
+			         || !string.IsNullOrEmpty(s.PromptSetting.VideoPrompt)),
+			ct);
 }

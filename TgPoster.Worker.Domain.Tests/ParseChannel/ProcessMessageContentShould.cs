@@ -66,7 +66,8 @@ public sealed class ProcessMessageContentShould : IDisposable
 			});
 		sut = new(new VideoService(), crypto.Object, new TelegramOptions { SecretKey = "key", TelegramSessionId = Guid.Empty },
 			new TelegramExecuteServices(NullLogger<TelegramExecuteServices>.Instance), new TimePostingService(),
-			storage.Object, telegram.Object, manager, NullLogger<ProcessMessageConsumer>.Instance);
+			storage.Object, telegram.Object, manager, new Mock<IPublishEndpoint>().Object,
+			NullLogger<ProcessMessageConsumer>.Instance);
 	}
 
 	public void Dispose() { manager.Dispose(); handler.Dispose(); }
@@ -77,7 +78,8 @@ public sealed class ProcessMessageContentShould : IDisposable
 		SetupMessage(10, "Text");
 		MessageDto? saved = null;
 		storage.Setup(x => x.CreateMessageAsync(It.IsAny<MessageDto>(), It.IsAny<CancellationToken>()))
-			.Callback<MessageDto, CancellationToken>((message, _) => saved = message);
+			.Callback<MessageDto, CancellationToken>((message, _) => saved = message)
+			.ReturnsAsync(Guid.NewGuid());
 
 		await sut.Consume(Context(new MessageCommand { Id = 10 }));
 

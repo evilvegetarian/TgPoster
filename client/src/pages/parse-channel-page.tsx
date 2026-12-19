@@ -1,4 +1,4 @@
-﻿import {useMemo, useState} from "react"
+import {useMemo, useState} from "react"
 import {Button} from "@/components/ui/button"
 import {Card, CardContent, CardHeader, CardTitle} from "@/components/ui/card"
 import {Badge} from "@/components/ui/badge"
@@ -311,6 +311,9 @@ export function ParseChannelPage() {
                                             <Badge variant="outline" className="text-orange-500">
                                                 реклама не фильтруется
                                             </Badge>
+                                        )}
+                                        {setting.useAiForPosts && (
+                                            <Badge variant="secondary">AI</Badge>
                                         )}
                                     </div>
                                     <div className="flex items-center gap-2">

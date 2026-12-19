@@ -27,9 +27,10 @@ internal sealed class GenerateAiContentStorage(PosterContext context) : IGenerat
 			.Where(x => x.ScheduleId == scheduleId)
 			.Select(x => new GenerateAiContentPromptSettingDto
 			{
+				Topic = x.Topic,
 				TextPrompt = x.TextPrompt,
-				PhotoPrompt = x.TextPrompt,
-				VideoPrompt = x.TextPrompt
+				PhotoPrompt = x.PicturePrompt,
+				VideoPrompt = x.VideoPrompt
 			})
 			.FirstOrDefaultAsync(ct);
 	}

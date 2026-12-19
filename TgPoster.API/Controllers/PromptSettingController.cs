@@ -6,6 +6,7 @@ using TgPoster.API.Common;
 using TgPoster.API.Domain.UseCases.Messages.ListMessage;
 using TgPoster.API.Domain.UseCases.PromptSetting.CreatePromptSetting;
 using TgPoster.API.Domain.UseCases.PromptSetting.EditPromptSetting;
+using TgPoster.API.Domain.UseCases.PromptSetting.GeneratePromptSetting;
 using TgPoster.API.Domain.UseCases.PromptSetting.GetPromptSetting;
 using TgPoster.API.Domain.UseCases.PromptSetting.ListPromptSetting;
 using TgPoster.API.Models;
@@ -36,8 +37,12 @@ public class PromptSettingController(ISender sender) : ControllerBase
 		CancellationToken ctx
 	)
 	{
-		var command = new CreatePromptSettingCommand(request.ScheduleId, request.TextPrompt, request.VideoPrompt,
-			request.PhotoPrompt);
+		var command = new CreatePromptSettingCommand(
+			request.ScheduleId,
+			request.TextPrompt,
+			request.VideoPrompt,
+			request.PhotoPrompt,
+			request.Topic);
 		var response = await sender.Send(command, ctx);
 		return Created(Routes.PromptSetting.Create, response);
 	}
@@ -99,8 +104,41 @@ public class PromptSettingController(ISender sender) : ControllerBase
 		CancellationToken ctx
 	)
 	{
-		var command = new EditPromptSettingCommand(id, request.TextPrompt, request.VideoPrompt, request.PhotoPrompt);
+		var command = new EditPromptSettingCommand(
+			id,
+			request.TextPrompt,
+			request.VideoPrompt,
+			request.PhotoPrompt,
+			request.Topic);
 		await sender.Send(command, ctx);
 		return NoContent();
+	}
+
+	/// <summary>
+	/// Сгенерировать тему и промпты расписания по теме или примерам сообщений канала
+	/// </summary>
+	/// <param name="request"></param>
+	/// <param name="ctx"></param>
+	/// <returns></returns>
+	[HttpPost(Routes.PromptSetting.Generate)]
+	[ProducesResponseType(StatusCodes.Status200OK, Type = typeof(GeneratePromptSettingResponse))]
+	[ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> GeneratePromptSetting(
+		[FromBody] [Required] GeneratePromptSettingRequest request,
+		CancellationToken ctx
+	)
+	{
+		var command = new GeneratePromptSettingCommand(
+			request.ScheduleId,
+			request.OpenRouterSettingId,
+			request.Source,
+			request.Topic,
+			request.Channel,
+			request.TelegramSessionId,
+			request.SampleCount);
+		var response = await sender.Send(command, ctx);
+		return Ok(response);
 	}
 }

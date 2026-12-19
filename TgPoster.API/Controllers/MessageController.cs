@@ -15,6 +15,7 @@ using TgPoster.API.Domain.UseCases.Messages.GetMessageById;
 using TgPoster.API.Domain.UseCases.Messages.GetTime;
 using TgPoster.API.Domain.UseCases.Messages.ListMessage;
 using TgPoster.API.Domain.UseCases.Messages.LoadFilesMessage;
+using TgPoster.API.Domain.UseCases.Messages.PreviewAiContent;
 using TgPoster.API.Domain.UseCases.Messages.RetryCrossPost;
 using TgPoster.API.Domain.UseCases.Messages.RetryMessages;
 using TgPoster.API.Domain.UseCases.Messages.ShuffleMessages;
@@ -249,6 +250,32 @@ public class MessageController(ISender sender) : ControllerBase
 	public async Task<IActionResult> GenerateAiContent([FromRoute] [Required] Guid messageId, CancellationToken ct)
 	{
 		var response = await sender.Send(new GenerateAiContentCommand(messageId), ct);
+		return Ok(response);
+	}
+
+	/// <summary>
+	/// Сгенерировать текст или подпись поста по теме, черновику и медиафайлам
+	/// </summary>
+	/// <param name="request"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	[HttpPost(Routes.Message.PreviewAiContent)]
+	[Consumes("multipart/form-data")]
+	[ProducesResponseType(StatusCodes.Status200OK, Type = typeof(GenerateAiContentResponse))]
+	[ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> PreviewAiContent([FromForm] PreviewAiContentRequest request, CancellationToken ct)
+	{
+		var response = await sender.Send(
+			new PreviewAiContentCommand(
+				request.ScheduleId,
+				request.TextMessage,
+				request.Topic,
+				request.MessageId,
+				request.ExistingFileIds ?? [],
+				request.Files ?? []),
+			ct);
 		return Ok(response);
 	}
 

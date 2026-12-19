@@ -1,5 +1,6 @@
 using Hangfire;
 using Microsoft.Extensions.Logging.Abstractions;
+using MassTransit;
 using Moq;
 using Shared.Services;
 using ScheduleReactionMode = Shared.Enums.ScheduleReactionMode;
@@ -164,7 +165,8 @@ public sealed class BotScheduleManagementShould
 		var ui = new BotUiClient(NullLogger<BotUiClient>.Instance);
 		var homeModule = new HomeBotModule(storage.Object, ui, fakeTime);
 		var inboxModule = new InboxBotModule(
-			storage.Object, timePostingService, pendingStore, ui, fakeTime, NullLogger<InboxBotModule>.Instance);
+			storage.Object, timePostingService, pendingStore, ui, fakeTime, new Mock<IPublishEndpoint>().Object,
+			NullLogger<InboxBotModule>.Instance);
 		var postActionsModule = new PostActionsBotModule(
 			storage.Object, pendingStore, inboxModule, new Mock<IBackgroundJobClient>().Object, ui, fakeTime);
 		var channelModule = new ChannelBotModule(storage.Object, ui, fakeTime);

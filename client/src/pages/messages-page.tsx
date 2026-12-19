@@ -33,6 +33,7 @@ import {useGetApiV1Schedule} from "@/api/endpoints/schedule/schedule"
 import {FiltersPanel} from "@/components/message/filters-panel.tsx"
 import {MessageCard} from "@/components/message/message-card.tsx"
 import {CreateMessageDialog} from "@/components/message/create-message-dialog.tsx"
+import {BatchUploadMessagesDialog} from "@/components/message/batch-upload-messages-dialog.tsx"
 import usePersistentState from "./use-persistent-state"
 import {useDebounce} from "@/hooks/use-debounce.ts"
 import {useInfiniteMessages} from "@/hooks/use-infinite-messages"
@@ -237,6 +238,10 @@ export function MessagesPage() {
                                 </AlertDialogFooter>
                             </AlertDialogContent>
                         </AlertDialog>
+                        <BatchUploadMessagesDialog
+                            scheduleId={scheduleId}
+                            onSuccess={() => refetchTimes()}
+                        />
                         <CreateMessageDialog
                             scheduleId={scheduleId}
                             availableTimes={availableTimes}
@@ -349,12 +354,18 @@ export function MessagesPage() {
                             : "Создайте первое сообщение, чтобы начать"}
                     </p>
                     {!debouncedSearchText && !dateRange && status === MessageStatus.Planed && (
-                        <CreateMessageDialog
-                            scheduleId={scheduleId}
-                            availableTimes={availableTimes}
-                            onTimeSelect={handleTimeSelect}
-                            timeZone={scheduleTimeZone}
-                        />
+                        <div className="flex items-center gap-2">
+                            <BatchUploadMessagesDialog
+                                scheduleId={scheduleId}
+                                onSuccess={() => refetchTimes()}
+                            />
+                            <CreateMessageDialog
+                                scheduleId={scheduleId}
+                                availableTimes={availableTimes}
+                                onTimeSelect={handleTimeSelect}
+                                timeZone={scheduleTimeZone}
+                            />
+                        </div>
                     )}
                 </div>
             ) : (

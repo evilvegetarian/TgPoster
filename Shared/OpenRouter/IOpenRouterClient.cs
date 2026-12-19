@@ -56,11 +56,19 @@ public interface IOpenRouterClient
 	);
 
 	/// <summary>
-	///     Преобразует байты изображения в base64 data URL для отправки.
+	/// Преобразует байты изображения в base64 data URL для отправки
 	/// </summary>
-	/// <param name="picture">Байты изображения.</param>
-	/// <returns>Data URL изображения.</returns>
+	/// <param name="picture"></param>
+	/// <returns></returns>
 	string ToLocalImageDataUrl(byte[] picture);
+
+	/// <summary>
+	/// Преобразует байты изображения указанного MIME-типа в base64 data URL для отправки
+	/// </summary>
+	/// <param name="picture"></param>
+	/// <param name="mimeType"></param>
+	/// <returns></returns>
+	string ToLocalImageDataUrl(byte[] picture, string mimeType);
 
 	/// <summary>
 	/// Получить информацию о лимитах и расходе указанного API-ключа OpenRouter

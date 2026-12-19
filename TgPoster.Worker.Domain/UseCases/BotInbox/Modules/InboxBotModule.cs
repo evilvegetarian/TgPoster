@@ -1,6 +1,8 @@
 using System.Text;
+using MassTransit;
 using Microsoft.Extensions.Logging;
 using Shared.Services;
+using Shared.Telegram;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.ReplyMarkups;
@@ -14,6 +16,7 @@ internal sealed class InboxBotModule(
 	PendingBotPostStore pendingStore,
 	BotUiClient ui,
 	TimeProvider timeProvider,
+	IPublishEndpoint publishEndpoint,
 	ILogger<InboxBotModule> logger
 ) : IBotCallbackModule
 {
@@ -208,7 +211,7 @@ internal sealed class InboxBotModule(
 			return SavePostResult.EmptyAfterFilters();
 		}
 
-		return await storage.ExecuteInScheduleLockAsync(scheduleId, async innerCt =>
+		var saveResult = await storage.ExecuteInScheduleLockAsync(scheduleId, async innerCt =>
 		{
 			var schedule = await storage.GetActiveScheduleAsync(botId, scheduleId, innerCt);
 			if (schedule is null)
@@ -239,6 +242,19 @@ internal sealed class InboxBotModule(
 				innerCt);
 			return SavePostResult.Success(messageId, slot.Value, schedule.Name, schedule.TimeZoneId);
 		}, ct);
+
+		// Публикуем событие после коммита транзакции, чтобы консьюмер гарантированно увидел сообщение в БД
+		if (saveResult.Status == SavePostStatus.Success
+		    && saveResult.MessageId is { } createdId
+		    && string.IsNullOrWhiteSpace(formattedText)
+		    && filteredMedia.Count > 0
+		    && await storage.HasAiGenerationConfiguredAsync(scheduleId, ct))
+		{
+			await publishEndpoint.Publish(new GenerateMessageAiContentContract { MessageId = createdId }, ct);
+			return saveResult with { AiCaptionQueued = true };
+		}
+
+		return saveResult;
 	}
 
 	/// <summary>
@@ -268,6 +284,11 @@ internal sealed class InboxBotModule(
 				if (filtersSummary is not null)
 				{
 					sb.AppendLine().Append(BotUiClient.Html(filtersSummary));
+				}
+
+				if (result.AiCaptionQueued)
+				{
+					sb.AppendLine().Append("✨ Подпись генерируется через AI…");
 				}
 
 				var encodedMsgId = BotCallbackCodec.EncodeGuid(result.MessageId!.Value);
@@ -788,7 +809,8 @@ internal sealed record SavePostResult(
 	Guid? MessageId,
 	DateTimeOffset? TimePosting,
 	string? ScheduleName,
-	string? TimeZoneId
+	string? TimeZoneId,
+	bool AiCaptionQueued = false
 )
 {
 	public static SavePostResult Success(

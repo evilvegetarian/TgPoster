@@ -27,6 +27,8 @@ public sealed class UnauthorizedAccessTests(AuthorizationTestFixture fixture) : 
 	[InlineData(Routes.YouTubeAccount.Root, "POST")]
 	[InlineData(Routes.PromptSetting.Root, "GET")]
 	[InlineData(Routes.PromptSetting.Root, "POST")]
+	[InlineData(Routes.PromptSetting.Generate, "POST")]
+	[InlineData(Routes.Message.PreviewAiContent, "POST")]
 	[InlineData(Routes.OpenRouterSetting.Root, "GET")]
 	[InlineData(Routes.OpenRouterSetting.Root, "POST")]
 	[InlineData(Routes.TelegramSession.Root, "GET")]
@@ -80,7 +82,8 @@ public sealed class UnauthorizedAccessTests(AuthorizationTestFixture fixture) : 
 			url = url.Replace("{" + parameter + ":guid}", "11111111-1111-1111-1111-111111111111");
 		using var request = new HttpRequestMessage(new HttpMethod(method), url);
 		if (method is "POST" or "PUT" or "PATCH" or "DELETE")
-			request.Content = method == "PUT" && url.StartsWith(Routes.Message.Root + "/")
+			request.Content = (method == "PUT" && url.StartsWith(Routes.Message.Root + "/"))
+			                  || url == Routes.Message.PreviewAiContent
 				? new MultipartFormDataContent() : JsonContent.Create(new { });
 
 		var response = await client.SendAsync(request);

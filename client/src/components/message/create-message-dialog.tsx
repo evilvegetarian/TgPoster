@@ -1,11 +1,11 @@
 import {useState} from "react";
-import {Loader2, Plus} from "lucide-react";
+import {Loader2, Plus, Sparkles} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger} from "@/components/ui/dialog";
 import {Textarea} from "@/components/ui/textarea";
 import {Input} from "@/components/ui/input";
 import {toast} from "sonner";
-import {usePostApiV1Message} from "@/api/endpoints/message/message.ts";
+import {usePostApiV1Message, usePostApiV1MessageAiContent} from "@/api/endpoints/message/message.ts";
 import {z} from "zod";
 import {Controller, useForm} from "react-hook-form";
 import {zodResolver} from "@hookform/resolvers/zod";
@@ -36,6 +36,7 @@ interface CreateMessageDialogProps {
 
 export function CreateMessageDialog({ scheduleId, availableTimes, onTimeSelect, onSuccess, timeZone }: CreateMessageDialogProps) {
     const [open, setOpen] = useState(false);
+    const [aiTopic, setAiTopic] = useState("");
 
     const form = useForm<CreateMessageFormValues>({
         resolver: zodResolver(formSchema),
@@ -49,11 +50,28 @@ export function CreateMessageDialog({ scheduleId, availableTimes, onTimeSelect, 
         }
     });
 
+    const generateAiContent = usePostApiV1MessageAiContent({
+        mutation: {
+            onSuccess: (data) => {
+                if (data?.content) {
+                    form.setValue('textMessage', data.content, { shouldValidate: true, shouldDirty: true });
+                    toast.success("Текст сгенерирован");
+                } else {
+                    toast.warning("AI не вернул контент");
+                }
+            },
+            onError: (error) => {
+                toast.error("Ошибка генерации", { description: error.title || "Не удалось сгенерировать текст" });
+            },
+        },
+    });
+
     const createMessage = usePostApiV1Message({
         mutation: {
             onSuccess: () => {
                 toast.success("Успешно", { description: "Сообщение поставлено в очередь" });
                 setOpen(false);
+                setAiTopic("");
                 form.reset();
                 onSuccess?.();
             },
@@ -92,6 +110,21 @@ export function CreateMessageDialog({ scheduleId, availableTimes, onTimeSelect, 
         form.setValue('files', currentFiles.filter((_, i) => i !== index));
     };
 
+    const handleGenerateAi = () => {
+        const currentText = form.getValues('textMessage')?.trim();
+        const currentFiles = form.getValues('files');
+        generateAiContent.mutate({
+            data: {
+                ScheduleId: scheduleId,
+                TextMessage: currentText || undefined,
+                Topic: aiTopic.trim() || undefined,
+                Files: currentFiles.length > 0 ? currentFiles : undefined,
+            },
+        });
+    };
+
+    const currentTextValue = form.watch('textMessage')?.trim() ?? "";
+
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
@@ -109,23 +142,52 @@ export function CreateMessageDialog({ scheduleId, availableTimes, onTimeSelect, 
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 py-2">
 
-                        <FormField
-                            control={form.control}
-                            name="textMessage"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Текст сообщения</FormLabel>
-                                    <FormControl>
-                                        <Textarea
-                                            placeholder="Введите текст поста..."
-                                            className="resize-y min-h-[120px]"
-                                            {...field}
-                                        />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
+                        <div className="space-y-2">
+                            <div className="flex flex-col sm:flex-row gap-2">
+                                <Input
+                                    placeholder="Тема поста или подсказка для AI (необязательно)"
+                                    value={aiTopic}
+                                    onChange={(e) => setAiTopic(e.target.value)}
+                                    disabled={generateAiContent.isPending}
+                                />
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="gap-1.5 shrink-0 border-violet-200 hover:bg-violet-50 text-violet-700"
+                                    onClick={handleGenerateAi}
+                                    disabled={generateAiContent.isPending}
+                                >
+                                    {generateAiContent.isPending ? (
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                    ) : (
+                                        <Sparkles className="h-4 w-4" />
+                                    )}
+                                    {generateAiContent.isPending
+                                        ? "Генерация..."
+                                        : currentTextValue
+                                            ? "AI: переписать"
+                                            : "AI: сгенерировать"}
+                                </Button>
+                            </div>
+
+                            <FormField
+                                control={form.control}
+                                name="textMessage"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Текст сообщения</FormLabel>
+                                        <FormControl>
+                                            <Textarea
+                                                placeholder="Введите текст поста..."
+                                                className="resize-y min-h-[120px]"
+                                                {...field}
+                                            />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
 
                         <Controller
                             control={form.control}

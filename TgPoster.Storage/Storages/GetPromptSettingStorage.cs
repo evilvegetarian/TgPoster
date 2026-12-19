@@ -19,6 +19,7 @@ internal sealed class GetPromptSettingStorage(PosterContext context) : IGetPromp
 			.Select(x => new PromptSettingResponse
 			{
 				Id = x.Id,
+				Topic = x.Topic,
 				VideoPrompt = x.VideoPrompt,
 				PicturePrompt = x.PicturePrompt,
 				TextPrompt = x.TextPrompt

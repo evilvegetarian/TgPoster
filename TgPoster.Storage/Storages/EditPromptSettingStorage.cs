@@ -16,11 +16,13 @@ internal sealed class EditPromptSettingStorage(PosterContext context) : IEditPro
 		string? text,
 		string? video,
 		string? photo,
+		string? topic,
 		CancellationToken ctx
 	)
 	{
 		var entity = await context.PromptSettings.FirstOrDefaultAsync(x => x.Id == id, ctx);
-		entity!.PicturePrompt = photo;
+		entity!.Topic = topic;
+		entity.PicturePrompt = photo;
 		entity.VideoPrompt = video;
 		entity.TextPrompt = text;
 		await context.SaveChangesAsync(ctx);

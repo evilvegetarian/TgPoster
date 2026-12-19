@@ -5,7 +5,7 @@ namespace TgPoster.Worker.Domain.UseCases.ProcessMessageConsumer;
 public interface IProcessMessageConsumerStorage
 {
 	Task<ParametersDto?> GetChannelParsingParametersAsync(Guid id, CancellationToken ct);
-	Task CreateMessageAsync(MessageDto messageDto, CancellationToken ct);
+	Task<Guid?> CreateMessageAsync(MessageDto messageDto, CancellationToken ct);
 
 	/// <summary>
 	/// Пост из этого сообщения источника уже создан, в том числе если его потом удалили

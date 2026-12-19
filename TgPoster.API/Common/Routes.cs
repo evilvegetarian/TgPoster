@@ -59,6 +59,7 @@ internal static class Routes
 		internal const string LoadFiles = Root + "/{id:guid}/file";
 		internal const string SendNow = Root + "/{id:guid}";
 		internal const string GenerateAiContent = Root + "/{messageId:guid}/ai-content";
+		internal const string PreviewAiContent = Root + "/ai-content";
 		internal const string GetTime = Root + "/{scheduleId:guid}/time";
 		internal const string UpdateAllTime = Root + "/{scheduleId:guid}/times";
 		internal const string Shuffle = Root + "/{scheduleId:guid}/shuffle";
@@ -107,6 +108,7 @@ internal static class Routes
 		internal const string List = Root;
 		internal const string Update = Root + "/{id:guid}";
 		internal const string Delete = Root + "/{id:guid}";
+		internal const string Generate = Root + "/generate";
 	}
 
 	internal static class YouTubeAccount

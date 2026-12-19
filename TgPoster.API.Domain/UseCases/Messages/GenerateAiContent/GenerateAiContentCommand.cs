@@ -1,11 +1,12 @@
 using MediatR;
 using Security.Cryptography;
 using Security.IdentityServices;
+using Shared.AiContent;
 using Shared.OpenRouter;
-using Shared.OpenRouter.Models.Request;
 using Shared.Telegram;
 using TgPoster.API.Domain.ConfigModels;
 using TgPoster.API.Domain.Services;
+using TgPoster.Exceptions.BadRequest;
 using TgPoster.Exceptions.NotFound;
 
 namespace TgPoster.API.Domain.UseCases.Messages.GenerateAiContent;
@@ -35,104 +36,60 @@ internal class GenerateAiContentHandler(
 		var openApiToken = await storage.GetOpenRouterAsync(request.MessageId, userId, ct);
 		if (openApiToken is null)
 		{
-			throw new ApplicationException("Токен не найден");
+			throw new OpenRouterSettingNotFoundException();
 		}
 
 		var token = crypto.Decrypt(options.SecretKey, openApiToken.Token);
-
 		var tk = await tokenService.GetTokenByScheduleIdAsync(openApiToken.ScheduleId, ct);
 		var bot = botManager.GetClient(tk.token);
 		var prompt = await storage.GetPromptSettingsAsync(openApiToken.ScheduleId, ct);
-		var contentParts = new List<MessageContentPart>
-		{
-			new()
-			{
-				Text =
-					"Ты должен мне помочь создать текстовое описание для поста. Используй тот язык, который используется ниже."
-					+ " Также возможно будет приложено медиа. Если у сообщения подпись Фото, это означает что изначально медиа было одной фотографией."
-					+ " Если подпись Видео 1, или Видео 2 или Видео 3. Это подпись к фото, которые являются превью видео, но переданы как фото. Причем цифра означает какое именно видео."
-					+ " На выходе должно быть только новое текстовое сообщение на основе всех данных что я предоставил тебе, без каких либо других данных только пост и все",
-				Type = "text"
-			},
-			new() { Type = "text", Text = messageDto.TextMessage }
-		};
-		if (prompt?.PhotoPrompt is not null)
-		{
-			contentParts.Add(new MessageContentPart
-			{
-				Type = "text",
-				Text = "Это промпт для Фото: " + prompt.PhotoPrompt
-			});
-		}
 
-		if (prompt?.VideoPrompt is not null)
-		{
-			contentParts.Add(new MessageContentPart
-			{
-				Type = "text",
-				Text = "Это промпт для Видео: " + prompt.VideoPrompt
-			});
-		}
+		var profile = prompt is null
+			? AiPromptProfile.Empty
+			: new AiPromptProfile(prompt.Topic, prompt.TextPrompt, prompt.PhotoPrompt, prompt.VideoPrompt);
 
-		if (prompt?.TextPrompt is not null)
-		{
-			contentParts.Add(new MessageContentPart
-			{
-				Type = "text",
-				Text = "Это промпт для Текста: " + prompt.TextPrompt
-			});
-		}
-
-		var ss = 1;
+		List<AiMediaAttachment> attachments = [];
+		var videoIndex = 1;
+		var hasVideoWithoutPreviews = false;
 
 		foreach (var file in messageDto.Files)
 		{
+			var isVideo = file.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
 			if (file.Previews.Count > 0)
 			{
 				foreach (var preview in file.Previews)
 				{
 					var bytes = await service.GetByteFileAsync(bot, preview.TgFileId, ct);
-					contentParts.Add(new MessageContentPart
-						{
-							Text = "Видео " + ss,
-							Type = "image_url",
-							ImageUrl = new ImageUrlInfo
-							{
-								Url = client.ToLocalImageDataUrl(bytes)
-							}
-						}
-					);
+					attachments.Add(new AiMediaAttachment(true, videoIndex, client.ToLocalImageDataUrl(bytes)));
 				}
 
-				ss++;
+				videoIndex++;
+			}
+			else if (isVideo)
+			{
+				hasVideoWithoutPreviews = true;
 			}
 			else
 			{
 				var bytes = await service.GetByteFileAsync(bot, file.TgFileId, ct);
-				contentParts.Add(new MessageContentPart
-					{
-						Text = "Фото",
-						Type = "image_url",
-						ImageUrl = new ImageUrlInfo
-						{
-							Url = client.ToLocalImageDataUrl(bytes)
-						}
-					}
-				);
+				attachments.Add(new AiMediaAttachment(false, 0, client.ToLocalImageDataUrl(bytes, file.ContentType)));
 			}
 		}
 
-		var message = new ChatMessage
-		{
-			Role = "user",
-			Content = contentParts
-		};
+		var messages = AiPostPromptComposer.BuildMessages(new AiPostGenerationInput(
+			profile,
+			messageDto.TextMessage,
+			null,
+			attachments,
+			hasVideoWithoutPreviews));
 
-		var response = await client.SendMessageRawAsync(token, openApiToken.Model, [message], ct);
+		var response = await client.SendMessageRawAsync(token, openApiToken.Model, messages, ct);
+		var rawContent = string.Join(' ', response.Choices.Select(x => x.Message.Content));
+		var hasAnyMedia = messageDto.Files.Count > 0;
 
 		return new GenerateAiContentResponse
 		{
-			Content = string.Join(' ', response.Choices.Select(x => x.Message.Content))
+			Content = AiPostPromptComposer.SanitizeOutput(rawContent, hasAnyMedia)
 		};
 	}
 }

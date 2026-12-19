@@ -1,4 +1,4 @@
-﻿import type React from "react"
+import type React from "react"
 import {useRef} from "react"
 import {useForm, Controller} from "react-hook-form"
 import {zodResolver} from "@hookform/resolvers/zod"
@@ -32,6 +32,7 @@ const parseChannelSchema = z.object({
     avoidWords: z.array(z.string()),
     needVerifiedPosts: z.boolean(),
     skipAds: z.boolean(),
+    useAiForPosts: z.boolean(),
     dateFrom: z.string().optional(),
     dateTo: z.string().optional(),
     telegramSessionId: z.string().min(1, "Телегам аккаунт обязателен для заполнения"),
@@ -48,6 +49,7 @@ const defaultFormValues: ParseChannelFormData = {
     avoidWords: [],
     needVerifiedPosts: false,
     skipAds: true,
+    useAiForPosts: false,
     dateFrom: "",
     dateTo: "",
     telegramSessionId: "",
@@ -377,6 +379,26 @@ export function AddParsingSettingsDialog({
                                         <Label>Пропускать рекламу</Label>
                                         <p className="text-xs text-muted-foreground">Посты с маркировкой (erid,
                                             «Реклама», #реклама) и реф-ссылками на ботов не попадут в очередь</p>
+                                    </div>
+                                    <Switch
+                                        checked={field.value}
+                                        onCheckedChange={field.onChange}
+                                        disabled={isLoading}
+                                    />
+                                </div>
+                            )}
+                        />
+
+                        <Controller
+                            name="useAiForPosts"
+                            control={control}
+                            render={({field}) => (
+                                <div className="flex items-center justify-between">
+                                    <div className="space-y-0.5">
+                                        <Label>Обрабатывать посты через AI</Label>
+                                        <p className="text-xs text-muted-foreground">
+                                            Генерировать подписи к медиа и адаптировать текст по AI-промптам расписания
+                                        </p>
                                     </div>
                                     <Switch
                                         checked={field.value}

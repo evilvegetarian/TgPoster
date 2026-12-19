@@ -1,3 +1,4 @@
+using MassTransit;
 using MediatR;
 using Shared.Services;
 using Shared.Telegram;
@@ -10,7 +11,8 @@ internal sealed class CreateMessagesFromFilesUseCase(
 	ITelegramService telegramService,
 	TimePostingService timePostingService,
 	TelegramTokenService tokenService,
-	TelegramBotManager botManager
+	TelegramBotManager botManager,
+	IBus bus
 ) : IRequestHandler<CreateMessagesFromFilesCommand>
 {
 	public async Task Handle(CreateMessagesFromFilesCommand request, CancellationToken ct)
@@ -26,6 +28,13 @@ internal sealed class CreateMessagesFromFilesUseCase(
 		var postingTime = timePostingService.GetTimeForPosting(
 			request.Files.Count, scheduleTime, existTime, jitterMinutes);
 
-		await storage.CreateMessagesAsync(request.ScheduleId, files, postingTime, ct);
+		var createdIds = await storage.CreateMessagesAsync(request.ScheduleId, files, postingTime, ct);
+		if (createdIds.Count > 0 && await storage.HasAiGenerationConfiguredAsync(request.ScheduleId, ct))
+		{
+			foreach (var messageId in createdIds)
+			{
+				await bus.Publish(new GenerateMessageAiContentContract { MessageId = messageId }, ct);
+			}
+		}
 	}
 }
