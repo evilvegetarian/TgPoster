@@ -17,7 +17,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import {Switch} from "@/components/ui/switch";
-import {RepostSourceMode} from "@/api/endpoints/tgPosterAPI.schemas.ts";
+import {RepostPoolRepeatMode, RepostSourceMode} from "@/api/endpoints/tgPosterAPI.schemas.ts";
 
 const INHERIT_MODE = "__inherit__";
 
@@ -25,6 +25,13 @@ export const REPOST_SOURCE_MODE_LABELS: Record<RepostSourceMode, string> = {
     ScheduleOnly: "Только посты канала",
     MediaPoolOnly: "Только пул медиа",
     Mixed: "Микс: канал + пул",
+};
+
+export const REPOST_POOL_REPEAT_MODE_LABELS: Record<RepostPoolRepeatMode, string> = {
+    CycleLeastRecent: "По кругу (с анти-повтором)",
+    OncePerChat: "Не больше 1 раза в каждый чат",
+    OnceGlobal: "Одноразовые (1 отправка всего)",
+    CooldownDays: "Не чаще чем раз в N дней",
 };
 
 // Общие поля рандомизации репоста: используются и в настройках канала,

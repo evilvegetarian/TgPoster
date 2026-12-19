@@ -49,6 +49,11 @@ internal sealed class UpdateRepostSettingsUseCase(
 			throw new InvalidRepostSettingsException("Максимальный интервал пула не может быть меньше минимального");
 		}
 
+		if (request.PoolRepeatCooldownDays is < 1 or > 365)
+		{
+			throw new InvalidRepostSettingsException("Пауза перед повтором должна быть от 1 до 365 дней");
+		}
+
 		if (!TimeZoneCatalog.TryResolveTimeZone(request.TimeZoneId, out _, out var canonicalTimeZoneId))
 		{
 			throw new InvalidRepostSettingsException($"Неизвестный часовой пояс: {request.TimeZoneId}");
@@ -75,6 +80,8 @@ internal sealed class UpdateRepostSettingsUseCase(
 			request.SourceMode,
 			request.PoolIntervalMinMinutes,
 			request.PoolIntervalMaxMinutes,
+			request.PoolRepeatMode,
+			request.PoolRepeatCooldownDays,
 			request.ActiveHoursStart,
 			request.ActiveHoursEnd,
 			canonicalTimeZoneId,

@@ -17,4 +17,9 @@ public sealed class UpdateRepostPromoItemRequest
 	/// Варианты HTML-подписи
 	/// </summary>
 	public List<string> CaptionVariants { get; set; } = [];
+
+	/// <summary>
+	/// Сбросить историю повторов креатива и снять статус «Отработан»
+	/// </summary>
+	public bool ResetRepeatHistory { get; set; }
 }

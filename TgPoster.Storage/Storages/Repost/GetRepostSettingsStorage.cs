@@ -27,6 +27,8 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 				IsActive = x.IsActive,
 				PoolIntervalMinMinutes = x.PoolIntervalMinMinutes,
 				PoolIntervalMaxMinutes = x.PoolIntervalMaxMinutes,
+				PoolRepeatMode = x.PoolRepeatMode,
+				PoolRepeatCooldownDays = x.PoolRepeatCooldownDays,
 				ActiveHoursStart = x.ActiveHoursStart,
 				ActiveHoursEnd = x.ActiveHoursEnd,
 				TimeZoneId = x.TimeZoneId,
@@ -99,6 +101,17 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 						IsActive = p.IsActive,
 						CaptionVariants = p.CaptionVariants.ToList(),
 						SentCount = p.RepostLogs.Count(l => l.Status == RepostStatus.Success),
+						IsExhausted = p.IsExhausted,
+						EligibleDestinationsCount = x.Destinations.Count(d =>
+							d.IsActive && (d.SourceModeOverride ?? x.SourceMode) != RepostSourceMode.ScheduleOnly),
+						SentDestinationsCount = x.Destinations.Count(d =>
+							d.IsActive
+							&& (d.SourceModeOverride ?? x.SourceMode) != RepostSourceMode.ScheduleOnly
+							&& d.RepostLogs.Any(l =>
+								l.RepostPromoItemId == p.Id
+								&& l.Status == RepostStatus.Success
+								&& l.RepostedAt != null
+								&& (p.HistoryResetAt == null || l.RepostedAt >= p.HistoryResetAt))),
 						Created = p.Created!.Value,
 						Files = p.Files
 							.OrderBy(f => f.Order)

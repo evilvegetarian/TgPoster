@@ -39,6 +39,15 @@ internal sealed class RepostSettingsConfiguration : BaseEntityConfiguration<Repo
 		builder.Property(x => x.PoolIntervalMaxMinutes)
 			.HasDefaultValue(45);
 
+		builder.Property(x => x.PoolRepeatMode)
+			.HasConversion<string>()
+			.HasMaxLength(50)
+			.HasDefaultValue(RepostPoolRepeatMode.CycleLeastRecent)
+			.IsRequired();
+
+		builder.Property(x => x.PoolRepeatCooldownDays)
+			.HasDefaultValue(7);
+
 		builder.Property(x => x.ActiveHoursStart)
 			.HasDefaultValue(new TimeOnly(9, 0));
 

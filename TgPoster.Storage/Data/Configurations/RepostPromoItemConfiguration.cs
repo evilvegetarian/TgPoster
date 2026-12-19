@@ -16,6 +16,12 @@ internal sealed class RepostPromoItemConfiguration : BaseEntityConfiguration<Rep
 		builder.Property(x => x.IsActive)
 			.HasDefaultValue(true);
 
+		builder.Property(x => x.IsExhausted)
+			.HasDefaultValue(false);
+
+		builder.Property(x => x.HistoryResetAt)
+			.IsRequired(false);
+
 		builder.Property(x => x.CaptionVariants)
 			.HasDefaultValueSql("'{}'::text[]")
 			.IsRequired();

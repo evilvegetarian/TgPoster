@@ -507,4 +507,30 @@ public interface IBotInboxStorage
 	/// <param name="ct"></param>
 	/// <returns></returns>
 	Task<List<string>?> DeleteBotPromoItemAsync(Guid botId, Guid promoItemId, CancellationToken ct);
+
+	/// <summary>
+	/// Сбрасывает историю повторов креатива, снимает статус отработанного и включает его
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="promoItemId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> ResetBotPromoItemHistoryAsync(Guid botId, Guid promoItemId, CancellationToken ct);
+
+	/// <summary>
+	/// Обновляет режим повторов и паузу в днях для пула медиа кампании владельца бота
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="repostSettingsId"></param>
+	/// <param name="mode"></param>
+	/// <param name="cooldownDays"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> SetBotRepostRepeatModeAsync(
+		Guid botId,
+		Guid repostSettingsId,
+		RepostPoolRepeatMode mode,
+		int? cooldownDays,
+		CancellationToken ct
+	);
 }

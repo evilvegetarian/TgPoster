@@ -32,6 +32,8 @@ public interface IUpdateRepostSettingsStorage
 	/// <param name="sourceMode"></param>
 	/// <param name="poolIntervalMinMinutes"></param>
 	/// <param name="poolIntervalMaxMinutes"></param>
+	/// <param name="poolRepeatMode"></param>
+	/// <param name="poolRepeatCooldownDays"></param>
 	/// <param name="activeHoursStart"></param>
 	/// <param name="activeHoursEnd"></param>
 	/// <param name="timeZoneId"></param>
@@ -56,6 +58,8 @@ public interface IUpdateRepostSettingsStorage
 		RepostSourceMode sourceMode,
 		int poolIntervalMinMinutes,
 		int poolIntervalMaxMinutes,
+		RepostPoolRepeatMode poolRepeatMode,
+		int poolRepeatCooldownDays,
 		TimeOnly activeHoursStart,
 		TimeOnly activeHoursEnd,
 		string timeZoneId,

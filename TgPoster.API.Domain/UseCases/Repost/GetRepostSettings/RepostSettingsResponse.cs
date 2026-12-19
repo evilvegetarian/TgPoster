@@ -58,6 +58,16 @@ public sealed record RepostSettingsResponse
 	public required int PoolIntervalMaxMinutes { get; init; }
 
 	/// <summary>
+	/// Режим контроля повторов при раздаче креативов из пула медиа
+	/// </summary>
+	public RepostPoolRepeatMode PoolRepeatMode { get; init; } = RepostPoolRepeatMode.CycleLeastRecent;
+
+	/// <summary>
+	/// Минимальная пауза в днях перед повторной отправкой креатива в тот же чат (для режима CooldownDays)
+	/// </summary>
+	public int PoolRepeatCooldownDays { get; init; } = 7;
+
+	/// <summary>
 	/// Начало окна активности пула (локальное время)
 	/// </summary>
 	public required TimeOnly ActiveHoursStart { get; init; }

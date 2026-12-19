@@ -16,6 +16,16 @@ public sealed class RepostPromoItem : BaseEntity
 	public bool IsActive { get; set; } = true;
 
 	/// <summary>
+	/// Автоматически выключен после отработки одноразовой отправки (OnceGlobal)
+	/// </summary>
+	public bool IsExhausted { get; set; }
+
+	/// <summary>
+	/// Дата последнего ручного сброса истории повторов (UTC)
+	/// </summary>
+	public DateTime? HistoryResetAt { get; set; }
+
+	/// <summary>
 	/// Варианты HTML-подписи, из которых случайно выбирается текст при отправке
 	/// </summary>
 	public string[] CaptionVariants { get; set; } = [];

@@ -1829,10 +1829,18 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Property<Guid?>("DeletedById")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("HistoryResetAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
+
+                    b.Property<bool>("IsExhausted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<Guid>("RepostSettingsId")
                         .HasColumnType("uuid");
@@ -2005,6 +2013,18 @@ namespace TgPoster.Storage.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(15);
+
+                    b.Property<int>("PoolRepeatCooldownDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(7);
+
+                    b.Property<string>("PoolRepeatMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("CycleLeastRecent");
 
                     b.Property<Guid?>("ScheduleId")
                         .HasColumnType("uuid");

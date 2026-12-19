@@ -1918,6 +1918,17 @@ export interface RepostLogsSummaryResponse {
   reasons: RepostLogReasonCount[];
 }
 
+export type RepostPoolRepeatMode = typeof RepostPoolRepeatMode[keyof typeof RepostPoolRepeatMode];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const RepostPoolRepeatMode = {
+  CycleLeastRecent: 'CycleLeastRecent',
+  OncePerChat: 'OncePerChat',
+  OnceGlobal: 'OnceGlobal',
+  CooldownDays: 'CooldownDays',
+} as const;
+
 export interface RepostPromoFileDto {
   id: string;
   fileType: string;
@@ -1932,6 +1943,9 @@ export interface RepostPromoItemDto {
   isActive: boolean;
   captionVariants: string[];
   sentCount: number;
+  isExhausted?: boolean;
+  sentDestinationsCount?: number;
+  eligibleDestinationsCount?: number;
   created: string;
   files: RepostPromoFileDto[];
 }
@@ -1967,6 +1981,8 @@ export interface RepostSettingsResponse {
   isActive: boolean;
   poolIntervalMinMinutes: number;
   poolIntervalMaxMinutes: number;
+  poolRepeatMode?: RepostPoolRepeatMode;
+  poolRepeatCooldownDays?: number;
   activeHoursStart: string;
   activeHoursEnd: string;
   timeZoneId: string;
@@ -2591,6 +2607,8 @@ export interface UpdateRepostPromoItemRequest {
   isActive: boolean;
   /** Варианты HTML-подписи */
   captionVariants?: string[];
+  /** Сбросить историю повторов креатива и снять статус «Отработан» */
+  resetRepeatHistory?: boolean;
 }
 
 /**
@@ -2623,6 +2641,13 @@ export interface UpdateRepostSettingsRequest {
    * @maximum 10080
    */
   poolIntervalMaxMinutes?: number;
+  poolRepeatMode?: RepostPoolRepeatMode;
+  /**
+   * Минимальная пауза в днях перед повторной отправкой креатива в тот же чат (для режима CooldownDays)
+   * @minimum 1
+   * @maximum 365
+   */
+  poolRepeatCooldownDays?: number;
   /** Начало окна активности пула (локальное время) */
   activeHoursStart?: string;
   /** Конец окна активности пула (локальное время) */

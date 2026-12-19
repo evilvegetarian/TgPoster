@@ -28,6 +28,7 @@ internal sealed class UpdateRepostPromoItemUseCase(
 			throw new InvalidRepostSettingsException("Креатив без медиафайлов должен содержать хотя бы один вариант текста");
 		}
 
-		await storage.UpdateAsync(request.Id, request.IsActive, captions, ct);
+		var resetHistory = request.ResetRepeatHistory || (!state.IsActive && request.IsActive && state.IsExhausted);
+		await storage.UpdateAsync(request.Id, request.IsActive, captions, resetHistory, ct);
 	}
 }

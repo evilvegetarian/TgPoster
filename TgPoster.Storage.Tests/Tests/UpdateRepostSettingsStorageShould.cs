@@ -50,7 +50,7 @@ public sealed class UpdateRepostSettingsStorageShould : IClassFixture<StorageTes
 
 		await sut.UpdateSettingsAsync(
 			settings.Id, false, "Обновлённая", settings.ScheduleId, RepostSourceMode.Mixed,
-			20, 60, new TimeOnly(8, 0), new TimeOnly(21, 0), "Europe/Moscow", 15,
+			20, 60, RepostPoolRepeatMode.CooldownDays, 14, new TimeOnly(8, 0), new TimeOnly(21, 0), "Europe/Moscow", 15,
 			20, 90, 2, 25, 10, true, true, true, true, RepostSourceMode.MediaPoolOnly, CancellationToken.None);
 
 		var updated = await context.Set<RepostSettings>()
@@ -61,6 +61,8 @@ public sealed class UpdateRepostSettingsStorageShould : IClassFixture<StorageTes
 		updated.SourceMode.ShouldBe(RepostSourceMode.Mixed);
 		updated.PoolIntervalMinMinutes.ShouldBe(20);
 		updated.PoolIntervalMaxMinutes.ShouldBe(60);
+		updated.PoolRepeatMode.ShouldBe(RepostPoolRepeatMode.CooldownDays);
+		updated.PoolRepeatCooldownDays.ShouldBe(14);
 		updated.ActiveHoursStart.ShouldBe(new TimeOnly(8, 0));
 		updated.ActiveHoursEnd.ShouldBe(new TimeOnly(21, 0));
 		updated.TimeZoneId.ShouldBe("Europe/Moscow");
@@ -86,7 +88,7 @@ public sealed class UpdateRepostSettingsStorageShould : IClassFixture<StorageTes
 
 		await sut.UpdateSettingsAsync(
 			settings.Id, true, null, settings.ScheduleId, RepostSourceMode.ScheduleOnly,
-			15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+			15, 45, RepostPoolRepeatMode.CycleLeastRecent, 7, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
 			1, 2, 1, 0, null, false, false, false, false, null, CancellationToken.None);
 
 		var updated = await context.Set<RepostSettings>()

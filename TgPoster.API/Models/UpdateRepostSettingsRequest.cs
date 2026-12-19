@@ -47,6 +47,18 @@ public sealed class UpdateRepostSettingsRequest : IValidatableObject
 	public int PoolIntervalMaxMinutes { get; set; } = 45;
 
 	/// <summary>
+	/// Режим контроля повторов при раздаче креативов из пула медиа
+	/// </summary>
+	public RepostPoolRepeatMode PoolRepeatMode { get; set; } = RepostPoolRepeatMode.CycleLeastRecent;
+
+	/// <summary>
+	/// Минимальная пауза в днях перед повторной отправкой креатива в тот же чат (для режима CooldownDays)
+	/// </summary>
+	[Range(1, 365)]
+	[DefaultValue(7)]
+	public int PoolRepeatCooldownDays { get; set; } = 7;
+
+	/// <summary>
 	/// Начало окна активности пула (локальное время)
 	/// </summary>
 	public TimeOnly ActiveHoursStart { get; set; } = new(9, 0);

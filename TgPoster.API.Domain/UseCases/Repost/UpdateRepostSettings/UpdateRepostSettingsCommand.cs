@@ -11,6 +11,8 @@ public sealed record UpdateRepostSettingsCommand(
 	RepostSourceMode SourceMode,
 	int PoolIntervalMinMinutes,
 	int PoolIntervalMaxMinutes,
+	RepostPoolRepeatMode PoolRepeatMode,
+	int PoolRepeatCooldownDays,
 	TimeOnly ActiveHoursStart,
 	TimeOnly ActiveHoursEnd,
 	string TimeZoneId,

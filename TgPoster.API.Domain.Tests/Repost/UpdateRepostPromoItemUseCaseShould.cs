@@ -36,6 +36,39 @@ public class UpdateRepostPromoItemUseCaseShould
 			itemId,
 			false,
 			It.Is<string[]>(c => c.SequenceEqual(new[] { "Вариант 1", "Вариант 2" })),
+			false,
+			It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task ResetRepeatHistoryAutomatically_WhenReenablingExhaustedItem()
+	{
+		storage.Setup(s => s.GetStateAsync(itemId, userId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new RepostPromoItemState(true, false, true));
+
+		await sut.Handle(new UpdateRepostPromoItemCommand(itemId, true, ["Текст"]), CancellationToken.None);
+
+		storage.Verify(s => s.UpdateAsync(
+			itemId,
+			true,
+			It.Is<string[]>(c => c.SequenceEqual(new[] { "Текст" })),
+			true,
+			It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task ResetRepeatHistory_WhenExplicitFlagSet()
+	{
+		storage.Setup(s => s.GetStateAsync(itemId, userId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new RepostPromoItemState(true, true, false));
+
+		await sut.Handle(new UpdateRepostPromoItemCommand(itemId, true, ["Текст"], true), CancellationToken.None);
+
+		storage.Verify(s => s.UpdateAsync(
+			itemId,
+			true,
+			It.Is<string[]>(c => c.SequenceEqual(new[] { "Текст" })),
+			true,
 			It.IsAny<CancellationToken>()), Times.Once);
 	}
 
@@ -58,6 +91,7 @@ public class UpdateRepostPromoItemUseCaseShould
 		await Should.ThrowAsync<InvalidRepostSettingsException>(() =>
 			sut.Handle(new UpdateRepostPromoItemCommand(itemId, true, ["   "]), CancellationToken.None));
 		storage.Verify(s => s.UpdateAsync(
-			It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<string[]>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<string[]>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+			Times.Never);
 	}
 }

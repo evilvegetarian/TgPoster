@@ -835,7 +835,9 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				rs.Destinations.Count,
 				rs.Destinations.Count(d => d.IsActive),
 				rs.PromoItems.Count,
-				rs.PromoItems.Count(p => p.IsActive)))
+				rs.PromoItems.Count(p => p.IsActive),
+				rs.PoolRepeatMode,
+				rs.PoolRepeatCooldownDays))
 			.ToListAsync(ct);
 	}
 
@@ -858,7 +860,9 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				rs.Destinations.Count,
 				rs.Destinations.Count(d => d.IsActive),
 				rs.PromoItems.Count,
-				rs.PromoItems.Count(p => p.IsActive)))
+				rs.PromoItems.Count(p => p.IsActive),
+				rs.PoolRepeatMode,
+				rs.PoolRepeatCooldownDays))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -924,7 +928,8 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 						f.FileName,
 						f.FileType == FileTypes.Video,
 						f.Order))
-					.ToList()))
+					.ToList(),
+				p.IsExhausted))
 			.ToListAsync(ct);
 
 		return new BotPromoItemPage(items, total, currentPage, safePageSize);
@@ -953,7 +958,8 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 						f.FileName,
 						f.FileType == FileTypes.Video,
 						f.Order))
-					.ToList()))
+					.ToList(),
+				p.IsExhausted))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -1016,6 +1022,12 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		}
 
 		item.IsActive = isActive;
+		if (isActive && item.IsExhausted)
+		{
+			item.IsExhausted = false;
+			item.HistoryResetAt = DateTime.UtcNow;
+		}
+
 		await context.SaveChangesAsync(ct);
 		return true;
 	}
@@ -1075,6 +1087,55 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		context.RepostPromoItems.Remove(item);
 		await context.SaveChangesAsync(ct);
 		return s3Keys;
+	}
+
+	public async Task<bool> ResetBotPromoItemHistoryAsync(Guid botId, Guid promoItemId, CancellationToken ct)
+	{
+		var item = await context.RepostPromoItems
+			.FirstOrDefaultAsync(
+				p => p.Id == promoItemId
+				     && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == p.RepostSettings.UserId),
+				ct);
+
+		if (item is null)
+		{
+			return false;
+		}
+
+		item.IsActive = true;
+		item.IsExhausted = false;
+		item.HistoryResetAt = DateTime.UtcNow;
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<bool> SetBotRepostRepeatModeAsync(
+		Guid botId,
+		Guid repostSettingsId,
+		RepostPoolRepeatMode mode,
+		int? cooldownDays,
+		CancellationToken ct
+	)
+	{
+		var settings = await context.Set<RepostSettings>()
+			.FirstOrDefaultAsync(
+				rs => rs.Id == repostSettingsId
+				      && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == rs.UserId),
+				ct);
+
+		if (settings is null)
+		{
+			return false;
+		}
+
+		settings.PoolRepeatMode = mode;
+		if (cooldownDays is >= 1 and <= 365)
+		{
+			settings.PoolRepeatCooldownDays = cooldownDays.Value;
+		}
+
+		await context.SaveChangesAsync(ct);
+		return true;
 	}
 
 	private List<MessageFile> BuildMessageFiles(Guid messageId, IReadOnlyList<BotInboxMediaItem> media)

@@ -74,14 +74,26 @@ internal sealed class RepostPromoItemStorage(PosterContext context, GuidFactory 
 	public Task<RepostPromoItemState?> GetStateAsync(Guid id, Guid userId, CancellationToken ct) =>
 		context.RepostPromoItems
 			.Where(x => x.Id == id && x.RepostSettings.UserId == userId)
-			.Select(x => new RepostPromoItemState(x.Files.Any()))
+			.Select(x => new RepostPromoItemState(x.Files.Any(), x.IsActive, x.IsExhausted))
 			.FirstOrDefaultAsync(ct);
 
-	public async Task UpdateAsync(Guid id, bool isActive, string[] captionVariants, CancellationToken ct)
+	public async Task UpdateAsync(
+		Guid id,
+		bool isActive,
+		string[] captionVariants,
+		bool resetRepeatHistory,
+		CancellationToken ct
+	)
 	{
 		var item = await context.RepostPromoItems.FirstAsync(x => x.Id == id, ct);
 		item.IsActive = isActive;
 		item.CaptionVariants = captionVariants;
+		if (resetRepeatHistory)
+		{
+			item.IsExhausted = false;
+			item.HistoryResetAt = DateTime.UtcNow;
+		}
+
 		await context.SaveChangesAsync(ct);
 	}
 

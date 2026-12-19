@@ -72,6 +72,48 @@ internal sealed class RepostPoolWorker(
 			return;
 		}
 
+		var activeItems = campaign.PromoItems;
+		if (campaign.PoolRepeatMode == RepostPoolRepeatMode.OnceGlobal)
+		{
+			foreach (var spent in activeItems.Where(p => p.HasSentSinceReset))
+			{
+				await storage.MarkPromoItemExhaustedAsync(spent.Id, ct);
+			}
+
+			activeItems = activeItems.Where(p => !p.HasSentSinceReset).ToList();
+			if (activeItems.Count == 0)
+			{
+				return;
+			}
+		}
+
+		var emptyExcluded = new HashSet<Guid>();
+		var hasEligiblePair = campaign.Destinations.Any(d =>
+		{
+			if (d.IsAccountBanned || (d.MaxRepostsPerDay.HasValue && d.RepostsToday >= d.MaxRepostsPerDay.Value))
+			{
+				return false;
+			}
+
+			var candidatesForDest = d.CanSendMedia == false
+				? activeItems.Where(p => p.Files.Count == 0).ToList()
+				: activeItems;
+
+			return PickPromoItem(
+				campaign.PoolRepeatMode,
+				campaign.PoolRepeatCooldownDays,
+				now.UtcDateTime,
+				campaign.LastSentByPair,
+				d.Id,
+				candidatesForDest,
+				emptyExcluded) is not null;
+		});
+
+		if (!hasEligiblePair)
+		{
+			return;
+		}
+
 		var membershipResult = await tgMessages.GetChatMembershipAsync(campaign.TelegramSessionId, ct, true);
 		if (!membershipResult.IsSuccess)
 		{
@@ -82,7 +124,7 @@ internal sealed class RepostPoolWorker(
 		}
 
 		var membership = membershipResult.Value!;
-		var hasTextOnlyPromo = campaign.PromoItems.Any(p => p.Files.Count == 0 && p.CaptionVariants.Length > 0);
+		var hasTextOnlyPromo = activeItems.Any(p => p.Files.Count == 0 && p.CaptionVariants.Length > 0);
 		var orderedDestinations = campaign.Destinations
 			.OrderBy(d => d.LastRepostAt.HasValue)
 			.ThenBy(d => d.LastRepostAt)
@@ -126,15 +168,15 @@ internal sealed class RepostPoolWorker(
 			}
 
 			var candidateItems = dest.CanSendMedia == false
-				? campaign.PromoItems.Where(p => p.Files.Count == 0).ToList()
-				: campaign.PromoItems;
+				? activeItems.Where(p => p.Files.Count == 0).ToList()
+				: activeItems;
 
 			if (candidateItems.Count == 0)
 			{
 				continue;
 			}
 
-			var sent = await TrySendBestPromoAsync(campaign, dest, chatInfo.Peer, candidateItems, hasTextOnlyPromo, ct);
+			var sent = await TrySendBestPromoAsync(campaign, dest, chatInfo.Peer, candidateItems, hasTextOnlyPromo, now.UtcDateTime, ct);
 			if (sent)
 			{
 				break;
@@ -150,13 +192,21 @@ internal sealed class RepostPoolWorker(
 		TelegramPeer peer,
 		IReadOnlyList<RepostPoolPromoItemDto> candidates,
 		bool hasTextOnlyPromo,
+		DateTime nowUtc,
 		CancellationToken ct
 	)
 	{
 		var triedIds = new HashSet<Guid>();
 		while (triedIds.Count < candidates.Count)
 		{
-			var item = PickLeastRecentlySent(campaign.LastSentByPair, dest.Id, candidates, triedIds);
+			var item = PickPromoItem(
+				campaign.PoolRepeatMode,
+				campaign.PoolRepeatCooldownDays,
+				nowUtc,
+				campaign.LastSentByPair,
+				dest.Id,
+				candidates,
+				triedIds);
 			if (item is null)
 			{
 				return false;
@@ -189,6 +239,12 @@ internal sealed class RepostPoolWorker(
 					sendResult.Value,
 					null,
 					ct);
+
+				if (campaign.PoolRepeatMode == RepostPoolRepeatMode.OnceGlobal)
+				{
+					await storage.MarkPromoItemExhaustedAsync(item.Id, ct);
+				}
+
 				return true;
 			}
 
@@ -340,7 +396,10 @@ internal sealed class RepostPoolWorker(
 		return savedIds;
 	}
 
-	internal static RepostPoolPromoItemDto? PickLeastRecentlySent(
+	internal static RepostPoolPromoItemDto? PickPromoItem(
+		RepostPoolRepeatMode repeatMode,
+		int repeatCooldownDays,
+		DateTime nowUtc,
 		IReadOnlyDictionary<(Guid DestinationId, Guid PromoItemId), DateTime> lastSentByPair,
 		Guid destinationId,
 		IReadOnlyList<RepostPoolPromoItemDto> candidates,
@@ -353,6 +412,12 @@ internal sealed class RepostPoolWorker(
 			return null;
 		}
 
+		if (repeatMode == RepostPoolRepeatMode.OnceGlobal)
+		{
+			var unsentGlobal = available.Where(c => !c.HasSentSinceReset).ToList();
+			return unsentGlobal.Count == 0 ? null : unsentGlobal[Random.Shared.Next(unsentGlobal.Count)];
+		}
+
 		var neverSent = available
 			.Where(c => !lastSentByPair.ContainsKey((destinationId, c.Id)))
 			.ToList();
@@ -360,6 +425,23 @@ internal sealed class RepostPoolWorker(
 		if (neverSent.Count > 0)
 		{
 			return neverSent[Random.Shared.Next(neverSent.Count)];
+		}
+
+		if (repeatMode == RepostPoolRepeatMode.OncePerChat)
+		{
+			return null;
+		}
+
+		if (repeatMode == RepostPoolRepeatMode.CooldownDays)
+		{
+			var threshold = nowUtc.AddDays(-Math.Max(1, repeatCooldownDays));
+			available = available
+				.Where(c => lastSentByPair[(destinationId, c.Id)] <= threshold)
+				.ToList();
+			if (available.Count == 0)
+			{
+				return null;
+			}
 		}
 
 		var oldest = available.Min(c => lastSentByPair[(destinationId, c.Id)]);

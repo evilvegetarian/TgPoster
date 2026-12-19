@@ -74,6 +74,16 @@ public sealed class RepostSettings : BaseEntity
 	public DateTimeOffset? NextPoolSendAt { get; set; }
 
 	/// <summary>
+	/// Режим контроля повторов при раздаче креативов из пула медиа
+	/// </summary>
+	public RepostPoolRepeatMode PoolRepeatMode { get; set; } = RepostPoolRepeatMode.CycleLeastRecent;
+
+	/// <summary>
+	/// Минимальная пауза в днях перед повторной отправкой креатива в тот же чат (для режима CooldownDays)
+	/// </summary>
+	public int PoolRepeatCooldownDays { get; set; } = 7;
+
+	/// <summary>
 	/// Общая минимальная задержка перед репостом (секунды), копируется на новые каналы
 	/// </summary>
 	public int DefaultDelayMinSeconds { get; set; }

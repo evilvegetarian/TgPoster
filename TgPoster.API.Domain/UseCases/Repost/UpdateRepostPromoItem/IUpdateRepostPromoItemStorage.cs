@@ -1,6 +1,6 @@
 namespace TgPoster.API.Domain.UseCases.Repost.UpdateRepostPromoItem;
 
-public sealed record RepostPromoItemState(bool HasFiles);
+public sealed record RepostPromoItemState(bool HasFiles, bool IsActive = true, bool IsExhausted = false);
 
 public interface IUpdateRepostPromoItemStorage
 {
@@ -14,12 +14,13 @@ public interface IUpdateRepostPromoItemStorage
 	Task<RepostPromoItemState?> GetStateAsync(Guid id, Guid userId, CancellationToken ct);
 
 	/// <summary>
-	/// Обновляет активность и варианты подписи креатива
+	/// Обновляет активность, варианты подписи и при необходимости сбрасывает историю повторов креатива
 	/// </summary>
 	/// <param name="id"></param>
 	/// <param name="isActive"></param>
 	/// <param name="captionVariants"></param>
+	/// <param name="resetRepeatHistory"></param>
 	/// <param name="ct"></param>
 	/// <returns></returns>
-	Task UpdateAsync(Guid id, bool isActive, string[] captionVariants, CancellationToken ct);
+	Task UpdateAsync(Guid id, bool isActive, string[] captionVariants, bool resetRepeatHistory, CancellationToken ct);
 }

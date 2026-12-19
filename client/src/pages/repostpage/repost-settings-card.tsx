@@ -88,6 +88,8 @@ export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
                 sourceMode: detailedSettings.sourceMode,
                 poolIntervalMinMinutes: detailedSettings.poolIntervalMinMinutes,
                 poolIntervalMaxMinutes: detailedSettings.poolIntervalMaxMinutes,
+                poolRepeatMode: detailedSettings.poolRepeatMode,
+                poolRepeatCooldownDays: detailedSettings.poolRepeatCooldownDays,
                 activeHoursStart: detailedSettings.activeHoursStart,
                 activeHoursEnd: detailedSettings.activeHoursEnd,
                 timeZoneId: detailedSettings.timeZoneId,
@@ -262,6 +264,8 @@ export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
                 <RepostPromoPoolDialog
                     settingsId={settings.id}
                     campaignName={settings.name}
+                    poolRepeatMode={detailedSettings.poolRepeatMode}
+                    poolRepeatCooldownDays={detailedSettings.poolRepeatCooldownDays}
                     items={detailedSettings.promoItems ?? []}
                     open={isPromoPoolOpen}
                     onOpenChange={setIsPromoPoolOpen}

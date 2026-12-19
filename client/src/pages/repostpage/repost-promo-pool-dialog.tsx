@@ -1,5 +1,5 @@
 import {type ChangeEvent, useState} from "react";
-import {Film, Loader2, Plus, Trash2, Upload} from "lucide-react";
+import {Film, Loader2, Plus, RotateCcw, Trash2, Upload} from "lucide-react";
 import {toast} from "sonner";
 import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
@@ -18,11 +18,17 @@ import {
     usePostApiV1RepostSettingsSettingsIdPromoItems,
     usePutApiV1RepostPromoItemsId,
 } from "@/api/endpoints/repost/repost.ts";
-import type {RepostPromoItemDto} from "@/api/endpoints/tgPosterAPI.schemas.ts";
+import {
+    RepostPoolRepeatMode,
+    type RepostPromoItemDto,
+} from "@/api/endpoints/tgPosterAPI.schemas.ts";
+import {REPOST_POOL_REPEAT_MODE_LABELS} from "@/pages/repostpage/repost-randomness-fields.tsx";
 
 interface RepostPromoPoolDialogProps {
     settingsId: string;
     campaignName: string;
+    poolRepeatMode?: RepostPoolRepeatMode;
+    poolRepeatCooldownDays?: number;
     items: RepostPromoItemDto[];
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -36,9 +42,11 @@ function buildPromoFileUrl(fileId: string, accessToken?: string): string {
 
 function PromoItemCard({
     item,
+    poolRepeatMode,
     onChanged,
 }: {
     item: RepostPromoItemDto;
+    poolRepeatMode: RepostPoolRepeatMode;
     onChanged: () => void;
 }) {
     const [isEditing, setIsEditing] = useState(false);
@@ -81,6 +89,18 @@ function PromoItemCard({
             data: {
                 isActive: checked,
                 captionVariants: item.captionVariants,
+                resetRepeatHistory: checked && item.isExhausted ? true : undefined,
+            },
+        });
+    }
+
+    function handleResetHistory() {
+        updateItem({
+            id: item.id,
+            data: {
+                isActive: true,
+                captionVariants: item.captionVariants,
+                resetRepeatHistory: true,
             },
         });
     }
@@ -97,13 +117,29 @@ function PromoItemCard({
     }
 
     const isBusy = isUpdating || isDeleting;
+    const eligibleCount = item.eligibleDestinationsCount ?? 0;
+    const sentDestinationsCount = item.sentDestinationsCount ?? 0;
+    const isSentToAllChats =
+        item.isActive
+        && poolRepeatMode === RepostPoolRepeatMode.OncePerChat
+        && eligibleCount > 0
+        && sentDestinationsCount >= eligibleCount;
 
     return (
         <div className="rounded-lg border p-3 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                    <Badge variant={item.isActive ? "default" : "secondary"} className="text-xs">
-                        {item.isActive ? "Активен" : "Пауза"}
+                <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                        variant={item.isActive ? (isSentToAllChats ? "outline" : "default") : "secondary"}
+                        className="text-xs"
+                    >
+                        {item.isActive
+                            ? isSentToAllChats
+                                ? `Во всех чатах (${sentDestinationsCount}/${eligibleCount})`
+                                : "Активен"
+                            : item.isExhausted
+                                ? "Отработан"
+                                : "Пауза"}
                     </Badge>
                     <Badge variant="outline" className="text-xs">
                         Файлов: {item.files.length}
@@ -111,6 +147,11 @@ function PromoItemCard({
                     <Badge variant="outline" className="text-xs">
                         Отправок: {item.sentCount}
                     </Badge>
+                    {eligibleCount > 0 && (
+                        <Badge variant="outline" className="text-xs">
+                            Чатов: {sentDestinationsCount}/{eligibleCount}
+                        </Badge>
+                    )}
                 </div>
                 <div className="flex items-center gap-2">
                     <Switch
@@ -118,6 +159,18 @@ function PromoItemCard({
                         onCheckedChange={handleToggleActive}
                         disabled={isBusy}
                     />
+                    {(item.isExhausted || item.sentCount > 0) && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleResetHistory}
+                            disabled={isBusy}
+                            className="gap-1"
+                        >
+                            <RotateCcw className="h-3.5 w-3.5"/>
+                            {item.isExhausted ? "Включить заново" : "Сбросить повторы"}
+                        </Button>
+                    )}
                     <Button
                         variant="outline"
                         size="sm"
@@ -244,6 +297,8 @@ function PromoItemCard({
 export function RepostPromoPoolDialog({
     settingsId,
     campaignName,
+    poolRepeatMode = RepostPoolRepeatMode.CycleLeastRecent,
+    poolRepeatCooldownDays = 7,
     items,
     open,
     onOpenChange,
@@ -301,7 +356,13 @@ export function RepostPromoPoolDialog({
                 <DialogHeader>
                     <DialogTitle>Пул медиа — {campaignName}</DialogTitle>
                     <DialogDescription>
-                        Отдельные фото, видео, альбомы и тексты для посева по чатам. При отправке случайно выбирается наименее использованный креатив и один из вариантов его подписи
+                        Режим повторов:{" "}
+                        <span className="font-medium text-foreground">
+                            {poolRepeatMode === RepostPoolRepeatMode.CooldownDays
+                                ? `не чаще 1 раза в ${poolRepeatCooldownDays} дн.`
+                                : REPOST_POOL_REPEAT_MODE_LABELS[poolRepeatMode]}
+                        </span>
+                        . Отработанные креативы остаются в пуле и их можно включить заново вручную
                     </DialogDescription>
                 </DialogHeader>
 
@@ -395,7 +456,12 @@ export function RepostPromoPoolDialog({
                     ) : (
                         <div className="space-y-3">
                             {items.map((item) => (
-                                <PromoItemCard key={item.id} item={item} onChanged={onChanged}/>
+                                <PromoItemCard
+                                    key={item.id}
+                                    item={item}
+                                    poolRepeatMode={poolRepeatMode}
+                                    onChanged={onChanged}
+                                />
                             ))}
                         </div>
                     )}

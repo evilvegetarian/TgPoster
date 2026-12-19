@@ -32,6 +32,8 @@ internal sealed class RepostPoolStorage(PosterContext context, GuidFactory guidF
 				ActiveHoursEnd = rs.ActiveHoursEnd,
 				TimeZoneId = rs.TimeZoneId,
 				MaxSessionPostsPerDay = rs.MaxSessionPostsPerDay,
+				PoolRepeatMode = rs.PoolRepeatMode,
+				PoolRepeatCooldownDays = rs.PoolRepeatCooldownDays,
 				SessionPostsToday = context.Set<RepostLog>()
 					.Count(l => l.RepostDestination.RepostSettingsId == rs.Id
 					            && l.Status == RepostStatus.Success
@@ -71,6 +73,10 @@ internal sealed class RepostPoolStorage(PosterContext context, GuidFactory guidF
 					{
 						Id = p.Id,
 						CaptionVariants = p.CaptionVariants,
+						HasSentSinceReset = p.RepostLogs.Any(l =>
+							l.Status == RepostStatus.Success
+							&& l.RepostedAt != null
+							&& (p.HistoryResetAt == null || l.RepostedAt >= p.HistoryResetAt)),
 						Files = p.Files
 							.OrderBy(f => f.Order)
 							.Select(f => new RepostPoolPromoFileDto
@@ -103,7 +109,8 @@ internal sealed class RepostPoolStorage(PosterContext context, GuidFactory guidF
 			.Where(l => l.Status == RepostStatus.Success
 			            && l.RepostPromoItemId != null
 			            && l.RepostedAt != null
-			            && settingsIds.Contains(l.RepostDestination.RepostSettingsId))
+			            && settingsIds.Contains(l.RepostDestination.RepostSettingsId)
+			            && (l.RepostPromoItem!.HistoryResetAt == null || l.RepostedAt >= l.RepostPromoItem.HistoryResetAt))
 			.GroupBy(l => new
 			{
 				l.RepostDestination.RepostSettingsId,
@@ -294,6 +301,21 @@ internal sealed class RepostPoolStorage(PosterContext context, GuidFactory guidF
 			discovered.CanSendMedia = canSendMedia ?? discovered.CanSendMedia;
 		}
 
+		await context.SaveChangesAsync(ct);
+	}
+
+	public async Task MarkPromoItemExhaustedAsync(Guid promoItemId, CancellationToken ct)
+	{
+		var item = await context.RepostPromoItems
+			.FirstOrDefaultAsync(x => x.Id == promoItemId, ct);
+
+		if (item is null)
+		{
+			return;
+		}
+
+		item.IsActive = false;
+		item.IsExhausted = true;
 		await context.SaveChangesAsync(ct);
 	}
 

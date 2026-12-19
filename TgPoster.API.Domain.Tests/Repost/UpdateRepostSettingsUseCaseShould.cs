@@ -42,13 +42,13 @@ public class UpdateRepostSettingsUseCaseShould
 		await sut.Handle(
 			new UpdateRepostSettingsCommand(
 				id, false, "Кампания", scheduleId, RepostSourceMode.Mixed,
-				20, 60, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", 15,
+				20, 60, RepostPoolRepeatMode.CooldownDays, 14, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", 15,
 				10, 60, 2, 30, 5, true, false, true, true, RepostSourceMode.MediaPoolOnly),
 			CancellationToken.None);
 
 		storage.Verify(s => s.UpdateSettingsAsync(
 				id, false, "Кампания", scheduleId, RepostSourceMode.Mixed,
-				20, 60, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", 15,
+				20, 60, RepostPoolRepeatMode.CooldownDays, 14, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", 15,
 				10, 60, 2, 30, 5, true, false, true, true, RepostSourceMode.MediaPoolOnly,
 				It.IsAny<CancellationToken>()),
 			Times.Once);
@@ -64,13 +64,14 @@ public class UpdateRepostSettingsUseCaseShould
 			await sut.Handle(
 				new UpdateRepostSettingsCommand(
 					id, true, "Кампания", null, RepostSourceMode.MediaPoolOnly,
-					15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+					15, 45, RepostPoolRepeatMode.CycleLeastRecent, 7, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
 					0, 0, 1, 0, null, false, false, false, false, null),
 				CancellationToken.None));
 
 		storage.Verify(s => s.UpdateSettingsAsync(
 				It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<Guid?>(),
 				It.IsAny<RepostSourceMode>(), It.IsAny<int>(), It.IsAny<int>(),
+				It.IsAny<RepostPoolRepeatMode>(), It.IsAny<int>(),
 				It.IsAny<TimeOnly>(), It.IsAny<TimeOnly>(), It.IsAny<string>(), It.IsAny<int?>(),
 				It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
 				It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(),
@@ -88,7 +89,7 @@ public class UpdateRepostSettingsUseCaseShould
 		await sut.Handle(
 			new UpdateRepostSettingsCommand(
 				id, true, "Посев", null, RepostSourceMode.MediaPoolOnly,
-				15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+				15, 45, RepostPoolRepeatMode.CycleLeastRecent, 7, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
 				0, 0, 1, 0, null, false, false, false, false, null),
 			CancellationToken.None);
 
@@ -105,7 +106,7 @@ public class UpdateRepostSettingsUseCaseShould
 			await sut.Handle(
 				new UpdateRepostSettingsCommand(
 					id, true, "  ", null, RepostSourceMode.MediaPoolOnly,
-					15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+					15, 45, RepostPoolRepeatMode.CycleLeastRecent, 7, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
 					0, 0, 1, 0, null, false, false, false, false, null),
 				CancellationToken.None));
 	}
@@ -120,7 +121,7 @@ public class UpdateRepostSettingsUseCaseShould
 			await sut.Handle(
 				new UpdateRepostSettingsCommand(
 					id, true, "Посев", null, RepostSourceMode.Mixed,
-					15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+					15, 45, RepostPoolRepeatMode.CycleLeastRecent, 7, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
 					0, 0, 1, 0, null, false, false, false, false, null),
 				CancellationToken.None));
 	}
@@ -135,7 +136,22 @@ public class UpdateRepostSettingsUseCaseShould
 			await sut.Handle(
 				new UpdateRepostSettingsCommand(
 					id, true, "Посев", null, RepostSourceMode.MediaPoolOnly,
-					15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "Mars/Olympus", null,
+					15, 45, RepostPoolRepeatMode.CycleLeastRecent, 7, new TimeOnly(9, 0), new TimeOnly(22, 0), "Mars/Olympus", null,
+					0, 0, 1, 0, null, false, false, false, false, null),
+				CancellationToken.None));
+	}
+
+	[Fact]
+	public async Task ThrowInvalidRepostSettingsException_WhenPoolRepeatCooldownDaysIsInvalid()
+	{
+		var id = Guid.NewGuid();
+		existsSetup.ReturnsAsync(true);
+
+		await Should.ThrowAsync<InvalidRepostSettingsException>(async () =>
+			await sut.Handle(
+				new UpdateRepostSettingsCommand(
+					id, true, "Посев", null, RepostSourceMode.MediaPoolOnly,
+					15, 45, RepostPoolRepeatMode.CooldownDays, 0, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
 					0, 0, 1, 0, null, false, false, false, false, null),
 				CancellationToken.None));
 	}

@@ -174,6 +174,35 @@ internal sealed class RepostPoolBotModule(
 					ct: ct);
 				return;
 			}
+			case "rep" when ctx.Data.TryGetGuidArg(0, out var settingsId):
+			{
+				var (text, markup) = await BuildRepeatModeScreenAsync(ctx.Bot.BotId, settingsId, ct);
+				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
+				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
+				return;
+			}
+			case "reps" when ctx.Data.TryGetGuidArg(0, out var settingsId)
+				&& ctx.Data.TryGetIntArg(1, out var modeValue)
+				&& Enum.IsDefined(typeof(RepostPoolRepeatMode), modeValue):
+			{
+				var mode = (RepostPoolRepeatMode)modeValue;
+				int? cooldownDays = ctx.Data.TryGetIntArg(2, out var days) ? days : null;
+				var updated = await storage.SetBotRepostRepeatModeAsync(ctx.Bot.BotId, settingsId, mode, cooldownDays, ct);
+				if (!updated)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Кампания не найдена", true, ct);
+					return;
+				}
+
+				var (text, markup) = await BuildCampaignScreenAsync(ctx.Bot.BotId, settingsId, ct);
+				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
+				await ui.AnswerCallbackAsync(
+					ctx.BotClient,
+					ctx.Callback.Id,
+					$"Повторы: {FormatRepeatMode(mode, cooldownDays ?? 7)}",
+					ct: ct);
+				return;
+			}
 			case "add" when ctx.Data.TryGetGuidArg(0, out var settingsId):
 			{
 				var returnData = BotNavigation.RepostPoolOpen(settingsId);
@@ -220,14 +249,31 @@ internal sealed class RepostPoolBotModule(
 					return;
 				}
 
-				await storage.SetBotPromoItemActiveAsync(ctx.Bot.BotId, promoItemId, !item.IsActive, ct);
+				var nextActive = !item.IsActive;
+				await storage.SetBotPromoItemActiveAsync(ctx.Bot.BotId, promoItemId, nextActive, ct);
 				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, promoItemId, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(
 					ctx.BotClient,
 					ctx.Callback.Id,
-					!item.IsActive ? "Креатив включён" : "Креатив на паузе",
+					nextActive
+						? item.IsExhausted ? "Креатив включён заново" : "Креатив включён"
+						: "Креатив на паузе",
 					ct: ct);
+				return;
+			}
+			case "irst" when ctx.Data.TryGetGuidArg(0, out var promoItemId):
+			{
+				var ok = await storage.ResetBotPromoItemHistoryAsync(ctx.Bot.BotId, promoItemId, ct);
+				if (!ok)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Креатив не найден", true, ct);
+					return;
+				}
+
+				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, promoItemId, ct);
+				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
+				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "История повторов сброшена", ct: ct);
 				return;
 			}
 			case "cap" when ctx.Data.TryGetGuidArg(0, out var promoItemId):
@@ -470,6 +516,7 @@ internal sealed class RepostPoolBotModule(
 
 		sb.Append("Чатов: <b>").Append(c.ActiveDestinationsCount).Append('/').Append(c.DestinationsCount).AppendLine("</b>");
 		sb.Append("Медиатека: <b>").Append(c.ActivePromoItemsCount).Append('/').Append(c.PromoItemsCount).AppendLine("</b>");
+		sb.Append("Повторы: <b>").Append(FormatRepeatMode(c.PoolRepeatMode, c.PoolRepeatCooldownDays)).AppendLine("</b>");
 
 		List<InlineKeyboardButton[]> rows =
 		[
@@ -483,6 +530,9 @@ internal sealed class RepostPoolBotModule(
 			],
 			[
 				InlineKeyboardButton.WithCallbackData(
+					"🔁 Повторы",
+					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "rep", BotCallbackCodec.EncodeGuid(c.Id))),
+				InlineKeyboardButton.WithCallbackData(
 					c.IsActive ? "⏸ Пауза" : "▶️ Включить",
 					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "tgl", BotCallbackCodec.EncodeGuid(c.Id)))
 			],
@@ -490,6 +540,59 @@ internal sealed class RepostPoolBotModule(
 		];
 
 		return (sb.ToString(), new InlineKeyboardMarkup(rows));
+	}
+
+	private async Task<(string Text, InlineKeyboardMarkup Markup)> BuildRepeatModeScreenAsync(
+		Guid botId,
+		Guid settingsId,
+		CancellationToken ct
+	)
+	{
+		var c = await storage.GetBotRepostCampaignAsync(botId, settingsId, ct);
+		if (c is null)
+		{
+			return ("⚠️ Кампания не найдена.", new InlineKeyboardMarkup([BotNavigation.HomeRow()]));
+		}
+
+		var encoded = BotCallbackCodec.EncodeGuid(c.Id);
+		string Mark(bool selected, string label) => selected ? $"✅ {label}" : label;
+
+		List<InlineKeyboardButton[]> rows =
+		[
+			[
+				InlineKeyboardButton.WithCallbackData(
+					Mark(c.PoolRepeatMode == RepostPoolRepeatMode.CycleLeastRecent, "По кругу (анти-повтор)"),
+					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "reps", encoded, ((int)RepostPoolRepeatMode.CycleLeastRecent).ToString()))
+			],
+			[
+				InlineKeyboardButton.WithCallbackData(
+					Mark(c.PoolRepeatMode == RepostPoolRepeatMode.OncePerChat, "1 раз в каждый чат"),
+					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "reps", encoded, ((int)RepostPoolRepeatMode.OncePerChat).ToString()))
+			],
+			[
+				InlineKeyboardButton.WithCallbackData(
+					Mark(c.PoolRepeatMode == RepostPoolRepeatMode.OnceGlobal, "Одноразовые (1 отправка всего)"),
+					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "reps", encoded, ((int)RepostPoolRepeatMode.OnceGlobal).ToString()))
+			],
+			[
+				InlineKeyboardButton.WithCallbackData(
+					Mark(c.PoolRepeatMode == RepostPoolRepeatMode.CooldownDays && c.PoolRepeatCooldownDays == 7, "Раз в 7 дн."),
+					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "reps", encoded, ((int)RepostPoolRepeatMode.CooldownDays).ToString(), "7")),
+				InlineKeyboardButton.WithCallbackData(
+					Mark(c.PoolRepeatMode == RepostPoolRepeatMode.CooldownDays && c.PoolRepeatCooldownDays == 14, "Раз в 14 дн."),
+					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "reps", encoded, ((int)RepostPoolRepeatMode.CooldownDays).ToString(), "14")),
+				InlineKeyboardButton.WithCallbackData(
+					Mark(c.PoolRepeatMode == RepostPoolRepeatMode.CooldownDays && c.PoolRepeatCooldownDays == 30, "Раз в 30 дн."),
+					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "reps", encoded, ((int)RepostPoolRepeatMode.CooldownDays).ToString(), "30"))
+			],
+			BotNavigation.NavRow("⬅️ Кампания", BotNavigation.RepostPoolOpen(c.Id))
+		];
+
+		var text = $"🔁 <b>Повторы креативов — {BotUiClient.Html(c.Name)}</b>\n\n"
+		           + $"Текущий режим: <b>{FormatRepeatMode(c.PoolRepeatMode, c.PoolRepeatCooldownDays)}</b>\n\n"
+		           + "Отработанные креативы не удаляются — они остаются в медиатеке и их можно включить заново вручную.";
+
+		return (text, new InlineKeyboardMarkup(rows));
 	}
 
 	private async Task<(string Text, InlineKeyboardMarkup Markup)> BuildItemsListScreenAsync(
@@ -518,7 +621,7 @@ internal sealed class RepostPoolBotModule(
 		List<InlineKeyboardButton[]> rows = [];
 		foreach (var item in result.Items)
 		{
-			var icon = item.IsActive ? "🟢" : "⏸";
+			var icon = item.IsActive ? "🟢" : item.IsExhausted ? "☑️" : "⏸";
 			var mediaBadge = item.Files.Count > 0 ? $"📎{item.Files.Count}" : "📝";
 			var preview = item.CaptionVariants.Count > 0
 				? Truncate(item.CaptionVariants[0], 26)
@@ -567,7 +670,12 @@ internal sealed class RepostPoolBotModule(
 		}
 
 		var sb = new StringBuilder();
-		sb.Append(item.IsActive ? "🟢 Активен" : "⏸ На паузе")
+		var statusLabel = item.IsActive
+			? "🟢 Активен"
+			: item.IsExhausted
+				? "☑️ Отработан"
+				: "⏸ На паузе";
+		sb.Append(statusLabel)
 			.Append(" · <b>").Append(BotUiClient.Html(item.CampaignName)).AppendLine("</b>");
 		sb.Append("Файлов: <b>").Append(item.Files.Count)
 			.Append("</b> · Отправок: <b>").Append(item.SentCount).AppendLine("</b>");
@@ -600,14 +708,24 @@ internal sealed class RepostPoolBotModule(
 			],
 			[
 				InlineKeyboardButton.WithCallbackData(
-					item.IsActive ? "⏸ На паузу" : "▶️ Включить",
+					item.IsActive ? "⏸ На паузу" : item.IsExhausted ? "▶️ Включить заново" : "▶️ Включить",
 					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "itgl", encoded)),
 				InlineKeyboardButton.WithCallbackData(
 					"🗑 Удалить",
 					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "del", encoded))
-			],
-			BotNavigation.NavRow("⬅️ Медиатека", BotNavigation.RepostPoolItems(item.RepostSettingsId))
+			]
 		];
+
+		if (item.SentCount > 0)
+		{
+			rows.Add([
+				InlineKeyboardButton.WithCallbackData(
+					"🔄 Сбросить повторы",
+					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "irst", encoded))
+			]);
+		}
+
+		rows.Add(BotNavigation.NavRow("⬅️ Медиатека", BotNavigation.RepostPoolItems(item.RepostSettingsId)));
 
 		return (sb.ToString(), new InlineKeyboardMarkup(rows));
 	}
@@ -637,6 +755,15 @@ internal sealed class RepostPoolBotModule(
 		RepostSourceMode.ScheduleOnly => "Только канал",
 		RepostSourceMode.MediaPoolOnly => "Только пул медиа",
 		RepostSourceMode.Mixed => "Микс (канал + пул)",
+		_ => mode.ToString()
+	};
+
+	private static string FormatRepeatMode(RepostPoolRepeatMode mode, int cooldownDays) => mode switch
+	{
+		RepostPoolRepeatMode.CycleLeastRecent => "По кругу (анти-повтор)",
+		RepostPoolRepeatMode.OncePerChat => "1 раз в каждый чат",
+		RepostPoolRepeatMode.OnceGlobal => "Одноразовые (1 отправка всего)",
+		RepostPoolRepeatMode.CooldownDays => $"Не чаще 1 раза в {cooldownDays} дн.",
 		_ => mode.ToString()
 	};
 

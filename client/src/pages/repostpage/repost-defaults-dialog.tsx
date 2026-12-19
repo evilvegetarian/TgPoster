@@ -30,8 +30,13 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import {usePutApiV1RepostSettingsId} from "@/api/endpoints/repost/repost.ts";
-import {RepostSourceMode, type RepostSettingsResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts";
 import {
+    RepostPoolRepeatMode,
+    RepostSourceMode,
+    type RepostSettingsResponse,
+} from "@/api/endpoints/tgPosterAPI.schemas.ts";
+import {
+    REPOST_POOL_REPEAT_MODE_LABELS,
     REPOST_SOURCE_MODE_LABELS,
     RepostRandomnessFields,
     captionDropCheck,
@@ -46,6 +51,8 @@ const defaultsSchema = z.object({
     sourceMode: z.nativeEnum(RepostSourceMode),
     poolIntervalMinMinutes: z.coerce.number().int().min(1, "Минимум 1 минута").max(10080),
     poolIntervalMaxMinutes: z.coerce.number().int().min(1, "Минимум 1 минута").max(10080),
+    poolRepeatMode: z.nativeEnum(RepostPoolRepeatMode),
+    poolRepeatCooldownDays: z.coerce.number().int().min(1, "Минимум 1 день").max(365, "Максимум 365 дней"),
     activeHoursStart: z.string().min(4),
     activeHoursEnd: z.string().min(4),
     timeZoneId: z.string().min(1, "Укажите часовой пояс IANA").max(100),
@@ -91,6 +98,8 @@ export function RepostDefaultsDialog({
             sourceMode: settings.sourceMode,
             poolIntervalMinMinutes: settings.poolIntervalMinMinutes,
             poolIntervalMaxMinutes: settings.poolIntervalMaxMinutes,
+            poolRepeatMode: settings.poolRepeatMode ?? RepostPoolRepeatMode.CycleLeastRecent,
+            poolRepeatCooldownDays: settings.poolRepeatCooldownDays ?? 7,
             activeHoursStart: toTimeInput(settings.activeHoursStart),
             activeHoursEnd: toTimeInput(settings.activeHoursEnd),
             timeZoneId: settings.timeZoneId,
@@ -133,6 +142,8 @@ export function RepostDefaultsDialog({
                 sourceMode: hasSchedule ? values.sourceMode : RepostSourceMode.MediaPoolOnly,
                 poolIntervalMinMinutes: values.poolIntervalMinMinutes,
                 poolIntervalMaxMinutes: values.poolIntervalMaxMinutes,
+                poolRepeatMode: values.poolRepeatMode,
+                poolRepeatCooldownDays: values.poolRepeatCooldownDays,
                 activeHoursStart: toApiTime(values.activeHoursStart),
                 activeHoursEnd: toApiTime(values.activeHoursEnd),
                 timeZoneId: values.timeZoneId.trim(),
@@ -315,6 +326,51 @@ export function RepostDefaultsDialog({
                                         </FormItem>
                                     )}
                                 />
+                            </div>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <FormField
+                                    control={form.control}
+                                    name="poolRepeatMode"
+                                    render={({field}) => (
+                                        <FormItem>
+                                            <FormLabel>Повторы креативов из пула</FormLabel>
+                                            <Select
+                                                value={field.value}
+                                                onValueChange={(value) => field.onChange(value as RepostPoolRepeatMode)}
+                                                disabled={isPending}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue/>
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {(Object.values(RepostPoolRepeatMode) as RepostPoolRepeatMode[]).map((mode) => (
+                                                        <SelectItem key={mode} value={mode}>
+                                                            {REPOST_POOL_REPEAT_MODE_LABELS[mode]}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormMessage/>
+                                        </FormItem>
+                                    )}
+                                />
+                                {form.watch("poolRepeatMode") === RepostPoolRepeatMode.CooldownDays && (
+                                    <FormField
+                                        control={form.control}
+                                        name="poolRepeatCooldownDays"
+                                        render={({field}) => (
+                                            <FormItem>
+                                                <FormLabel>Повтор не ранее чем через, дней</FormLabel>
+                                                <FormControl>
+                                                    <Input type="number" min={1} max={365} {...field} disabled={isPending}/>
+                                                </FormControl>
+                                                <FormMessage/>
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
                             </div>
                         </div>
 

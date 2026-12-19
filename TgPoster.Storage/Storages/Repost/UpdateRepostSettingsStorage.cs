@@ -27,6 +27,8 @@ internal sealed class UpdateRepostSettingsStorage(PosterContext context) : IUpda
 		RepostSourceMode sourceMode,
 		int poolIntervalMinMinutes,
 		int poolIntervalMaxMinutes,
+		RepostPoolRepeatMode poolRepeatMode,
+		int poolRepeatCooldownDays,
 		TimeOnly activeHoursStart,
 		TimeOnly activeHoursEnd,
 		string timeZoneId,
@@ -53,6 +55,8 @@ internal sealed class UpdateRepostSettingsStorage(PosterContext context) : IUpda
 		settings.SourceMode = sourceMode;
 		settings.PoolIntervalMinMinutes = poolIntervalMinMinutes;
 		settings.PoolIntervalMaxMinutes = poolIntervalMaxMinutes;
+		settings.PoolRepeatMode = poolRepeatMode;
+		settings.PoolRepeatCooldownDays = poolRepeatCooldownDays;
 		settings.ActiveHoursStart = activeHoursStart;
 		settings.ActiveHoursEnd = activeHoursEnd;
 		settings.TimeZoneId = timeZoneId;

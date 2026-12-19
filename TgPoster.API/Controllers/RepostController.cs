@@ -142,6 +142,8 @@ public sealed class RepostController(ISender sender) : ControllerBase
 			request.SourceMode,
 			request.PoolIntervalMinMinutes,
 			request.PoolIntervalMaxMinutes,
+			request.PoolRepeatMode,
+			request.PoolRepeatCooldownDays,
 			request.ActiveHoursStart,
 			request.ActiveHoursEnd,
 			request.TimeZoneId,
@@ -500,7 +502,11 @@ public sealed class RepostController(ISender sender) : ControllerBase
 		CancellationToken ct
 	)
 	{
-		await sender.Send(new UpdateRepostPromoItemCommand(id, request.IsActive, request.CaptionVariants), ct);
+		await sender.Send(new UpdateRepostPromoItemCommand(
+			id,
+			request.IsActive,
+			request.CaptionVariants,
+			request.ResetRepeatHistory), ct);
 		return NoContent();
 	}
 

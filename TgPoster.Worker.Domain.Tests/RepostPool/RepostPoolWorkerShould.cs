@@ -136,14 +136,92 @@ public sealed class RepostPoolWorkerShould
 			[(destinationId, itemB.Id)] = new(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc)
 		};
 
-		var firstPick = RepostPoolWorker.PickLeastRecentlySent(
+		var firstPick = RepostPoolWorker.PickPromoItem(
+			RepostPoolRepeatMode.CycleLeastRecent, 7, NoonUtc.UtcDateTime,
 			lastSent, destinationId, [itemA, itemB, itemC], new HashSet<Guid>());
 		firstPick!.Id.ShouldBe(itemC.Id);
 
 		lastSent[(destinationId, itemC.Id)] = new(2026, 12, 20, 11, 0, 0, DateTimeKind.Utc);
-		var secondPick = RepostPoolWorker.PickLeastRecentlySent(
+		var secondPick = RepostPoolWorker.PickPromoItem(
+			RepostPoolRepeatMode.CycleLeastRecent, 7, NoonUtc.UtcDateTime,
 			lastSent, destinationId, [itemA, itemB, itemC], new HashSet<Guid>());
 		secondPick!.Id.ShouldBe(itemA.Id);
+	}
+
+	[Fact]
+	public async Task SkipTelegramCall_WhenOncePerChatAndAllItemsAlreadySentToAllChats()
+	{
+		var campaign = BuildCampaign(
+			cachedSavedMessageId: 777,
+			poolRepeatMode: RepostPoolRepeatMode.OncePerChat);
+		campaign.LastSentByPair[(destinationId, itemId)] = NoonUtc.UtcDateTime.AddHours(-1);
+
+		await sut.ProcessCampaignAsync(campaign, NoonUtc, CancellationToken.None);
+
+		tgMessages.Verify(x => x.GetChatMembershipAsync(
+			It.IsAny<Guid>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
+		storage.Verify(s => s.CreateLogAsync(
+			It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<RepostStatus>(), It.IsAny<RepostLogReason>(),
+			It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+	}
+
+	[Fact]
+	public async Task MarkItemExhausted_WhenOnceGlobalItemIsSentSuccessfully()
+	{
+		var campaign = BuildCampaign(
+			cachedSavedMessageId: 777,
+			poolRepeatMode: RepostPoolRepeatMode.OnceGlobal);
+		tgMessages.Setup(x => x.SendNativeFromSavedMessagesAsync(
+				sessionId,
+				It.IsAny<TelegramPeer>(),
+				It.IsAny<string?>(),
+				It.Is<IReadOnlyList<int>>(ids => ids.Count == 1 && ids[0] == 777),
+				It.IsAny<CancellationToken>(),
+				It.IsAny<bool>()))
+			.ReturnsAsync(TelegramOperationResult<int?>.Success(888));
+
+		await sut.ProcessCampaignAsync(campaign, NoonUtc, CancellationToken.None);
+
+		storage.Verify(s => s.CreateLogAsync(
+			itemId, destinationId, RepostStatus.Success, RepostLogReason.None, 888, null,
+			It.IsAny<CancellationToken>()), Times.Once);
+		storage.Verify(s => s.MarkPromoItemExhaustedAsync(itemId, It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task ExhaustAlreadySentItemWithoutTelegram_WhenOnceGlobalMode()
+	{
+		var campaign = BuildCampaign(
+			cachedSavedMessageId: 777,
+			poolRepeatMode: RepostPoolRepeatMode.OnceGlobal,
+			hasSentSinceReset: true);
+
+		await sut.ProcessCampaignAsync(campaign, NoonUtc, CancellationToken.None);
+
+		storage.Verify(s => s.MarkPromoItemExhaustedAsync(itemId, It.IsAny<CancellationToken>()), Times.Once);
+		tgMessages.Verify(x => x.GetChatMembershipAsync(
+			It.IsAny<Guid>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
+	}
+
+	[Fact]
+	public void RespectCooldownDays_WhenSelectingPromoItem()
+	{
+		var itemA = new RepostPoolPromoItemDto { Id = Guid.NewGuid(), CaptionVariants = ["A"] };
+		var lastSent = new Dictionary<(Guid, Guid), DateTime>
+		{
+			[(destinationId, itemA.Id)] = NoonUtc.UtcDateTime.AddDays(-6)
+		};
+
+		var tooSoon = RepostPoolWorker.PickPromoItem(
+			RepostPoolRepeatMode.CooldownDays, 7, NoonUtc.UtcDateTime,
+			lastSent, destinationId, [itemA], new HashSet<Guid>());
+		tooSoon.ShouldBeNull();
+
+		lastSent[(destinationId, itemA.Id)] = NoonUtc.UtcDateTime.AddDays(-8);
+		var ready = RepostPoolWorker.PickPromoItem(
+			RepostPoolRepeatMode.CooldownDays, 7, NoonUtc.UtcDateTime,
+			lastSent, destinationId, [itemA], new HashSet<Guid>());
+		ready!.Id.ShouldBe(itemA.Id);
 	}
 
 	[Fact]
@@ -217,13 +295,18 @@ public sealed class RepostPoolWorkerShould
 		TimeOnly? activeEnd = null,
 		int? maxSessionPostsPerDay = null,
 		int sessionPostsToday = 0,
-		int? cachedSavedMessageId = null
+		int? cachedSavedMessageId = null,
+		RepostPoolRepeatMode poolRepeatMode = RepostPoolRepeatMode.CycleLeastRecent,
+		int poolRepeatCooldownDays = 7,
+		bool hasSentSinceReset = false
 	) => new()
 	{
 		RepostSettingsId = settingsId,
 		TelegramSessionId = sessionId,
 		PoolIntervalMinMinutes = 15,
 		PoolIntervalMaxMinutes = 15,
+		PoolRepeatMode = poolRepeatMode,
+		PoolRepeatCooldownDays = poolRepeatCooldownDays,
 		ActiveHoursStart = activeStart ?? new TimeOnly(9, 0),
 		ActiveHoursEnd = activeEnd ?? new TimeOnly(22, 0),
 		TimeZoneId = "UTC",
@@ -243,6 +326,7 @@ public sealed class RepostPoolWorkerShould
 			{
 				Id = itemId,
 				CaptionVariants = ["Промо текст"],
+				HasSentSinceReset = hasSentSinceReset,
 				Files =
 				[
 					new RepostPoolPromoFileDto

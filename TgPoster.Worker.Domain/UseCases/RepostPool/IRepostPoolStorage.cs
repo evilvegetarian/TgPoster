@@ -105,6 +105,14 @@ public interface IRepostPoolStorage
 		bool deactivateDestination,
 		CancellationToken ct
 	);
+
+	/// <summary>
+	/// Помечает одноразовый креатив отработанным и выключает его без удаления файлов
+	/// </summary>
+	/// <param name="promoItemId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task MarkPromoItemExhaustedAsync(Guid promoItemId, CancellationToken ct);
 }
 
 public sealed class RepostPoolCampaignDto
@@ -118,6 +126,8 @@ public sealed class RepostPoolCampaignDto
 	public required string TimeZoneId { get; init; }
 	public int? MaxSessionPostsPerDay { get; init; }
 	public int SessionPostsToday { get; init; }
+	public RepostPoolRepeatMode PoolRepeatMode { get; init; } = RepostPoolRepeatMode.CycleLeastRecent;
+	public int PoolRepeatCooldownDays { get; init; } = 7;
 	public List<RepostPoolDestinationDto> Destinations { get; init; } = [];
 	public List<RepostPoolPromoItemDto> PromoItems { get; init; } = [];
 	public Dictionary<(Guid DestinationId, Guid PromoItemId), DateTime> LastSentByPair { get; init; } = [];
@@ -141,6 +151,7 @@ public sealed class RepostPoolPromoItemDto
 {
 	public required Guid Id { get; init; }
 	public string[] CaptionVariants { get; init; } = [];
+	public bool HasSentSinceReset { get; init; }
 	public List<RepostPoolPromoFileDto> Files { get; init; } = [];
 }
 

@@ -26,6 +26,21 @@ public sealed record RepostPromoItemDto
 	public required int SentCount { get; init; }
 
 	/// <summary>
+	/// Автоматически выключен после отработки одноразовой отправки (OnceGlobal)
+	/// </summary>
+	public bool IsExhausted { get; init; }
+
+	/// <summary>
+	/// Количество активных целевых чатов пула, куда креатив уже ушёл после последнего сброса
+	/// </summary>
+	public int SentDestinationsCount { get; init; }
+
+	/// <summary>
+	/// Общее количество активных целевых чатов пула кампании
+	/// </summary>
+	public int EligibleDestinationsCount { get; init; }
+
+	/// <summary>
 	/// Дата создания креатива
 	/// </summary>
 	public required DateTimeOffset Created { get; init; }

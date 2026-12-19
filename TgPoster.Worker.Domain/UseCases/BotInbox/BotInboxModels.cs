@@ -160,7 +160,9 @@ public sealed record BotRepostCampaignItem(
 	int DestinationsCount,
 	int ActiveDestinationsCount,
 	int PromoItemsCount,
-	int ActivePromoItemsCount
+	int ActivePromoItemsCount,
+	RepostPoolRepeatMode PoolRepeatMode = RepostPoolRepeatMode.CycleLeastRecent,
+	int PoolRepeatCooldownDays = 7
 );
 
 public sealed record BotPromoFileSummary(
@@ -180,7 +182,8 @@ public sealed record BotPromoItemDetails(
 	IReadOnlyList<string> CaptionVariants,
 	int SentCount,
 	DateTimeOffset Created,
-	IReadOnlyList<BotPromoFileSummary> Files
+	IReadOnlyList<BotPromoFileSummary> Files,
+	bool IsExhausted = false
 );
 
 public sealed record BotPromoItemPage(
