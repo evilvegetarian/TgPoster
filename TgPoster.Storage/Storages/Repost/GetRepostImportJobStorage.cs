@@ -9,7 +9,7 @@ internal sealed class GetRepostImportJobStorage(PosterContext context) : IGetRep
 	public Task<RepostImportJobState?> GetJobStateAsync(Guid jobId, Guid userId, CancellationToken ct)
 	{
 		return context.RepostImportJobs
-			.Where(x => x.Id == jobId && x.RepostSettings.Schedule.UserId == userId)
+			.Where(x => x.Id == jobId && x.RepostSettings.UserId == userId)
 			.Select(x => new RepostImportJobState(
 				x.Id,
 				x.Status,

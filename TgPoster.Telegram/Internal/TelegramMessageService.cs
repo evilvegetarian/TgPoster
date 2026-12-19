@@ -329,7 +329,7 @@ internal sealed class TelegramMessageService(
 			: TelegramOperationResult<TelegramMessage?>.Failed(raw.Status, raw.ErrorMessage, raw.FloodWaitSeconds);
 	}
 
-	public async Task<TelegramOperationResult<int?>> ForwardMessageAsync(
+	public Task<TelegramOperationResult<int?>> ForwardMessageAsync(
 		Guid sessionId,
 		TelegramPeer from,
 		TelegramPeer to,
@@ -338,25 +338,259 @@ internal sealed class TelegramMessageService(
 		bool dropMediaCaptions = false,
 		CancellationToken ct = default,
 		bool waitOnFloodWait = false
+	) => ForwardMessagesAsync(sessionId, from, to, [messageId], dropAuthor, dropMediaCaptions, ct, waitOnFloodWait);
+
+	public async Task<TelegramOperationResult<int?>> ForwardMessagesAsync(
+		Guid sessionId,
+		TelegramPeer from,
+		TelegramPeer to,
+		IReadOnlyList<int> messageIds,
+		bool dropAuthor = false,
+		bool dropMediaCaptions = false,
+		CancellationToken ct = default,
+		bool waitOnFloodWait = false
+	)
+	{
+		if (messageIds.Count == 0)
+		{
+			return TelegramOperationResult<int?>.Failed(TelegramOperationStatus.UnknownError, "Список messageIds пуст");
+		}
+
+		return await ExecuteWithClientAsync(
+			sessionId,
+			async client =>
+			{
+				var randomIds = new long[messageIds.Count];
+				for (var i = 0; i < randomIds.Length; i++)
+				{
+					randomIds[i] = Random.Shared.NextInt64();
+				}
+
+				var result = await client.Messages_ForwardMessages(
+					PeerMapper.ToInputPeer(from),
+					messageIds.ToArray(),
+					to_peer: PeerMapper.ToInputPeer(to),
+					random_id: randomIds,
+					drop_author: dropAuthor,
+					drop_media_captions: dropAuthor && dropMediaCaptions);
+
+				return ExtractMessageId(result);
+			},
+			"ForwardMessages",
+			waitOnFloodWait,
+			ct);
+	}
+
+	public async Task<TelegramOperationResult<int?>> CacheMediaInSavedMessagesAsync(
+		Guid sessionId,
+		Stream fileStream,
+		string fileName,
+		string contentType,
+		bool isVideo,
+		CancellationToken ct = default,
+		bool waitOnFloodWait = true
 	)
 	{
 		return await ExecuteWithClientAsync(
 			sessionId,
 			async client =>
 			{
-				var result = await client.Messages_ForwardMessages(
-					PeerMapper.ToInputPeer(from),
-					[messageId],
-					to_peer: PeerMapper.ToInputPeer(to),
-					random_id: [Random.Shared.NextInt64()],
-					drop_author: dropAuthor,
-					drop_media_captions: dropAuthor && dropMediaCaptions);
+				if (fileStream.CanSeek)
+				{
+					fileStream.Position = 0;
+				}
+
+				var inputFile = await client.UploadFileAsync(fileStream, fileName);
+				InputMedia media = isVideo
+					? new InputMediaUploadedDocument
+					{
+						file = inputFile,
+						mime_type = string.IsNullOrWhiteSpace(contentType) ? "video/mp4" : contentType,
+						attributes =
+						[
+							new DocumentAttributeFilename { file_name = fileName },
+							new DocumentAttributeVideo { flags = DocumentAttributeVideo.Flags.supports_streaming }
+						]
+					}
+					: new InputMediaUploadedPhoto { file = inputFile };
+
+				var result = await client.Messages_SendMedia(
+					InputPeer.Self,
+					media,
+					string.Empty,
+					Random.Shared.NextInt64());
 
 				return ExtractMessageId(result);
 			},
-			"ForwardMessage",
+			$"CacheMediaInSavedMessages({fileName})",
 			waitOnFloodWait,
 			ct);
+	}
+
+	public async Task<TelegramOperationResult<int?>> SendNativeFromSavedMessagesAsync(
+		Guid sessionId,
+		TelegramPeer to,
+		string? htmlText,
+		IReadOnlyList<int> savedMessageIds,
+		CancellationToken ct = default,
+		bool waitOnFloodWait = false
+	)
+	{
+		var client = await clientResolver.GetClientAsync(sessionId, ct);
+		if (client is null)
+		{
+			logger.LogWarning("Telegram SendNativeFromSavedMessages: не удалось получить клиент для сессии {SessionId}",
+				sessionId);
+			return TelegramOperationResult<int?>.Failed(TelegramOperationStatus.SessionNotFound,
+				$"Сессия {sessionId} не найдена или неактивна");
+		}
+
+		var result = await ExecuteAsync(sessionId, async () =>
+		{
+			List<InputMedia> medias = [];
+			if (savedMessageIds.Count > 0)
+			{
+				var inputMessages = savedMessageIds.Select(id => (InputMessage)new InputMessageID { id = id }).ToArray();
+				var fetched = await client.Messages_GetMessages(inputMessages);
+				var byId = fetched.Messages
+					.OfType<Message>()
+					.ToDictionary(m => m.id);
+
+				foreach (var savedId in savedMessageIds)
+				{
+					if (!byId.TryGetValue(savedId, out var msg) || TryExtractInputMedia(msg.media) is not { } inputMedia)
+					{
+						return (MissingMedia: true, SentId: (int?)null);
+					}
+
+					medias.Add(inputMedia);
+				}
+			}
+
+			var sentId = await SendResolvedMediaOrTextAsync(client, PeerMapper.ToInputPeer(to), medias, htmlText);
+			return (MissingMedia: false, SentId: sentId);
+		}, "SendNativeFromSavedMessages", waitOnFloodWait, ct);
+
+		if (!result.IsSuccess)
+		{
+			return TelegramOperationResult<int?>.Failed(result.Status, result.ErrorMessage, result.FloodWaitSeconds);
+		}
+
+		return result.Value.MissingMedia
+			? TelegramOperationResult<int?>.Failed(TelegramOperationStatus.AccessDenied, "SAVED_MEDIA_MISSING")
+			: TelegramOperationResult<int?>.Success(result.Value.SentId);
+	}
+
+	public async Task<TelegramOperationResult<int?>> SendChannelPostAsNativeAsync(
+		Guid sessionId,
+		TelegramPeer sourceChannel,
+		TelegramPeer to,
+		IReadOnlyList<int> sourceMediaMessageIds,
+		string? htmlText,
+		CancellationToken ct = default,
+		bool waitOnFloodWait = false
+	)
+	{
+		return await ExecuteWithClientAsync(
+			sessionId,
+			async client =>
+			{
+				List<InputMedia> medias = [];
+				if (sourceMediaMessageIds.Count > 0)
+				{
+					var inputMessages = sourceMediaMessageIds
+						.Select(id => (InputMessage)new InputMessageID { id = id })
+						.ToArray();
+					var fetched = await client.Channels_GetMessages(PeerMapper.ToInputChannel(sourceChannel), inputMessages);
+					var byId = fetched.Messages
+						.OfType<Message>()
+						.ToDictionary(m => m.id);
+
+					foreach (var msgId in sourceMediaMessageIds)
+					{
+						if (byId.TryGetValue(msgId, out var msg) && TryExtractInputMedia(msg.media) is { } inputMedia)
+						{
+							medias.Add(inputMedia);
+						}
+					}
+				}
+
+				return await SendResolvedMediaOrTextAsync(client, PeerMapper.ToInputPeer(to), medias, htmlText);
+			},
+			"SendChannelPostAsNative",
+			waitOnFloodWait,
+			ct);
+	}
+
+	private static InputMedia? TryExtractInputMedia(MessageMedia? media) => media switch
+	{
+		MessageMediaPhoto { photo: Photo photo } => new InputMediaPhoto { id = photo },
+		MessageMediaDocument { document: Document doc } => new InputMediaDocument { id = doc },
+		_ => null
+	};
+
+	private static async Task<int?> SendResolvedMediaOrTextAsync(
+		Client client,
+		InputPeer inputPeer,
+		IReadOnlyList<InputMedia> medias,
+		string? htmlText
+	)
+	{
+		const int maxCaptionLength = 1024;
+		var text = htmlText ?? string.Empty;
+		var entities = string.IsNullOrEmpty(text) ? null : client.HtmlToEntities(ref text);
+
+		if (medias.Count == 0)
+		{
+			var textResult = await client.Messages_SendMessage(
+				inputPeer,
+				text,
+				Random.Shared.NextInt64(),
+				entities: entities);
+			return ExtractMessageId(textResult);
+		}
+
+		var captionFits = text.Length <= maxCaptionLength;
+		var captionText = captionFits ? text : string.Empty;
+		var captionEntities = captionFits ? entities : null;
+
+		int? firstSentId;
+		if (medias.Count == 1)
+		{
+			var mediaResult = await client.Messages_SendMedia(
+				inputPeer,
+				medias[0],
+				captionText,
+				Random.Shared.NextInt64(),
+				entities: captionEntities);
+			firstSentId = ExtractMessageId(mediaResult);
+		}
+		else
+		{
+			var album = medias
+				.Select((m, idx) => new InputSingleMedia
+				{
+					media = m,
+					random_id = Random.Shared.NextInt64(),
+					message = idx == 0 ? captionText : string.Empty,
+					entities = idx == 0 ? captionEntities : null
+				})
+				.ToArray();
+
+			var albumResult = await client.Messages_SendMultiMedia(inputPeer, album);
+			firstSentId = ExtractMessageId(albumResult);
+		}
+
+		if (!captionFits && !string.IsNullOrEmpty(text))
+		{
+			await client.Messages_SendMessage(
+				inputPeer,
+				text,
+				Random.Shared.NextInt64(),
+				entities: entities);
+		}
+
+		return firstSentId;
 	}
 
 	public async Task<TelegramOperationResult<int?>> SendMessageAsync(

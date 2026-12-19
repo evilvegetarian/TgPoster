@@ -58,6 +58,16 @@ internal sealed class RepostDestinationConfiguration : BaseEntityConfiguration<R
 		builder.Property(x => x.DropMediaCaptions)
 			.HasDefaultValue(false);
 
+		builder.Property(x => x.RemoveSignature)
+			.HasDefaultValue(false);
+
+		builder.Property(x => x.RemoveLinks)
+			.HasDefaultValue(false);
+
+		builder.Property(x => x.SourceModeOverride)
+			.HasConversion<string>()
+			.HasMaxLength(50);
+
 		builder.HasIndex(x => x.RepostSettingsId);
 
 		builder.HasOne(x => x.RepostSettings)

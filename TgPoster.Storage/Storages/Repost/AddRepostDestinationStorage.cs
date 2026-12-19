@@ -13,7 +13,7 @@ internal sealed class AddRepostDestinationStorage(PosterContext context, GuidFac
 	public Task<RepostSettingsInfo?> GetSettingsInfoAsync(Guid repostSettingsId, Guid userId, CancellationToken ct)
 	{
 		return context.Set<RepostSettings>()
-			.Where(x => x.Id == repostSettingsId && x.Schedule.UserId == userId)
+			.Where(x => x.Id == repostSettingsId && x.UserId == userId)
 			.Select(x => new RepostSettingsInfo(
 				x.TelegramSessionId,
 				x.DefaultDelayMinSeconds,
@@ -22,7 +22,10 @@ internal sealed class AddRepostDestinationStorage(PosterContext context, GuidFac
 				x.DefaultSkipProbability,
 				x.DefaultMaxRepostsPerDay,
 				x.DefaultDropAuthor,
-				x.DefaultDropMediaCaptions))
+				x.DefaultDropMediaCaptions,
+				x.DefaultRemoveSignature,
+				x.DefaultRemoveLinks,
+				x.DefaultSourceModeOverride))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -128,6 +131,9 @@ internal sealed class AddRepostDestinationStorage(PosterContext context, GuidFac
 		int? maxRepostsPerDay,
 		bool dropAuthor,
 		bool dropMediaCaptions,
+		bool removeSignature,
+		bool removeLinks,
+		RepostSourceMode? sourceModeOverride,
 		CancellationToken ct
 	)
 	{
@@ -151,7 +157,10 @@ internal sealed class AddRepostDestinationStorage(PosterContext context, GuidFac
 			SkipProbability = skipProbability,
 			MaxRepostsPerDay = maxRepostsPerDay,
 			DropAuthor = dropAuthor,
-			DropMediaCaptions = dropMediaCaptions
+			DropMediaCaptions = dropMediaCaptions,
+			RemoveSignature = removeSignature,
+			RemoveLinks = removeLinks,
+			SourceModeOverride = sourceModeOverride
 		};
 
 		await context.AddAsync(destination, ct);

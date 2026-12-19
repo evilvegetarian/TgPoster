@@ -94,9 +94,24 @@ public sealed class RepostDestination : BaseEntity
 	public bool DropAuthor { get; set; }
 
 	/// <summary>
-	///     Убирать подпись у медиа (действует только при DropAuthor = true)
+	/// Убирать подпись у медиа (действует только при DropAuthor = true)
 	/// </summary>
 	public bool DropMediaCaptions { get; set; }
+
+	/// <summary>
+	/// Убирать подпись канала при отправке от лица аккаунта (действует только при DropAuthor = true)
+	/// </summary>
+	public bool RemoveSignature { get; set; }
+
+	/// <summary>
+	/// Удалять ссылки и @упоминания при отправке от лица аккаунта (действует только при DropAuthor = true)
+	/// </summary>
+	public bool RemoveLinks { get; set; }
+
+	/// <summary>
+	/// Индивидуальный режим источника контента для этого чата (null — как в кампании)
+	/// </summary>
+	public RepostSourceMode? SourceModeOverride { get; set; }
 
 	/// <summary>
 	///     Счётчик сообщений для RepostEveryNth.

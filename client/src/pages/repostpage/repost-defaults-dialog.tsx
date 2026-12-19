@@ -12,10 +12,27 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import {Form} from "@/components/ui/form";
-import {usePutApiV1RepostSettingsId} from "@/api/endpoints/repost/repost.ts";
-import type {RepostSettingsResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts";
 import {
+    Form,
+    FormControl,
+    FormDescription,
+    FormField,
+    FormItem,
+    FormLabel,
+    FormMessage,
+} from "@/components/ui/form";
+import {Input} from "@/components/ui/input";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
+import {usePutApiV1RepostSettingsId} from "@/api/endpoints/repost/repost.ts";
+import {RepostSourceMode, type RepostSettingsResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts";
+import {
+    REPOST_SOURCE_MODE_LABELS,
     RepostRandomnessFields,
     captionDropCheck,
     captionDropError,
@@ -24,11 +41,33 @@ import {
     repostRandomnessShape,
 } from "@/pages/repostpage/repost-randomness-fields.tsx";
 
-const defaultsSchema = z.object(repostRandomnessShape)
+const defaultsSchema = z.object({
+    name: z.string().max(200, "Максимум 200 символов"),
+    sourceMode: z.nativeEnum(RepostSourceMode),
+    poolIntervalMinMinutes: z.coerce.number().int().min(1, "Минимум 1 минута").max(10080),
+    poolIntervalMaxMinutes: z.coerce.number().int().min(1, "Минимум 1 минута").max(10080),
+    activeHoursStart: z.string().min(4),
+    activeHoursEnd: z.string().min(4),
+    timeZoneId: z.string().min(1, "Укажите часовой пояс IANA").max(100),
+    maxSessionPostsPerDay: z.coerce.number().int().min(1, "Минимум 1").nullable(),
+    ...repostRandomnessShape,
+})
     .refine(delayRangeCheck, delayRangeError)
-    .refine(captionDropCheck, captionDropError);
+    .refine(captionDropCheck, captionDropError)
+    .refine((data) => data.poolIntervalMaxMinutes >= data.poolIntervalMinMinutes, {
+        message: "Максимальная пауза не может быть меньше минимальной",
+        path: ["poolIntervalMaxMinutes"],
+    });
 
 type FormValues = z.infer<typeof defaultsSchema>;
+
+function toTimeInput(value: string): string {
+    return value.slice(0, 5);
+}
+
+function toApiTime(value: string): string {
+    return value.length === 5 ? `${value}:00` : value;
+}
 
 interface RepostDefaultsDialogProps {
     settings: RepostSettingsResponse;
@@ -43,9 +82,19 @@ export function RepostDefaultsDialog({
     onOpenChange,
     onSuccess,
 }: RepostDefaultsDialogProps) {
+    const hasSchedule = settings.scheduleId != null;
+
     const form = useForm<FormValues>({
         resolver: zodResolver(defaultsSchema),
         values: {
+            name: settings.name,
+            sourceMode: settings.sourceMode,
+            poolIntervalMinMinutes: settings.poolIntervalMinMinutes,
+            poolIntervalMaxMinutes: settings.poolIntervalMaxMinutes,
+            activeHoursStart: toTimeInput(settings.activeHoursStart),
+            activeHoursEnd: toTimeInput(settings.activeHoursEnd),
+            timeZoneId: settings.timeZoneId,
+            maxSessionPostsPerDay: settings.maxSessionPostsPerDay ?? null,
             delayMinSeconds: settings.defaultDelayMinSeconds,
             delayMaxSeconds: settings.defaultDelayMaxSeconds,
             repostEveryNth: settings.defaultRepostEveryNth,
@@ -53,21 +102,22 @@ export function RepostDefaultsDialog({
             maxRepostsPerDay: settings.defaultMaxRepostsPerDay,
             dropAuthor: settings.defaultDropAuthor,
             dropMediaCaptions: settings.defaultDropMediaCaptions,
+            removeSignature: settings.defaultRemoveSignature,
+            removeLinks: settings.defaultRemoveLinks,
+            sourceModeOverride: settings.defaultSourceModeOverride ?? null,
         },
     });
 
     const {mutate: updateSettings, isPending} = usePutApiV1RepostSettingsId({
         mutation: {
             onSuccess: () => {
-                toast.success("Общие настройки сохранены", {
-                    description: "Они будут применены ко всем новым каналам",
-                });
+                toast.success("Настройки кампании сохранены");
                 onOpenChange(false);
                 onSuccess();
             },
             onError: (error) => {
                 toast.error("Ошибка сохранения", {
-                    description: error.title || "Не удалось сохранить общие настройки",
+                    description: error.title || "Не удалось сохранить настройки кампании",
                 });
             },
         },
@@ -78,6 +128,15 @@ export function RepostDefaultsDialog({
             id: settings.id,
             data: {
                 isActive: settings.isActive,
+                name: values.name.trim() || null,
+                scheduleId: settings.scheduleId ?? null,
+                sourceMode: hasSchedule ? values.sourceMode : RepostSourceMode.MediaPoolOnly,
+                poolIntervalMinMinutes: values.poolIntervalMinMinutes,
+                poolIntervalMaxMinutes: values.poolIntervalMaxMinutes,
+                activeHoursStart: toApiTime(values.activeHoursStart),
+                activeHoursEnd: toApiTime(values.activeHoursEnd),
+                timeZoneId: values.timeZoneId.trim(),
+                maxSessionPostsPerDay: values.maxSessionPostsPerDay,
                 defaultDelayMinSeconds: values.delayMinSeconds,
                 defaultDelayMaxSeconds: values.delayMaxSeconds,
                 defaultRepostEveryNth: values.repostEveryNth,
@@ -85,6 +144,9 @@ export function RepostDefaultsDialog({
                 defaultMaxRepostsPerDay: values.maxRepostsPerDay,
                 defaultDropAuthor: values.dropAuthor,
                 defaultDropMediaCaptions: values.dropMediaCaptions,
+                defaultRemoveSignature: values.removeSignature,
+                defaultRemoveLinks: values.removeLinks,
+                defaultSourceModeOverride: values.sourceModeOverride ?? undefined,
             },
         });
     }
@@ -98,17 +160,165 @@ export function RepostDefaultsDialog({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="sm:max-w-[520px]">
+            <DialogContent className="sm:max-w-[560px] max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Общие настройки репоста</DialogTitle>
+                    <DialogTitle>Настройки кампании и значения по умолчанию</DialogTitle>
                     <DialogDescription>
-                        Эти настройки копируются на каждый новый добавленный канал.
-                        Уже добавленные каналы не изменяются — их можно настроить индивидуально.
+                        Ритм пула медиа применяется ко всей кампании сразу, а параметры пересылки копируются на новые чаты
                     </DialogDescription>
                 </DialogHeader>
 
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                        <FormField
+                            control={form.control}
+                            name="name"
+                            render={({field}) => (
+                                <FormItem>
+                                    <FormLabel>Название кампании</FormLabel>
+                                    <FormControl>
+                                        <Input {...field} disabled={isPending}/>
+                                    </FormControl>
+                                    <FormMessage/>
+                                </FormItem>
+                            )}
+                        />
+
+                        <FormField
+                            control={form.control}
+                            name="sourceMode"
+                            render={({field}) => (
+                                <FormItem>
+                                    <FormLabel>Режим источника кампании</FormLabel>
+                                    <Select
+                                        value={hasSchedule ? field.value : RepostSourceMode.MediaPoolOnly}
+                                        onValueChange={(value) => field.onChange(value as RepostSourceMode)}
+                                        disabled={isPending || !hasSchedule}
+                                    >
+                                        <FormControl>
+                                            <SelectTrigger>
+                                                <SelectValue/>
+                                            </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            {hasSchedule && (
+                                                <SelectItem value={RepostSourceMode.ScheduleOnly}>
+                                                    {REPOST_SOURCE_MODE_LABELS.ScheduleOnly}
+                                                </SelectItem>
+                                            )}
+                                            <SelectItem value={RepostSourceMode.MediaPoolOnly}>
+                                                {REPOST_SOURCE_MODE_LABELS.MediaPoolOnly}
+                                            </SelectItem>
+                                            {hasSchedule && (
+                                                <SelectItem value={RepostSourceMode.Mixed}>
+                                                    {REPOST_SOURCE_MODE_LABELS.Mixed}
+                                                </SelectItem>
+                                            )}
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage/>
+                                </FormItem>
+                            )}
+                        />
+
+                        <div className="rounded-lg border p-3 space-y-3">
+                            <p className="text-sm font-medium">Ритм раздачи из пула медиа</p>
+                            <div className="grid grid-cols-2 gap-3">
+                                <FormField
+                                    control={form.control}
+                                    name="poolIntervalMinMinutes"
+                                    render={({field}) => (
+                                        <FormItem>
+                                            <FormLabel>Пауза от (мин)</FormLabel>
+                                            <FormControl>
+                                                <Input type="number" min={1} max={10080} {...field} disabled={isPending}/>
+                                            </FormControl>
+                                            <FormMessage/>
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={form.control}
+                                    name="poolIntervalMaxMinutes"
+                                    render={({field}) => (
+                                        <FormItem>
+                                            <FormLabel>Пауза до (мин)</FormLabel>
+                                            <FormControl>
+                                                <Input type="number" min={1} max={10080} {...field} disabled={isPending}/>
+                                            </FormControl>
+                                            <FormMessage/>
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={form.control}
+                                    name="activeHoursStart"
+                                    render={({field}) => (
+                                        <FormItem>
+                                            <FormLabel>Активен с</FormLabel>
+                                            <FormControl>
+                                                <Input type="time" {...field} disabled={isPending}/>
+                                            </FormControl>
+                                            <FormMessage/>
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={form.control}
+                                    name="activeHoursEnd"
+                                    render={({field}) => (
+                                        <FormItem>
+                                            <FormLabel>Активен до</FormLabel>
+                                            <FormControl>
+                                                <Input type="time" {...field} disabled={isPending}/>
+                                            </FormControl>
+                                            <FormMessage/>
+                                        </FormItem>
+                                    )}
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <FormField
+                                    control={form.control}
+                                    name="timeZoneId"
+                                    render={({field}) => (
+                                        <FormItem>
+                                            <FormLabel>Часовой пояс (IANA)</FormLabel>
+                                            <FormControl>
+                                                <Input placeholder="Europe/Moscow" {...field} disabled={isPending}/>
+                                            </FormControl>
+                                            <FormMessage/>
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={form.control}
+                                    name="maxSessionPostsPerDay"
+                                    render={({field}) => (
+                                        <FormItem>
+                                            <FormLabel>Лимит кампании в день</FormLabel>
+                                            <FormControl>
+                                                <Input
+                                                    type="number"
+                                                    min={1}
+                                                    placeholder="Без лимита"
+                                                    value={field.value ?? ""}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        field.onChange(val === "" ? null : Number(val));
+                                                    }}
+                                                    disabled={isPending}
+                                                />
+                                            </FormControl>
+                                            <FormDescription>Общий потолок отправок</FormDescription>
+                                            <FormMessage/>
+                                        </FormItem>
+                                    )}
+                                />
+                            </div>
+                        </div>
+
+                        <p className="text-sm font-medium pt-1">Значения по умолчанию для новых чатов</p>
                         <RepostRandomnessFields form={form} disabled={isPending}/>
 
                         <DialogFooter>

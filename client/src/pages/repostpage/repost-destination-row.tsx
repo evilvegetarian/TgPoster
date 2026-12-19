@@ -9,6 +9,7 @@ import {Switch} from "@/components/ui/switch";
 import {ConfirmActionDialog} from "@/pages/repostpage/confirm-action-dialog.tsx";
 import {DestinationSettingsDialog} from "@/pages/repostpage/destination-settings-dialog.tsx";
 import {destinationTitle} from "@/pages/repostpage/repost-destination-utils.ts";
+import {REPOST_SOURCE_MODE_LABELS} from "@/pages/repostpage/repost-randomness-fields.tsx";
 import {
     useDeleteApiV1RepostDestinationsId,
     usePostApiV1RepostDestinationsIdRefresh,
@@ -136,6 +137,9 @@ export function RepostDestinationRow({destination, onChanged}: RepostDestination
                 maxRepostsPerDay: destination.maxRepostsPerDay,
                 dropAuthor: destination.dropAuthor ?? false,
                 dropMediaCaptions: destination.dropMediaCaptions ?? false,
+                removeSignature: destination.removeSignature ?? false,
+                removeLinks: destination.removeLinks ?? false,
+                sourceModeOverride: destination.sourceModeOverride ?? undefined,
             },
         });
     }
@@ -182,7 +186,21 @@ export function RepostDestinationRow({destination, onChanged}: RepostDestination
                     </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {destination.sourceModeOverride && (
+                        <Badge variant="outline" className="text-xs">
+                            {REPOST_SOURCE_MODE_LABELS[destination.sourceModeOverride]}
+                        </Badge>
+                    )}
+                    {destination.dropAuthor && (
+                        <Badge variant="outline" className="text-xs">От аккаунта</Badge>
+                    )}
+                    {destination.removeSignature && (
+                        <Badge variant="outline" className="text-xs">Без подписи</Badge>
+                    )}
+                    {destination.removeLinks && (
+                        <Badge variant="outline" className="text-xs">Без ссылок</Badge>
+                    )}
                     {typeLabel && (
                         <Badge variant="outline" className="text-xs">
                             {typeLabel}

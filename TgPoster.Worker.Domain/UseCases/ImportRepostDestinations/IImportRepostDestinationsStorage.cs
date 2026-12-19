@@ -23,7 +23,7 @@ public sealed record ImportJobData(
 	Guid JobId,
 	Guid RepostSettingsId,
 	Guid TelegramSessionId,
-	long SourceChannelId,
+	long? SourceChannelId,
 	DateTimeOffset? SessionFloodWaitUntil,
 	bool AutoJoin,
 	RepostImportStatus Status,
@@ -33,7 +33,10 @@ public sealed record ImportJobData(
 	int DefaultSkipProbability,
 	int? DefaultMaxRepostsPerDay,
 	bool DefaultDropAuthor,
-	bool DefaultDropMediaCaptions);
+	bool DefaultDropMediaCaptions,
+	bool DefaultRemoveSignature = false,
+	bool DefaultRemoveLinks = false,
+	RepostSourceMode? DefaultSourceModeOverride = null);
 
 /// <summary>
 ///     Канал задания, ожидающий обработки
@@ -192,6 +195,9 @@ public interface IImportRepostDestinationsStorage
 		int? maxRepostsPerDay,
 		bool dropAuthor,
 		bool dropMediaCaptions,
+		bool removeSignature,
+		bool removeLinks,
+		RepostSourceMode? sourceModeOverride,
 		CancellationToken ct
 	);
 }

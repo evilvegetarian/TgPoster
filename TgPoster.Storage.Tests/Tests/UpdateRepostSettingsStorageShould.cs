@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shared.Enums;
 using Shouldly;
 using TgPoster.Storage.Data;
 using TgPoster.Storage.Data.Entities;
@@ -47,12 +48,23 @@ public sealed class UpdateRepostSettingsStorageShould : IClassFixture<StorageTes
 	{
 		var settings = await new RepostSettingsBuilder(context).CreateAsync();
 
-		await sut.UpdateSettingsAsync(settings.Id, false, 20, 90, 2, 25, 10, true, true, CancellationToken.None);
+		await sut.UpdateSettingsAsync(
+			settings.Id, false, "Обновлённая", settings.ScheduleId, RepostSourceMode.Mixed,
+			20, 60, new TimeOnly(8, 0), new TimeOnly(21, 0), "Europe/Moscow", 15,
+			20, 90, 2, 25, 10, true, true, true, true, RepostSourceMode.MediaPoolOnly, CancellationToken.None);
 
 		var updated = await context.Set<RepostSettings>()
 			.AsNoTracking()
 			.FirstAsync(x => x.Id == settings.Id);
 		updated.IsActive.ShouldBeFalse();
+		updated.Name.ShouldBe("Обновлённая");
+		updated.SourceMode.ShouldBe(RepostSourceMode.Mixed);
+		updated.PoolIntervalMinMinutes.ShouldBe(20);
+		updated.PoolIntervalMaxMinutes.ShouldBe(60);
+		updated.ActiveHoursStart.ShouldBe(new TimeOnly(8, 0));
+		updated.ActiveHoursEnd.ShouldBe(new TimeOnly(21, 0));
+		updated.TimeZoneId.ShouldBe("Europe/Moscow");
+		updated.MaxSessionPostsPerDay.ShouldBe(15);
 		updated.DefaultDelayMinSeconds.ShouldBe(20);
 		updated.DefaultDelayMaxSeconds.ShouldBe(90);
 		updated.DefaultRepostEveryNth.ShouldBe(2);
@@ -60,6 +72,9 @@ public sealed class UpdateRepostSettingsStorageShould : IClassFixture<StorageTes
 		updated.DefaultMaxRepostsPerDay.ShouldBe(10);
 		updated.DefaultDropAuthor.ShouldBeTrue();
 		updated.DefaultDropMediaCaptions.ShouldBeTrue();
+		updated.DefaultRemoveSignature.ShouldBeTrue();
+		updated.DefaultRemoveLinks.ShouldBeTrue();
+		updated.DefaultSourceModeOverride.ShouldBe(RepostSourceMode.MediaPoolOnly);
 	}
 
 	[Fact]
@@ -69,7 +84,10 @@ public sealed class UpdateRepostSettingsStorageShould : IClassFixture<StorageTes
 			.WithDefaultSettings(1, 2, 1, 0, 5)
 			.CreateAsync();
 
-		await sut.UpdateSettingsAsync(settings.Id, true, 1, 2, 1, 0, null, false, false, CancellationToken.None);
+		await sut.UpdateSettingsAsync(
+			settings.Id, true, null, settings.ScheduleId, RepostSourceMode.ScheduleOnly,
+			15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+			1, 2, 1, 0, null, false, false, false, false, null, CancellationToken.None);
 
 		var updated = await context.Set<RepostSettings>()
 			.AsNoTracking()

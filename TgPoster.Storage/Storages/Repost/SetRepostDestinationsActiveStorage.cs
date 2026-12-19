@@ -12,7 +12,7 @@ internal sealed class SetRepostDestinationsActiveStorage(PosterContext context, 
 	public Task<Guid?> GetTelegramSessionIdAsync(Guid settingsId, Guid userId, CancellationToken ct)
 	{
 		return context.Set<RepostSettings>()
-			.Where(x => x.Id == settingsId && x.Schedule.UserId == userId)
+			.Where(x => x.Id == settingsId && x.UserId == userId)
 			.Select(x => (Guid?)x.TelegramSessionId)
 			.FirstOrDefaultAsync(ct);
 	}

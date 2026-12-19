@@ -16,10 +16,10 @@ internal sealed class AddDestinationsFromDiscoverStorage(PosterContext context, 
 	)
 	{
 		return context.Set<RepostSettings>()
-			.Where(x => x.Id == repostSettingsId && x.Schedule.UserId == userId)
+			.Where(x => x.Id == repostSettingsId && x.UserId == userId)
 			.Select(x => new RepostSettingsDefaults(
 				x.TelegramSessionId,
-				x.Schedule.ChannelId,
+				x.Schedule != null ? x.Schedule.ChannelId : null,
 				x.TelegramSession.FloodWaitUntil))
 			.FirstOrDefaultAsync(ct);
 	}

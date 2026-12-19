@@ -1,4 +1,5 @@
 using MediatR;
+using Shared.Enums;
 
 namespace TgPoster.API.Domain.UseCases.Repost.UpdateRepostDestination;
 
@@ -11,4 +12,7 @@ public sealed record UpdateRepostDestinationCommand(
 	int SkipProbability,
 	int? MaxRepostsPerDay,
 	bool DropAuthor,
-	bool DropMediaCaptions) : IRequest;
+	bool DropMediaCaptions,
+	bool RemoveSignature,
+	bool RemoveLinks,
+	RepostSourceMode? SourceModeOverride) : IRequest;

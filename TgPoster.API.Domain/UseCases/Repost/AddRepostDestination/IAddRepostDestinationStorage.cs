@@ -80,6 +80,9 @@ public interface IAddRepostDestinationStorage
 		int? maxRepostsPerDay,
 		bool dropAuthor,
 		bool dropMediaCaptions,
+		bool removeSignature,
+		bool removeLinks,
+		RepostSourceMode? sourceModeOverride,
 		CancellationToken ct
 	);
 

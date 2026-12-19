@@ -32,6 +32,9 @@ internal sealed class UpdateRepostDestinationUseCase(
 			chatStatus = ChatStatus.Active;
 		}
 
+		var removeSignature = request.DropAuthor && !request.DropMediaCaptions && request.RemoveSignature;
+		var removeLinks = request.DropAuthor && !request.DropMediaCaptions && request.RemoveLinks;
+
 		await storage.UpdateDestinationAsync(
 			request.Id,
 			request.IsActive,
@@ -43,6 +46,9 @@ internal sealed class UpdateRepostDestinationUseCase(
 			request.MaxRepostsPerDay,
 			request.DropAuthor,
 			request.DropMediaCaptions,
+			removeSignature,
+			removeLinks,
+			request.SourceModeOverride,
 			ct);
 	}
 

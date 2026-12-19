@@ -14,15 +14,29 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 		var todayUtc = DateTime.UtcNow.Date;
 
 		var settings = await context.Set<RepostSettings>()
-			.Where(x => x.Id == id && x.Schedule.UserId == userId)
+			.Where(x => x.Id == id && x.UserId == userId)
 			.Select(x => new RepostSettingsResponse
 			{
 				Id = x.Id,
+				Name = x.Name ?? (x.Schedule != null ? x.Schedule.Name : "Посев"),
 				ScheduleId = x.ScheduleId,
-				ScheduleName = x.Schedule.Name,
+				ScheduleName = x.Schedule != null ? x.Schedule.Name : null,
+				SourceMode = x.SourceMode,
 				TelegramSessionId = x.TelegramSessionId,
 				TelegramSessionName = x.TelegramSession.Name,
 				IsActive = x.IsActive,
+				PoolIntervalMinMinutes = x.PoolIntervalMinMinutes,
+				PoolIntervalMaxMinutes = x.PoolIntervalMaxMinutes,
+				ActiveHoursStart = x.ActiveHoursStart,
+				ActiveHoursEnd = x.ActiveHoursEnd,
+				TimeZoneId = x.TimeZoneId,
+				MaxSessionPostsPerDay = x.MaxSessionPostsPerDay,
+				SessionPostsToday = context.Set<RepostLog>().Count(l =>
+					l.RepostDestination.RepostSettingsId == x.Id
+					&& l.Status == RepostStatus.Success
+					&& l.RepostedAt != null
+					&& l.RepostedAt.Value >= todayUtc),
+				NextPoolSendAt = x.NextPoolSendAt,
 				DefaultDelayMinSeconds = x.DefaultDelayMinSeconds,
 				DefaultDelayMaxSeconds = x.DefaultDelayMaxSeconds,
 				DefaultRepostEveryNth = x.DefaultRepostEveryNth,
@@ -30,6 +44,9 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 				DefaultMaxRepostsPerDay = x.DefaultMaxRepostsPerDay,
 				DefaultDropAuthor = x.DefaultDropAuthor,
 				DefaultDropMediaCaptions = x.DefaultDropMediaCaptions,
+				DefaultRemoveSignature = x.DefaultRemoveSignature,
+				DefaultRemoveLinks = x.DefaultRemoveLinks,
+				DefaultSourceModeOverride = x.DefaultSourceModeOverride,
 				Created = x.Created!.Value,
 				Destinations = x.Destinations.Select(d => new RepostDestinationDto
 				{
@@ -55,6 +72,9 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 					MaxRepostsPerDay = d.MaxRepostsPerDay,
 					DropAuthor = d.DropAuthor,
 					DropMediaCaptions = d.DropMediaCaptions,
+					RemoveSignature = d.RemoveSignature,
+					RemoveLinks = d.RemoveLinks,
+					SourceModeOverride = d.SourceModeOverride,
 					LastRepostAt = d.RepostLogs
 						.Where(l => l.Status == RepostStatus.Success)
 						.Max(l => l.RepostedAt),
@@ -70,7 +90,27 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 						.Where(b => b.TelegramSessionId == x.TelegramSessionId && b.ChatId == d.ChatId)
 						.Max(b => (DateTimeOffset?)b.DetectedAt)
 				}).ToList(),
-				RemovedDestinations = new List<RepostDestinationDto>()
+				RemovedDestinations = new List<RepostDestinationDto>(),
+				PromoItems = x.PromoItems
+					.OrderByDescending(p => p.Created)
+					.Select(p => new RepostPromoItemDto
+					{
+						Id = p.Id,
+						IsActive = p.IsActive,
+						CaptionVariants = p.CaptionVariants.ToList(),
+						SentCount = p.RepostLogs.Count(l => l.Status == RepostStatus.Success),
+						Created = p.Created!.Value,
+						Files = p.Files
+							.OrderBy(f => f.Order)
+							.Select(f => new RepostPromoFileDto
+							{
+								Id = f.Id,
+								FileType = f.FileType.ToString(),
+								ContentType = f.ContentType,
+								FileName = f.FileName,
+								Order = f.Order
+							}).ToList()
+					}).ToList()
 			})
 			.FirstOrDefaultAsync(ct);
 
@@ -128,6 +168,9 @@ internal sealed class GetRepostSettingsStorage(PosterContext context) : IGetRepo
 				MaxRepostsPerDay = d.MaxRepostsPerDay,
 				DropAuthor = d.DropAuthor,
 				DropMediaCaptions = d.DropMediaCaptions,
+				RemoveSignature = d.RemoveSignature,
+				RemoveLinks = d.RemoveLinks,
+				SourceModeOverride = d.SourceModeOverride,
 				LastRepostAt = d.RepostLogs
 					.Where(l => l.Status == RepostStatus.Success)
 					.Max(l => l.RepostedAt),

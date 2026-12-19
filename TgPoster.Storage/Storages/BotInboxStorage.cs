@@ -88,7 +88,8 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 				x.RemoveMentions,
 				x.RemoveHashtags,
 				x.RemoveMedia,
-				x.StripFormatting))
+				x.StripFormatting,
+				x.ActiveRepostSettingsId))
 			.FirstOrDefaultAsync(ct);
 
 		return settings ?? BotInboxSettingsDto.Default;
@@ -114,6 +115,7 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		}
 
 		entity.ActiveScheduleId = settings.ActiveScheduleId;
+		entity.ActiveRepostSettingsId = settings.ActiveRepostSettingsId;
 		entity.RemoveText = settings.RemoveText;
 		entity.RemoveLinks = settings.RemoveLinks;
 		entity.RemoveMentions = settings.RemoveMentions;
@@ -817,6 +819,263 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 			         || !string.IsNullOrEmpty(s.PromptSetting.PicturePrompt)
 			         || !string.IsNullOrEmpty(s.PromptSetting.VideoPrompt)),
 			ct);
+
+	public Task<List<BotRepostCampaignItem>> GetBotRepostCampaignsAsync(Guid botId, CancellationToken ct)
+	{
+		return context.Set<RepostSettings>()
+			.AsNoTracking()
+			.Where(rs => context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == rs.UserId))
+			.OrderBy(rs => rs.Created)
+			.Select(rs => new BotRepostCampaignItem(
+				rs.Id,
+				rs.Name ?? (rs.Schedule != null ? rs.Schedule.Name : "Посев"),
+				rs.Schedule != null ? rs.Schedule.Name : null,
+				rs.SourceMode,
+				rs.IsActive,
+				rs.Destinations.Count,
+				rs.Destinations.Count(d => d.IsActive),
+				rs.PromoItems.Count,
+				rs.PromoItems.Count(p => p.IsActive)))
+			.ToListAsync(ct);
+	}
+
+	public Task<BotRepostCampaignItem?> GetBotRepostCampaignAsync(
+		Guid botId,
+		Guid repostSettingsId,
+		CancellationToken ct
+	)
+	{
+		return context.Set<RepostSettings>()
+			.AsNoTracking()
+			.Where(rs => rs.Id == repostSettingsId
+			             && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == rs.UserId))
+			.Select(rs => new BotRepostCampaignItem(
+				rs.Id,
+				rs.Name ?? (rs.Schedule != null ? rs.Schedule.Name : "Посев"),
+				rs.Schedule != null ? rs.Schedule.Name : null,
+				rs.SourceMode,
+				rs.IsActive,
+				rs.Destinations.Count,
+				rs.Destinations.Count(d => d.IsActive),
+				rs.PromoItems.Count,
+				rs.PromoItems.Count(p => p.IsActive)))
+			.FirstOrDefaultAsync(ct);
+	}
+
+	public async Task<bool> SetBotRepostCampaignActiveAsync(
+		Guid botId,
+		Guid repostSettingsId,
+		bool isActive,
+		CancellationToken ct
+	)
+	{
+		var settings = await context.Set<RepostSettings>()
+			.FirstOrDefaultAsync(
+				rs => rs.Id == repostSettingsId
+				      && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == rs.UserId),
+				ct);
+
+		if (settings is null)
+		{
+			return false;
+		}
+
+		settings.IsActive = isActive;
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<BotPromoItemPage> GetBotPromoItemsAsync(
+		Guid botId,
+		Guid repostSettingsId,
+		int page,
+		int pageSize,
+		CancellationToken ct
+	)
+	{
+		var query = context.RepostPromoItems
+			.AsNoTracking()
+			.Where(p => p.RepostSettingsId == repostSettingsId
+			            && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == p.RepostSettings.UserId));
+
+		var total = await query.CountAsync(ct);
+		var safePageSize = Math.Max(1, pageSize);
+		var totalPages = Math.Max(1, (total + safePageSize - 1) / safePageSize);
+		var currentPage = Math.Clamp(page, 0, totalPages - 1);
+
+		var items = await query
+			.OrderByDescending(p => p.Created)
+			.Skip(currentPage * safePageSize)
+			.Take(safePageSize)
+			.Select(p => new BotPromoItemDetails(
+				p.Id,
+				p.RepostSettingsId,
+				p.RepostSettings.Name ?? (p.RepostSettings.Schedule != null ? p.RepostSettings.Schedule.Name : "Посев"),
+				p.IsActive,
+				p.CaptionVariants,
+				p.RepostLogs.Count(l => l.Status == RepostStatus.Success),
+				p.Created ?? DateTimeOffset.UtcNow,
+				p.Files
+					.OrderBy(f => f.Order)
+					.Select(f => new BotPromoFileSummary(
+						f.Id,
+						f.S3Key,
+						f.ContentType,
+						f.FileName,
+						f.FileType == FileTypes.Video,
+						f.Order))
+					.ToList()))
+			.ToListAsync(ct);
+
+		return new BotPromoItemPage(items, total, currentPage, safePageSize);
+	}
+
+	public Task<BotPromoItemDetails?> GetBotPromoItemAsync(Guid botId, Guid promoItemId, CancellationToken ct)
+	{
+		return context.RepostPromoItems
+			.AsNoTracking()
+			.Where(p => p.Id == promoItemId
+			            && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == p.RepostSettings.UserId))
+			.Select(p => new BotPromoItemDetails(
+				p.Id,
+				p.RepostSettingsId,
+				p.RepostSettings.Name ?? (p.RepostSettings.Schedule != null ? p.RepostSettings.Schedule.Name : "Посев"),
+				p.IsActive,
+				p.CaptionVariants,
+				p.RepostLogs.Count(l => l.Status == RepostStatus.Success),
+				p.Created ?? DateTimeOffset.UtcNow,
+				p.Files
+					.OrderBy(f => f.Order)
+					.Select(f => new BotPromoFileSummary(
+						f.Id,
+						f.S3Key,
+						f.ContentType,
+						f.FileName,
+						f.FileType == FileTypes.Video,
+						f.Order))
+					.ToList()))
+			.FirstOrDefaultAsync(ct);
+	}
+
+	public async Task<Guid?> CreateBotPromoItemAsync(
+		Guid botId,
+		Guid repostSettingsId,
+		string[] captionVariants,
+		IReadOnlyList<BotSavePromoFileInput> files,
+		CancellationToken ct
+	)
+	{
+		var exists = await context.Set<RepostSettings>()
+			.AnyAsync(
+				rs => rs.Id == repostSettingsId
+				      && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == rs.UserId),
+				ct);
+
+		if (!exists)
+		{
+			return null;
+		}
+
+		var itemId = guidFactory.New();
+		var item = new RepostPromoItem
+		{
+			Id = itemId,
+			RepostSettingsId = repostSettingsId,
+			IsActive = true,
+			CaptionVariants = captionVariants,
+			Files = files
+				.Select(f => new RepostPromoFile
+				{
+					Id = f.Id,
+					RepostPromoItemId = itemId,
+					FileType = f.IsVideo ? FileTypes.Video : FileTypes.Photo,
+					ContentType = f.ContentType,
+					FileName = f.FileName,
+					S3Key = f.S3Key,
+					Order = f.Order
+				})
+				.ToList()
+		};
+
+		await context.RepostPromoItems.AddAsync(item, ct);
+		await context.SaveChangesAsync(ct);
+		return item.Id;
+	}
+
+	public async Task<bool> SetBotPromoItemActiveAsync(Guid botId, Guid promoItemId, bool isActive, CancellationToken ct)
+	{
+		var item = await context.RepostPromoItems
+			.FirstOrDefaultAsync(
+				p => p.Id == promoItemId
+				     && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == p.RepostSettings.UserId),
+				ct);
+
+		if (item is null)
+		{
+			return false;
+		}
+
+		item.IsActive = isActive;
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<bool> AddBotPromoItemCaptionAsync(Guid botId, Guid promoItemId, string caption, CancellationToken ct)
+	{
+		var item = await context.RepostPromoItems
+			.FirstOrDefaultAsync(
+				p => p.Id == promoItemId
+				     && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == p.RepostSettings.UserId),
+				ct);
+
+		if (item is null)
+		{
+			return false;
+		}
+
+		item.CaptionVariants = [..item.CaptionVariants, caption];
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<bool> ClearBotPromoItemCaptionsAsync(Guid botId, Guid promoItemId, CancellationToken ct)
+	{
+		var item = await context.RepostPromoItems
+			.Include(p => p.Files)
+			.FirstOrDefaultAsync(
+				p => p.Id == promoItemId
+				     && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == p.RepostSettings.UserId),
+				ct);
+
+		if (item is null || item.Files.Count == 0)
+		{
+			return false;
+		}
+
+		item.CaptionVariants = [];
+		await context.SaveChangesAsync(ct);
+		return true;
+	}
+
+	public async Task<List<string>?> DeleteBotPromoItemAsync(Guid botId, Guid promoItemId, CancellationToken ct)
+	{
+		var item = await context.RepostPromoItems
+			.Include(p => p.Files)
+			.FirstOrDefaultAsync(
+				p => p.Id == promoItemId
+				     && context.TelegramBots.Any(b => b.Id == botId && b.OwnerId == p.RepostSettings.UserId),
+				ct);
+
+		if (item is null)
+		{
+			return null;
+		}
+
+		var s3Keys = item.Files.Select(f => f.S3Key).ToList();
+		context.RepostPromoItems.Remove(item);
+		await context.SaveChangesAsync(ct);
+		return s3Keys;
+	}
 
 	private List<MessageFile> BuildMessageFiles(Guid messageId, IReadOnlyList<BotInboxMediaItem> media)
 	{

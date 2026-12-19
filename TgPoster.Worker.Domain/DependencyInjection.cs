@@ -32,6 +32,7 @@ using TgPoster.Worker.Domain.UseCases.ParseChannelConsumer;
 using TgPoster.Worker.Domain.UseCases.ParseChannelWorker;
 using TgPoster.Worker.Domain.UseCases.ProcessMessageConsumer;
 using TgPoster.Worker.Domain.UseCases.RepostMessageConsumer;
+using TgPoster.Worker.Domain.UseCases.RepostPool;
 using TgPoster.Worker.Domain.UseCases.ScheduleQueueCheck;
 using TgPoster.Worker.Domain.UseCases.SendCommentConsumer;
 using TgPoster.Worker.Domain.UseCases.SenderMessageWorker;
@@ -83,6 +84,7 @@ public static class DependencyInjection
 		services.AddSingleton<BlueskySessionCache>();
 		services.AddScoped<ISocialPublisher, BlueskyPublisher>();
 		services.AddScoped<CrossPostWorker>();
+		services.AddScoped<RepostPoolWorker>();
 		services.AddScoped<SenderMessageWorker>();
 		services.AddScoped<ParseChannelWorker>();
 		services.AddScoped<ParseChannelUseCase>();
@@ -112,6 +114,7 @@ public static class DependencyInjection
 		services.AddScoped<ScheduleSignatureBotModule>();
 		services.AddScoped<ScheduleReactionsBotModule>();
 		services.AddScoped<QueuePostsBotModule>();
+		services.AddScoped<RepostPoolBotModule>();
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<HomeBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<InboxBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<PostActionsBotModule>());
@@ -121,13 +124,16 @@ public static class DependencyInjection
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleSignatureBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleReactionsBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<QueuePostsBotModule>());
+		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<RepostPoolBotModule>());
 		services.AddScoped<IBotInputHandler, DayTimesInputHandler>();
 		services.AddScoped<IBotInputHandler, JitterInputHandler>();
 		services.AddScoped<IBotInputHandler, TimeZoneInputHandler>();
 		services.AddScoped<IBotInputHandler>(sp => sp.GetRequiredService<ScheduleSignatureBotModule>());
+		services.AddScoped<IBotInputHandler>(sp => sp.GetRequiredService<RepostPoolBotModule>());
 		services.AddScoped<IBotInputHandler, PostTextInputHandler>();
 		services.AddScoped<IBotInputHandler, PostTimeInputHandler>();
 		services.AddScoped<IBotMediaInputHandler, PostMediaInputHandler>();
+		services.AddScoped<IBotMediaInputHandler>(sp => sp.GetRequiredService<RepostPoolBotModule>());
 		services.AddScoped<BotInboxUpdateHandler>();
 		services.AddHostedService<TelegramBotPollingService>();
 
@@ -262,6 +268,11 @@ public static class DependencyInjection
 
 		recurringJobManager.AddOrUpdate<CrossPostWorker>(
 			"cross-post-job",
+			worker => worker.ProcessAsync(),
+			Cron.Minutely());
+
+		recurringJobManager.AddOrUpdate<RepostPoolWorker>(
+			"repost-pool-job",
 			worker => worker.ProcessAsync(),
 			Cron.Minutely());
 

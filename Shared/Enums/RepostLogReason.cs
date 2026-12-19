@@ -68,5 +68,15 @@ public enum RepostLogReason
 	/// <summary>
 	/// В целевом чате нельзя отправлять медиа, направление отключено
 	/// </summary>
-	NoMediaPermission = 12
+	NoMediaPermission = 12,
+
+	/// <summary>
+	/// Достигнут общий дневной лимит отправок кампании/сессии
+	/// </summary>
+	SessionDailyLimit = 13,
+
+	/// <summary>
+	/// После очистки текста/ссылок и без медиа отправлять нечего
+	/// </summary>
+	EmptyAfterFilters = 14
 }

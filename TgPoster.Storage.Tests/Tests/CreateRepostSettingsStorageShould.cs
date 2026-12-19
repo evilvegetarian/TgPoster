@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shared.Enums;
 using Shouldly;
 using TgPoster.Storage.Data;
 using TgPoster.Storage.Data.Entities;
@@ -101,8 +102,11 @@ public sealed class CreateRepostSettingsStorageShould(StorageTestFixture fixture
 		};
 
 		var response = await sut.CreateRepostSettingsAsync(
+			schedule.UserId,
 			schedule.Id,
+			null,
 			session.Id,
+			RepostSourceMode.ScheduleOnly,
 			destinations,
 			CancellationToken.None);
 

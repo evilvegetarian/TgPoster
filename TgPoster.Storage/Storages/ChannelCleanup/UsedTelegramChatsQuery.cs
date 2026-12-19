@@ -25,8 +25,8 @@ internal static class UsedTelegramChatsQuery
 			.ToListAsync(ct);
 
 		var repostSourceChatIds = await context.RepostSettings
-			.Where(x => x.TelegramSessionId == sessionId)
-			.Select(x => x.Schedule.ChannelId)
+			.Where(x => x.TelegramSessionId == sessionId && x.Schedule != null)
+			.Select(x => x.Schedule!.ChannelId)
 			.ToListAsync(ct);
 
 		// Каналы расписаний — собственные каналы владельца, их не трогаем при любой сессии

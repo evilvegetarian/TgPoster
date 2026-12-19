@@ -8,9 +8,14 @@ namespace TgPoster.Storage.Data.Entities;
 public sealed class RepostLog : BaseEntity
 {
 	/// <summary>
-	///     ID сообщения, которое было репостнуто.
+	/// ID сообщения из расписания, которое было репостнуто (null для отправок из пула медиа)
 	/// </summary>
-	public required Guid MessageId { get; set; }
+	public Guid? MessageId { get; set; }
+
+	/// <summary>
+	/// ID креатива из пула медиа, который был отправлен (null для репостов из расписания)
+	/// </summary>
+	public Guid? RepostPromoItemId { get; set; }
 
 	/// <summary>
 	///     Целевой канал, в который был сделан репост.
@@ -45,9 +50,14 @@ public sealed class RepostLog : BaseEntity
 	#region Navigation Properties
 
 	/// <summary>
-	///     Сообщение, которое было репостнуто.
+	/// Сообщение из расписания, которое было репостнуто
 	/// </summary>
-	public Message Message { get; set; } = null!;
+	public Message? Message { get; set; }
+
+	/// <summary>
+	/// Креатив из пула медиа, который был отправлен
+	/// </summary>
+	public RepostPromoItem? RepostPromoItem { get; set; }
 
 	/// <summary>
 	///     Целевой канал репоста.

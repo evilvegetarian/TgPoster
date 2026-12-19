@@ -1,20 +1,30 @@
 using Bogus;
+using Shared.Enums;
 using TgPoster.Storage.Data;
 using TgPoster.Storage.Data.Entities;
 
 namespace TgPoster.Storage.Tests.Builders;
 
-internal sealed class RepostSettingsBuilder(PosterContext context)
+internal sealed class RepostSettingsBuilder
 {
 	private static readonly Faker faker = FakerProvider.Instance;
 
-	private readonly RepostSettings settings = new()
+	private readonly PosterContext context;
+	private readonly RepostSettings settings;
+
+	public RepostSettingsBuilder(PosterContext context)
 	{
-		Id = Guid.NewGuid(),
-		ScheduleId = new ScheduleBuilder(context).Create().Id,
-		TelegramSessionId = new TelegramSessionBuilder(context).Create().Id,
-		IsActive = true
-	};
+		this.context = context;
+		var schedule = new ScheduleBuilder(context).Create();
+		settings = new RepostSettings
+		{
+			Id = Guid.NewGuid(),
+			UserId = schedule.UserId,
+			ScheduleId = schedule.Id,
+			TelegramSessionId = new TelegramSessionBuilder(context).Create().Id,
+			IsActive = true
+		};
+	}
 
 	public RepostSettings Build() => settings;
 
@@ -35,6 +45,15 @@ internal sealed class RepostSettingsBuilder(PosterContext context)
 	public RepostSettingsBuilder WithScheduleId(Guid scheduleId)
 	{
 		settings.ScheduleId = scheduleId;
+		var ownerId = context.Schedules
+			.Where(x => x.Id == scheduleId)
+			.Select(x => x.UserId)
+			.FirstOrDefault();
+		if (ownerId != Guid.Empty)
+		{
+			settings.UserId = ownerId;
+		}
+
 		return this;
 	}
 
@@ -42,6 +61,29 @@ internal sealed class RepostSettingsBuilder(PosterContext context)
 	{
 		settings.ScheduleId = schedule.Id;
 		settings.Schedule = schedule;
+		settings.UserId = schedule.UserId;
+		return this;
+	}
+
+	public RepostSettingsBuilder WithoutSchedule(Guid userId, string name = "Посев")
+	{
+		settings.ScheduleId = null;
+		settings.Schedule = null;
+		settings.UserId = userId;
+		settings.Name = name;
+		settings.SourceMode = RepostSourceMode.MediaPoolOnly;
+		return this;
+	}
+
+	public RepostSettingsBuilder WithUserId(Guid userId)
+	{
+		settings.UserId = userId;
+		return this;
+	}
+
+	public RepostSettingsBuilder WithSourceMode(RepostSourceMode sourceMode)
+	{
+		settings.SourceMode = sourceMode;
 		return this;
 	}
 

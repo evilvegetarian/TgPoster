@@ -65,6 +65,9 @@ export function DestinationSettingsDialog({
             maxRepostsPerDay: destination.maxRepostsPerDay ?? null,
             dropAuthor: destination.dropAuthor ?? false,
             dropMediaCaptions: destination.dropMediaCaptions ?? false,
+            removeSignature: destination.removeSignature ?? false,
+            removeLinks: destination.removeLinks ?? false,
+            sourceModeOverride: destination.sourceModeOverride ?? null,
         },
     });
 
@@ -97,6 +100,9 @@ export function DestinationSettingsDialog({
                 maxRepostsPerDay: values.maxRepostsPerDay,
                 dropAuthor: values.dropAuthor,
                 dropMediaCaptions: values.dropMediaCaptions,
+                removeSignature: values.removeSignature,
+                removeLinks: values.removeLinks,
+                sourceModeOverride: values.sourceModeOverride ?? undefined,
             },
         });
     }
@@ -110,7 +116,7 @@ export function DestinationSettingsDialog({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="sm:max-w-[520px]">
+            <DialogContent className="sm:max-w-[540px] max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Настройки репоста</DialogTitle>
                     <DialogDescription>

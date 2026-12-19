@@ -193,6 +193,9 @@ internal sealed class ImportRepostDestinationsConsumer(
 				job.DefaultMaxRepostsPerDay,
 				job.DefaultDropAuthor,
 				job.DefaultDropMediaCaptions,
+				job.DefaultRemoveSignature,
+				job.DefaultRemoveLinks,
+				job.DefaultSourceModeOverride,
 				ct);
 
 			existingChatIds.Add(info.Id);
@@ -299,11 +302,11 @@ internal sealed class ImportRepostDestinationsConsumer(
 
 	private static AddDestinationOutcome? GetSkipOutcome(
 		long chatId,
-		long sourceChannelId,
+		long? sourceChannelId,
 		HashSet<long> existingChatIds
 	)
 	{
-		if (chatId == sourceChannelId)
+		if (sourceChannelId.HasValue && chatId == sourceChannelId.Value)
 		{
 			return AddDestinationOutcome.SourceChannel;
 		}

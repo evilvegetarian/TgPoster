@@ -12,7 +12,7 @@ internal sealed class UpdateRepostDestinationStorage(PosterContext context, Guid
 	public Task<RepostDestinationInfo?> GetDestinationAsync(Guid id, Guid userId, CancellationToken ct)
 	{
 		return context.Set<RepostDestination>()
-			.Where(x => x.Id == id && x.RepostSettings.Schedule.UserId == userId)
+			.Where(x => x.Id == id && x.RepostSettings.UserId == userId)
 			.Select(x => new RepostDestinationInfo(
 				x.RepostSettings.TelegramSessionId,
 				x.ChatId,
@@ -35,6 +35,9 @@ internal sealed class UpdateRepostDestinationStorage(PosterContext context, Guid
 		int? maxRepostsPerDay,
 		bool dropAuthor,
 		bool dropMediaCaptions,
+		bool removeSignature,
+		bool removeLinks,
+		RepostSourceMode? sourceModeOverride,
 		CancellationToken ct
 	)
 	{
@@ -50,6 +53,9 @@ internal sealed class UpdateRepostDestinationStorage(PosterContext context, Guid
 		destination.MaxRepostsPerDay = maxRepostsPerDay;
 		destination.DropAuthor = dropAuthor;
 		destination.DropMediaCaptions = dropMediaCaptions;
+		destination.RemoveSignature = removeSignature;
+		destination.RemoveLinks = removeLinks;
+		destination.SourceModeOverride = sourceModeOverride;
 
 		await context.SaveChangesAsync(ct);
 	}

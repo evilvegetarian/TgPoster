@@ -42,10 +42,11 @@ public sealed record BotInboxSettingsDto(
 	bool RemoveMentions,
 	bool RemoveHashtags,
 	bool RemoveMedia,
-	bool StripFormatting
+	bool StripFormatting,
+	Guid? ActiveRepostSettingsId = null
 )
 {
-	public static BotInboxSettingsDto Default { get; } = new(null, false, false, false, false, false, false);
+	public static BotInboxSettingsDto Default { get; } = new(null, false, false, false, false, false, false, null);
 
 	public bool HasAnyFilter =>
 		RemoveText
@@ -149,3 +150,51 @@ public sealed record BotPostDetails(
 		or BotPostState.AwaitingApproval
 		or BotPostState.Error;
 }
+
+public sealed record BotRepostCampaignItem(
+	Guid Id,
+	string Name,
+	string? ScheduleName,
+	RepostSourceMode SourceMode,
+	bool IsActive,
+	int DestinationsCount,
+	int ActiveDestinationsCount,
+	int PromoItemsCount,
+	int ActivePromoItemsCount
+);
+
+public sealed record BotPromoFileSummary(
+	Guid Id,
+	string S3Key,
+	string ContentType,
+	string FileName,
+	bool IsVideo,
+	int Order
+);
+
+public sealed record BotPromoItemDetails(
+	Guid Id,
+	Guid RepostSettingsId,
+	string CampaignName,
+	bool IsActive,
+	IReadOnlyList<string> CaptionVariants,
+	int SentCount,
+	DateTimeOffset Created,
+	IReadOnlyList<BotPromoFileSummary> Files
+);
+
+public sealed record BotPromoItemPage(
+	IReadOnlyList<BotPromoItemDetails> Items,
+	int TotalCount,
+	int Page,
+	int PageSize
+);
+
+public sealed record BotSavePromoFileInput(
+	Guid Id,
+	bool IsVideo,
+	string ContentType,
+	string FileName,
+	string S3Key,
+	int Order
+);

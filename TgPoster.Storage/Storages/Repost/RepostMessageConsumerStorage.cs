@@ -11,16 +11,41 @@ internal sealed class RepostMessageConsumerStorage(PosterContext context, GuidFa
 {
 	private const int MaxErrorLength = 2000;
 
-	public Task<RepostDataDto?> GetRepostDataAsync(Guid messageId, Guid repostSettingsId, CancellationToken ct)
+	public async Task<RepostDataDto?> GetRepostDataAsync(Guid messageId, Guid repostSettingsId, CancellationToken ct)
 	{
-		return context.Set<RepostSettings>()
-			.Where(rs => rs.Id == repostSettingsId && rs.IsActive)
+		var todayUtc = DateTime.UtcNow.Date;
+		var data = await context.Set<RepostSettings>()
+			.Where(rs => rs.Id == repostSettingsId && rs.IsActive && rs.Schedule != null)
 			.Select(rs => new RepostDataDto
 			{
-				TelegramMessageId = rs.Schedule.Messages
+				TelegramMessageId = rs.Schedule!.Messages
 					.Where(m => m.Id == messageId)
 					.Select(m => m.TelegramMessageId)
 					.FirstOrDefault(),
+				TelegramMessageIds = rs.Schedule.Messages
+					.Where(m => m.Id == messageId)
+					.Select(m => m.TelegramMessageIds)
+					.FirstOrDefault(),
+				TelegramTextMessageId = rs.Schedule.Messages
+					.Where(m => m.Id == messageId)
+					.Select(m => m.TelegramTextMessageId)
+					.FirstOrDefault(),
+				TextMessage = rs.Schedule.Messages
+					.Where(m => m.Id == messageId)
+					.Select(m => m.TextMessage)
+					.FirstOrDefault(),
+				ScheduleSignature = rs.Schedule.SignatureEnabled ? rs.Schedule.SignatureFooter : null,
+				HasMediaFiles = rs.Schedule.Messages
+					.Where(m => m.Id == messageId)
+					.Select(m => m.MessageFiles.Any(f => f.ParentFileId == null))
+					.FirstOrDefault(),
+				SourceMode = rs.SourceMode,
+				MaxSessionPostsPerDay = rs.MaxSessionPostsPerDay,
+				TodaySessionRepostCount = context.Set<RepostLog>()
+					.Count(l => l.RepostDestination.RepostSettingsId == rs.Id
+					            && l.Status == RepostStatus.Success
+					            && l.RepostedAt != null
+					            && l.RepostedAt.Value >= todayUtc),
 				TelegramSessionId = rs.TelegramSessionId,
 				SourceChannelIdentifier = rs.Schedule.ChannelName,
 				Destinations = rs.Destinations
@@ -36,11 +61,16 @@ internal sealed class RepostMessageConsumerStorage(PosterContext context, GuidFa
 						MaxRepostsPerDay = d.MaxRepostsPerDay,
 						DropAuthor = d.DropAuthor,
 						DropMediaCaptions = d.DropMediaCaptions,
+						RemoveSignature = d.RemoveSignature,
+						RemoveLinks = d.RemoveLinks,
+						SourceModeOverride = d.SourceModeOverride,
 						IsAccountBanned = context.TelegramSessionChatBans
 							.Any(b => b.TelegramSessionId == rs.TelegramSessionId && b.ChatId == d.ChatId)
 					}).ToList()
 			})
 			.FirstOrDefaultAsync(ct);
+
+		return data;
 	}
 
 	public async Task CreateRepostLogsAsync(IReadOnlyCollection<RepostLogEntry> entries, CancellationToken ct)
@@ -54,6 +84,7 @@ internal sealed class RepostMessageConsumerStorage(PosterContext context, GuidFa
 		{
 			Id = guidFactory.New(),
 			MessageId = entry.MessageId,
+			RepostPromoItemId = entry.RepostPromoItemId,
 			RepostDestinationId = entry.RepostDestinationId,
 			TelegramMessageId = entry.TelegramMessageId,
 			Status = entry.Status,
@@ -158,6 +189,18 @@ internal sealed class RepostMessageConsumerStorage(PosterContext context, GuidFa
 
 		return context.Set<RepostLog>()
 			.Where(l => l.RepostDestinationId == destinationId
+			            && l.Status == RepostStatus.Success
+			            && l.RepostedAt != null
+			            && l.RepostedAt.Value >= todayUtc)
+			.CountAsync(ct);
+	}
+
+	public Task<int> GetTodaySessionRepostCountAsync(Guid repostSettingsId, CancellationToken ct)
+	{
+		var todayUtc = DateTime.UtcNow.Date;
+
+		return context.Set<RepostLog>()
+			.Where(l => l.RepostDestination.RepostSettingsId == repostSettingsId
 			            && l.Status == RepostStatus.Success
 			            && l.RepostedAt != null
 			            && l.RepostedAt.Value >= todayUtc)

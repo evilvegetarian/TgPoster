@@ -4,12 +4,14 @@ import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
 import {Card, CardContent, CardHeader, CardTitle, CardDescription} from "@/components/ui/card";
 import {Switch} from "@/components/ui/switch";
-import {Loader2, Plus, ScrollText, Settings, X} from "lucide-react";
+import {Images, Loader2, Plus, ScrollText, Settings, X} from "lucide-react";
 import {toast} from "sonner";
 import {AddDestinationDialog} from "@/pages/repostpage/add-destination-dialog.tsx";
 import {ConfirmActionDialog} from "@/pages/repostpage/confirm-action-dialog.tsx";
 import {RepostDefaultsDialog} from "@/pages/repostpage/repost-defaults-dialog.tsx";
 import {RepostDestinationsList} from "@/pages/repostpage/repost-destinations-list.tsx";
+import {RepostPromoPoolDialog} from "@/pages/repostpage/repost-promo-pool-dialog.tsx";
+import {REPOST_SOURCE_MODE_LABELS} from "@/pages/repostpage/repost-randomness-fields.tsx";
 import {
     useGetApiV1RepostSettingsId,
     useDeleteApiV1RepostSettingsId,
@@ -26,6 +28,7 @@ interface RepostSettingsCardProps {
 export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
     const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
     const [isDefaultsDialogOpen, setIsDefaultsDialogOpen] = useState(false);
+    const [isPromoPoolOpen, setIsPromoPoolOpen] = useState(false);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const queryClient = useQueryClient();
 
@@ -80,6 +83,15 @@ export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
             id: settings.id,
             data: {
                 isActive,
+                name: detailedSettings.name,
+                scheduleId: detailedSettings.scheduleId ?? null,
+                sourceMode: detailedSettings.sourceMode,
+                poolIntervalMinMinutes: detailedSettings.poolIntervalMinMinutes,
+                poolIntervalMaxMinutes: detailedSettings.poolIntervalMaxMinutes,
+                activeHoursStart: detailedSettings.activeHoursStart,
+                activeHoursEnd: detailedSettings.activeHoursEnd,
+                timeZoneId: detailedSettings.timeZoneId,
+                maxSessionPostsPerDay: detailedSettings.maxSessionPostsPerDay ?? null,
                 defaultDelayMinSeconds: detailedSettings.defaultDelayMinSeconds,
                 defaultDelayMaxSeconds: detailedSettings.defaultDelayMaxSeconds,
                 defaultRepostEveryNth: detailedSettings.defaultRepostEveryNth,
@@ -87,6 +99,9 @@ export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
                 defaultMaxRepostsPerDay: detailedSettings.defaultMaxRepostsPerDay,
                 defaultDropAuthor: detailedSettings.defaultDropAuthor,
                 defaultDropMediaCaptions: detailedSettings.defaultDropMediaCaptions,
+                defaultRemoveSignature: detailedSettings.defaultRemoveSignature,
+                defaultRemoveLinks: detailedSettings.defaultRemoveLinks,
+                defaultSourceModeOverride: detailedSettings.defaultSourceModeOverride ?? undefined,
             },
         });
     }
@@ -108,7 +123,12 @@ export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
 
             <CardHeader>
                 <div className="flex items-center justify-between gap-4 pr-8">
-                    <CardTitle className="text-xl">{settings.scheduleName}</CardTitle>
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <CardTitle className="text-xl truncate">{settings.name}</CardTitle>
+                        <Badge variant="outline" className="text-xs shrink-0">
+                            {REPOST_SOURCE_MODE_LABELS[settings.sourceMode]}
+                        </Badge>
+                    </div>
                     <label className="flex items-center gap-2 text-sm text-muted-foreground shrink-0">
                         {settings.isActive ? "Репост включён" : "Репост выключен"}
                         {isUpdatingSettings ? (
@@ -122,8 +142,17 @@ export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
                         )}
                     </label>
                 </div>
-                <CardDescription>
-                    Сессия: {detailedSettings?.telegramSessionName || "Загрузка..."}
+                <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>Сессия: {detailedSettings?.telegramSessionName || "Загрузка..."}</span>
+                    {settings.scheduleName && settings.scheduleName !== settings.name && (
+                        <span>Канал: {settings.scheduleName}</span>
+                    )}
+                    {detailedSettings && (
+                        <span>
+                            Отправок сегодня: {detailedSettings.sessionPostsToday}
+                            {detailedSettings.maxSessionPostsPerDay != null && `/${detailedSettings.maxSessionPostsPerDay}`}
+                        </span>
+                    )}
                 </CardDescription>
             </CardHeader>
 
@@ -146,7 +175,17 @@ export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
                             </Badge>
                         )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsPromoPoolOpen(true)}
+                            className="gap-1"
+                            disabled={!detailedSettings}
+                        >
+                            <Images className="h-3 w-3"/>
+                            Пул медиа ({settings.activePromoItemsCount ?? 0}/{settings.promoItemsCount ?? 0})
+                        </Button>
                         <Link to={`/repost-logs?settingsId=${settings.id}`}>
                             <Button variant="outline" size="sm" className="gap-1">
                                 <ScrollText className="h-3 w-3"/>
@@ -219,13 +258,24 @@ export function RepostSettingsCard({settings}: RepostSettingsCardProps) {
                 />
             )}
 
+            {detailedSettings && (
+                <RepostPromoPoolDialog
+                    settingsId={settings.id}
+                    campaignName={settings.name}
+                    items={detailedSettings.promoItems ?? []}
+                    open={isPromoPoolOpen}
+                    onOpenChange={setIsPromoPoolOpen}
+                    onChanged={handleChanged}
+                />
+            )}
+
             <ConfirmActionDialog
                 open={isDeleteOpen}
                 onOpenChange={setIsDeleteOpen}
                 title="Удалить настройки репоста?"
                 description={
                     <>
-                        Настройки для <strong>{settings.scheduleName}</strong> удалятся вместе со всеми
+                        Кампания <strong>{settings.name}</strong> удалится вместе со всеми
                         целевыми каналами ({settings.destinationsCount}). Это действие нельзя отменить.
                     </>
                 }

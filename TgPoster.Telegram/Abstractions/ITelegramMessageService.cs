@@ -159,6 +159,90 @@ public interface ITelegramMessageService
 	);
 
 	/// <summary>
+	/// Пересылает несколько сообщений (например, альбом) одним вызовом
+	/// </summary>
+	/// <param name="sessionId"></param>
+	/// <param name="from"></param>
+	/// <param name="to"></param>
+	/// <param name="messageIds"></param>
+	/// <param name="dropAuthor"></param>
+	/// <param name="dropMediaCaptions"></param>
+	/// <param name="ct"></param>
+	/// <param name="waitOnFloodWait"></param>
+	/// <returns></returns>
+	Task<TelegramOperationResult<int?>> ForwardMessagesAsync(
+		Guid sessionId,
+		TelegramPeer from,
+		TelegramPeer to,
+		IReadOnlyList<int> messageIds,
+		bool dropAuthor = false,
+		bool dropMediaCaptions = false,
+		CancellationToken ct = default,
+		bool waitOnFloodWait = false
+	);
+
+	/// <summary>
+	/// Загружает медиафайл в Saved Messages сессии для повторной отправки без перезаливки
+	/// </summary>
+	/// <param name="sessionId"></param>
+	/// <param name="fileStream"></param>
+	/// <param name="fileName"></param>
+	/// <param name="contentType"></param>
+	/// <param name="isVideo"></param>
+	/// <param name="ct"></param>
+	/// <param name="waitOnFloodWait"></param>
+	/// <returns></returns>
+	Task<TelegramOperationResult<int?>> CacheMediaInSavedMessagesAsync(
+		Guid sessionId,
+		Stream fileStream,
+		string fileName,
+		string contentType,
+		bool isVideo,
+		CancellationToken ct = default,
+		bool waitOnFloodWait = true
+	);
+
+	/// <summary>
+	/// Отправляет нативный пост с HTML-текстом и/или медиа, предварительно закэшированными в Saved Messages сессии
+	/// </summary>
+	/// <param name="sessionId"></param>
+	/// <param name="to"></param>
+	/// <param name="htmlText"></param>
+	/// <param name="savedMessageIds"></param>
+	/// <param name="ct"></param>
+	/// <param name="waitOnFloodWait"></param>
+	/// <returns></returns>
+	Task<TelegramOperationResult<int?>> SendNativeFromSavedMessagesAsync(
+		Guid sessionId,
+		TelegramPeer to,
+		string? htmlText,
+		IReadOnlyList<int> savedMessageIds,
+		CancellationToken ct = default,
+		bool waitOnFloodWait = false
+	);
+
+	/// <summary>
+	/// Отправляет пост из канала как нативное сообщение от лица аккаунта с новым HTML-текстом и медиа без скачивания байтов
+	/// </summary>
+	/// <param name="sessionId"></param>
+	/// <param name="sourceChannel"></param>
+	/// <param name="to"></param>
+	/// <param name="sourceMediaMessageIds"></param>
+	/// <param name="htmlText"></param>
+	/// <param name="ct"></param>
+	/// <param name="waitOnFloodWait"></param>
+	/// <returns></returns>
+	Task<TelegramOperationResult<int?>> SendChannelPostAsNativeAsync(
+		Guid sessionId,
+		TelegramPeer sourceChannel,
+		TelegramPeer to,
+		IReadOnlyList<int> sourceMediaMessageIds,
+		string? htmlText,
+		CancellationToken ct = default,
+		bool waitOnFloodWait = false
+	);
+
+	/// <summary>
 	///     Пересылает одно сообщение
 	/// </summary>
 	/// <param name="sessionId">Идентификатор Telegram-сессии</param>

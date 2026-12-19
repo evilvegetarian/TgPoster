@@ -272,6 +272,9 @@ public sealed class ImportRepostDestinationsStorageShould(StorageTestFixture fix
 			7,
 			true,
 			true,
+			false,
+			false,
+			null,
 			CancellationToken.None);
 
 		var destination = await context.RepostDestinations.FirstOrDefaultAsync(x => x.Id == destinationId);

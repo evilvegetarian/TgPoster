@@ -115,7 +115,9 @@ public class AddRepostDestinationUseCaseShould
 				It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 				It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<ChatStatus>(), It.IsAny<string?>(),
 				It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
-				It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+				It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(),
+				It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<RepostSourceMode?>(),
+				It.IsAny<CancellationToken>()))
 			.ReturnsAsync(destinationId);
 
 		var command = new AddRepostDestinationCommand(Guid.NewGuid(), "@channel");
@@ -128,7 +130,7 @@ public class AddRepostDestinationUseCaseShould
 			It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 			It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<ChatStatus>(), It.IsAny<string?>(),
 			discoveredId, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
-			It.IsAny<int?>(), false, false, It.IsAny<CancellationToken>()), Times.Once);
+			It.IsAny<int?>(), false, false, false, false, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -144,7 +146,7 @@ public class AddRepostDestinationUseCaseShould
 		storage.Verify(s => s.AddDestinationAsync(
 			It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 			It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<ChatStatus>(), It.IsAny<string?>(),
-			It.IsAny<Guid>(), 15, 120, 3, 40, 7, true, true, It.IsAny<CancellationToken>()), Times.Once);
+			It.IsAny<Guid>(), 15, 120, 3, 40, 7, true, true, false, false, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -238,5 +240,7 @@ public class AddRepostDestinationUseCaseShould
 			It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 			It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<ChatStatus>(), It.IsAny<string?>(),
 			It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
-			It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(),
+			It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<RepostSourceMode?>(),
+			It.IsAny<CancellationToken>()), Times.Never);
 }

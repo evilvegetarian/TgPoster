@@ -65,9 +65,20 @@ public interface IRepostMessageConsumerStorage
 	Task<int> IncrementRepostCounterAsync(Guid destinationId, CancellationToken ct);
 
 	/// <summary>
-	///     Возвращает количество успешных репостов за сегодня для destination.
+	/// Возвращает количество успешных репостов за сегодня для destination
 	/// </summary>
+	/// <param name="destinationId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
 	Task<int> GetTodayRepostCountAsync(Guid destinationId, CancellationToken ct);
+
+	/// <summary>
+	/// Возвращает количество успешных отправок кампании за текущие сутки по UTC
+	/// </summary>
+	/// <param name="repostSettingsId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<int> GetTodaySessionRepostCountAsync(Guid repostSettingsId, CancellationToken ct);
 }
 
 /// <summary>
@@ -76,9 +87,14 @@ public interface IRepostMessageConsumerStorage
 public sealed record RepostLogEntry
 {
 	/// <summary>
-	///     Сообщение, которое репостили
+	/// Сообщение, которое репостили (null для отправок из пула медиа)
 	/// </summary>
-	public required Guid MessageId { get; init; }
+	public Guid? MessageId { get; init; }
+
+	/// <summary>
+	/// Креатив из пула медиа, который отправляли (null для репостов из расписания)
+	/// </summary>
+	public Guid? RepostPromoItemId { get; init; }
 
 	/// <summary>
 	///     Направление репоста, к которому относится запись
@@ -109,6 +125,14 @@ public sealed record RepostLogEntry
 public sealed class RepostDataDto
 {
 	public required int? TelegramMessageId { get; init; }
+	public int[]? TelegramMessageIds { get; init; }
+	public int? TelegramTextMessageId { get; init; }
+	public string? TextMessage { get; init; }
+	public string? ScheduleSignature { get; init; }
+	public bool HasMediaFiles { get; init; }
+	public RepostSourceMode SourceMode { get; init; } = RepostSourceMode.ScheduleOnly;
+	public int? MaxSessionPostsPerDay { get; init; }
+	public int TodaySessionRepostCount { get; init; }
 	public required Guid TelegramSessionId { get; init; }
 	public required string SourceChannelIdentifier { get; init; }
 	public List<RepostDestinationDataDto> Destinations { get; init; } = [];
@@ -125,6 +149,9 @@ public sealed class RepostDestinationDataDto
 	public int? MaxRepostsPerDay { get; init; }
 	public bool DropAuthor { get; init; }
 	public bool DropMediaCaptions { get; init; }
+	public bool RemoveSignature { get; init; }
+	public bool RemoveLinks { get; init; }
+	public RepostSourceMode? SourceModeOverride { get; init; }
 
 	/// <summary>
 	/// У аккаунта сессии зафиксирован бан в этом чате

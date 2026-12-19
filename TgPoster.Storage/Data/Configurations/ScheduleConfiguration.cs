@@ -78,6 +78,7 @@ internal class ScheduleConfiguration : BaseEntityConfiguration<Schedule>
 
 		builder.HasMany(x => x.RepostSettings)
 			.WithOne(x => x.Schedule)
-			.HasForeignKey(x => x.ScheduleId);
+			.HasForeignKey(x => x.ScheduleId)
+			.OnDelete(DeleteBehavior.SetNull);
 	}
 }

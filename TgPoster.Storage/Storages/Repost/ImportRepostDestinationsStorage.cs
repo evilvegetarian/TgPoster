@@ -22,7 +22,7 @@ internal sealed class ImportRepostDestinationsStorage(PosterContext context, Gui
 				x.Id,
 				x.RepostSettingsId,
 				x.RepostSettings.TelegramSessionId,
-				x.RepostSettings.Schedule.ChannelId,
+				x.RepostSettings.Schedule != null ? x.RepostSettings.Schedule.ChannelId : null,
 				x.RepostSettings.TelegramSession.FloodWaitUntil,
 				x.AutoJoin,
 				x.Status,
@@ -32,7 +32,10 @@ internal sealed class ImportRepostDestinationsStorage(PosterContext context, Gui
 				x.RepostSettings.DefaultSkipProbability,
 				x.RepostSettings.DefaultMaxRepostsPerDay,
 				x.RepostSettings.DefaultDropAuthor,
-				x.RepostSettings.DefaultDropMediaCaptions))
+				x.RepostSettings.DefaultDropMediaCaptions,
+				x.RepostSettings.DefaultRemoveSignature,
+				x.RepostSettings.DefaultRemoveLinks,
+				x.RepostSettings.DefaultSourceModeOverride))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -217,6 +220,9 @@ internal sealed class ImportRepostDestinationsStorage(PosterContext context, Gui
 		int? maxRepostsPerDay,
 		bool dropAuthor,
 		bool dropMediaCaptions,
+		bool removeSignature,
+		bool removeLinks,
+		RepostSourceMode? sourceModeOverride,
 		CancellationToken ct
 	)
 	{
@@ -239,7 +245,10 @@ internal sealed class ImportRepostDestinationsStorage(PosterContext context, Gui
 			SkipProbability = skipProbability,
 			MaxRepostsPerDay = maxRepostsPerDay,
 			DropAuthor = dropAuthor,
-			DropMediaCaptions = dropMediaCaptions
+			DropMediaCaptions = dropMediaCaptions,
+			RemoveSignature = removeSignature,
+			RemoveLinks = removeLinks,
+			SourceModeOverride = sourceModeOverride
 		};
 
 		await context.AddAsync(destination, ct);

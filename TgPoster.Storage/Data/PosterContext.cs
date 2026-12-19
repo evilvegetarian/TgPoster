@@ -30,6 +30,9 @@ internal class PosterContext(
 	public DbSet<Proxy> Proxies { get; set; }
 	public DbSet<RepostDestination> RepostDestinations { get; set; }
 	public DbSet<RepostSettings> RepostSettings { get; set; }
+	public DbSet<RepostPromoItem> RepostPromoItems => Set<RepostPromoItem>();
+	public DbSet<RepostPromoFile> RepostPromoFiles => Set<RepostPromoFile>();
+	public DbSet<RepostPromoMediaCache> RepostPromoMediaCaches => Set<RepostPromoMediaCache>();
 	public DbSet<RepostImportJob> RepostImportJobs { get; set; }
 	public DbSet<RepostImportJobItem> RepostImportJobItems { get; set; }
 	public DbSet<ChannelCleanupJob> ChannelCleanupJobs { get; set; }

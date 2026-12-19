@@ -1,8 +1,10 @@
-import {useForm} from "react-hook-form";
+import {useState} from "react";
+import {useForm, useWatch} from "react-hook-form";
 import {zodResolver} from "@hookform/resolvers/zod";
 import {z} from "zod";
 import {Loader2, Plus} from "lucide-react";
 import {toast} from "sonner";
+import {useQueryClient} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
 import {
     Dialog,
@@ -22,6 +24,7 @@ import {
     FormLabel,
     FormMessage,
 } from "@/components/ui/form";
+import {Input} from "@/components/ui/input";
 import {
     Select,
     SelectContent,
@@ -31,16 +34,29 @@ import {
 } from "@/components/ui/select";
 import {
     getGetApiV1RepostSettingsQueryKey,
-    usePostApiV1RepostSettings
+    usePostApiV1RepostSettings,
 } from "@/api/endpoints/repost/repost.ts";
-import { useGetApiV1Schedule} from "@/api/endpoints/schedule/schedule.ts";
+import {RepostSourceMode} from "@/api/endpoints/tgPosterAPI.schemas.ts";
+import {useGetApiV1Schedule} from "@/api/endpoints/schedule/schedule.ts";
 import {useGetApiV1TelegramSession} from "@/api/endpoints/telegram-session/telegram-session.ts";
-import {useState} from "react";
-import {useQueryClient} from "@tanstack/react-query";
+import {REPOST_SOURCE_MODE_LABELS} from "@/pages/repostpage/repost-randomness-fields.tsx";
+
+const NO_SCHEDULE = "__none__";
 
 const createRepostSettingsSchema = z.object({
-    scheduleId: z.string().min(1, "Выберите расписание"),
+    scheduleId: z.string(),
+    name: z.string().max(200, "Максимум 200 символов"),
+    sourceMode: z.nativeEnum(RepostSourceMode),
     telegramSessionId: z.string().min(1, "Выберите Telegram сессию"),
+}).superRefine((data, ctx) => {
+    const hasSchedule = data.scheduleId !== NO_SCHEDULE && data.scheduleId !== "";
+    if (!hasSchedule && data.name.trim().length === 0) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["name"],
+            message: "Укажите название кампании без канала",
+        });
+    }
 });
 
 type FormValues = z.infer<typeof createRepostSettingsSchema>;
@@ -50,10 +66,15 @@ export function CreateRepostSettingsDialog() {
     const form = useForm<FormValues>({
         resolver: zodResolver(createRepostSettingsSchema),
         defaultValues: {
-            scheduleId: "",
+            scheduleId: NO_SCHEDULE,
+            name: "",
+            sourceMode: RepostSourceMode.MediaPoolOnly,
             telegramSessionId: "",
         },
     });
+    const selectedSchedule = useWatch({control: form.control, name: "scheduleId"});
+    const hasSchedule = selectedSchedule !== NO_SCHEDULE && selectedSchedule !== "";
+
     const queryClient = useQueryClient();
     const {data: schedulesData, isLoading: schedulesLoading} = useGetApiV1Schedule();
     const schedules = schedulesData?.items ?? [];
@@ -64,15 +85,15 @@ export function CreateRepostSettingsDialog() {
     const {mutate: createSettings, isPending} = usePostApiV1RepostSettings({
         mutation: {
             onSuccess: () => {
-                toast.success("Настройки репоста созданы", {
-                    description: "Настройки успешно созданы. Теперь можно добавить целевые каналы.",
+                toast.success("Кампания создана", {
+                    description: "Теперь можно добавить чаты и медиа в пул",
                 });
                 form.reset();
                 setOpen(false);
-                void  queryClient.invalidateQueries({queryKey: getGetApiV1RepostSettingsQueryKey()});
+                void queryClient.invalidateQueries({queryKey: getGetApiV1RepostSettingsQueryKey()});
             },
             onError: (error) => {
-                toast.error("Ошибка создания настроек", {
+                toast.error("Ошибка создания кампании", {
                     description: error.title || "Не удалось создать настройки репоста",
                 });
             },
@@ -80,9 +101,16 @@ export function CreateRepostSettingsDialog() {
     });
 
     function onSubmit(values: FormValues) {
+        const scheduleId = values.scheduleId === NO_SCHEDULE || values.scheduleId === ""
+            ? null
+            : values.scheduleId;
+        const sourceMode = scheduleId === null ? RepostSourceMode.MediaPoolOnly : values.sourceMode;
+
         createSettings({
             data: {
-                scheduleId: values.scheduleId,
+                scheduleId,
+                name: values.name.trim() || null,
+                sourceMode,
                 telegramSessionId: values.telegramSessionId,
             },
         });
@@ -92,23 +120,24 @@ export function CreateRepostSettingsDialog() {
         if (!isOpen && !isPending) {
             form.reset();
         }
+        setOpen(isOpen);
     }
 
     const isLoading = schedulesLoading || sessionsLoading;
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogTrigger asChild>
-                <Button  className="gap-2">
+                <Button className="gap-2">
                     <Plus className="h-4 w-4"/>
-                    Создать настройку
+                    Создать кампанию
                 </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-[520px]">
                 <DialogHeader>
-                    <DialogTitle>Создать настройки репоста</DialogTitle>
+                    <DialogTitle>Создать кампанию репоста / посева</DialogTitle>
                     <DialogDescription>
-                        Выберите расписание и Telegram сессию для автоматического репоста сообщений
+                        Можно привязать расписание канала или работать только от собственного пула медиа
                     </DialogDescription>
                 </DialogHeader>
 
@@ -119,40 +148,91 @@ export function CreateRepostSettingsDialog() {
                             name="scheduleId"
                             render={({field}) => (
                                 <FormItem>
-                                    <FormLabel>Расписание *</FormLabel>
+                                    <FormLabel>Канал (расписание)</FormLabel>
                                     <Select
-                                        onValueChange={field.onChange}
-                                        defaultValue={field.value}
+                                        value={field.value}
+                                        onValueChange={(value) => {
+                                            field.onChange(value);
+                                            if (value === NO_SCHEDULE) {
+                                                form.setValue("sourceMode", RepostSourceMode.MediaPoolOnly);
+                                            } else if (form.getValues("sourceMode") === RepostSourceMode.MediaPoolOnly) {
+                                                form.setValue("sourceMode", RepostSourceMode.ScheduleOnly);
+                                            }
+                                        }}
                                         disabled={isLoading || isPending}
                                     >
                                         <FormControl>
                                             <SelectTrigger>
-                                                <SelectValue placeholder={
-                                                    isLoading ? "Загрузка..." : "Выберите расписание"
-                                                }/>
+                                                <SelectValue placeholder={isLoading ? "Загрузка..." : "Выберите расписание"}/>
                                             </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
-                                            {isLoading ? (
-                                                <SelectItem value="loading" disabled>
-                                                    <Loader2 className="h-4 w-4 animate-spin"/>
+                                            <SelectItem value={NO_SCHEDULE}>Без канала — только пул медиа</SelectItem>
+                                            {schedules.map((schedule) => (
+                                                <SelectItem key={schedule.id} value={schedule.id}>
+                                                    {schedule.name}
                                                 </SelectItem>
-                                            ) : schedules.length === 0 ? (
-                                                <SelectItem value="empty" disabled>
-                                                    Нет доступных расписаний
-                                                </SelectItem>
-                                            ) : (
-                                                schedules.map(schedule => (
-                                                    <SelectItem key={schedule.id} value={schedule.id}>
-                                                        {schedule.name}
-                                                    </SelectItem>
-                                                ))
-                                            )}
+                                            ))}
                                         </SelectContent>
                                     </Select>
                                     <FormDescription>
-                                        Расписание, для которого будут созданы настройки репоста
+                                        Необязательно, если рассылаете только отдельные медиа из пула
                                     </FormDescription>
+                                    <FormMessage/>
+                                </FormItem>
+                            )}
+                        />
+
+                        <FormField
+                            control={controlOrForm(form)}
+                            name="name"
+                            render={({field}) => (
+                                <FormItem>
+                                    <FormLabel>{hasSchedule ? "Название кампании" : "Название кампании *"}</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            placeholder={hasSchedule ? "Оставьте пустым, чтобы взять имя канала" : "Например: Посев по городским чатам"}
+                                            {...field}
+                                            disabled={isPending}
+                                        />
+                                    </FormControl>
+                                    <FormMessage/>
+                                </FormItem>
+                            )}
+                        />
+
+                        <FormField
+                            control={form.control}
+                            name="sourceMode"
+                            render={({field}) => (
+                                <FormItem>
+                                    <FormLabel>Источник контента</FormLabel>
+                                    <Select
+                                        value={hasSchedule ? field.value : RepostSourceMode.MediaPoolOnly}
+                                        onValueChange={(value) => field.onChange(value as RepostSourceMode)}
+                                        disabled={isPending || !hasSchedule}
+                                    >
+                                        <FormControl>
+                                            <SelectTrigger>
+                                                <SelectValue/>
+                                            </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            {hasSchedule && (
+                                                <SelectItem value={RepostSourceMode.ScheduleOnly}>
+                                                    {REPOST_SOURCE_MODE_LABELS.ScheduleOnly}
+                                                </SelectItem>
+                                            )}
+                                            <SelectItem value={RepostSourceMode.MediaPoolOnly}>
+                                                {REPOST_SOURCE_MODE_LABELS.MediaPoolOnly}
+                                            </SelectItem>
+                                            {hasSchedule && (
+                                                <SelectItem value={RepostSourceMode.Mixed}>
+                                                    {REPOST_SOURCE_MODE_LABELS.Mixed}
+                                                </SelectItem>
+                                            )}
+                                        </SelectContent>
+                                    </Select>
                                     <FormMessage/>
                                 </FormItem>
                             )}
@@ -165,28 +245,22 @@ export function CreateRepostSettingsDialog() {
                                 <FormItem>
                                     <FormLabel>Telegram сессия *</FormLabel>
                                     <Select
+                                        value={field.value}
                                         onValueChange={field.onChange}
-                                        defaultValue={field.value}
                                         disabled={isLoading || isPending}
                                     >
                                         <FormControl>
                                             <SelectTrigger>
-                                                <SelectValue placeholder={
-                                                    isLoading ? "Загрузка..." : "Выберите сессию"
-                                                }/>
+                                                <SelectValue placeholder={isLoading ? "Загрузка..." : "Выберите сессию"}/>
                                             </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
-                                            {isLoading ? (
-                                                <SelectItem value="loading" disabled>
-                                                    <Loader2 className="h-4 w-4 animate-spin"/>
-                                                </SelectItem>
-                                            ) : sessions.length === 0 ? (
+                                            {sessions.length === 0 ? (
                                                 <SelectItem value="empty" disabled>
                                                     Нет активных сессий
                                                 </SelectItem>
                                             ) : (
-                                                sessions.map(session => (
+                                                sessions.map((session) => (
                                                     <SelectItem key={session.id} value={session.id!}>
                                                         {session.name || session.phoneNumber || session.id}
                                                     </SelectItem>
@@ -195,7 +269,7 @@ export function CreateRepostSettingsDialog() {
                                         </SelectContent>
                                     </Select>
                                     <FormDescription>
-                                        Telegram сессия для выполнения репостов
+                                        Аккаунт Telegram, через который будут отправляться сообщения
                                     </FormDescription>
                                     <FormMessage/>
                                 </FormItem>
@@ -227,4 +301,8 @@ export function CreateRepostSettingsDialog() {
             </DialogContent>
         </Dialog>
     );
+}
+
+function controlOrForm(form: ReturnType<typeof useForm<FormValues>>) {
+    return form.control;
 }

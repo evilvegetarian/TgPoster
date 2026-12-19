@@ -70,11 +70,11 @@ public class RepostMessageConsumerShould
 
 		await ConsumeAsync();
 
-		tgMessages.Verify(x => x.ForwardMessageAsync(
+		tgMessages.Verify(x => x.ForwardMessagesAsync(
 			sessionId,
 			It.IsAny<TelegramPeer>(),
 			It.IsAny<TelegramPeer>(),
-			SourceTelegramMessageId,
+			It.Is<IReadOnlyList<int>>(ids => ids.Count == 1 && ids[0] == SourceTelegramMessageId),
 			true,
 			true,
 			It.IsAny<CancellationToken>(),
@@ -88,11 +88,11 @@ public class RepostMessageConsumerShould
 
 		await ConsumeAsync();
 
-		tgMessages.Verify(x => x.ForwardMessageAsync(
+		tgMessages.Verify(x => x.ForwardMessagesAsync(
 			sessionId,
 			It.IsAny<TelegramPeer>(),
 			It.IsAny<TelegramPeer>(),
-			SourceTelegramMessageId,
+			It.Is<IReadOnlyList<int>>(ids => ids.Count == 1 && ids[0] == SourceTelegramMessageId),
 			true,
 			false,
 			It.IsAny<CancellationToken>(),
@@ -106,11 +106,11 @@ public class RepostMessageConsumerShould
 
 		await ConsumeAsync();
 
-		tgMessages.Verify(x => x.ForwardMessageAsync(
+		tgMessages.Verify(x => x.ForwardMessagesAsync(
 			sessionId,
 			It.IsAny<TelegramPeer>(),
 			It.IsAny<TelegramPeer>(),
-			SourceTelegramMessageId,
+			It.Is<IReadOnlyList<int>>(ids => ids.Count == 1 && ids[0] == SourceTelegramMessageId),
 			false,
 			false,
 			It.IsAny<CancellationToken>(),
@@ -380,6 +380,110 @@ public class RepostMessageConsumerShould
 		loggedEntries.ShouldBeEmpty();
 	}
 
+	[Fact]
+	public async Task SkipDestination_WhenEffectiveModeIsMediaPoolOnly()
+	{
+		SetupRepostData(sourceMode: RepostSourceMode.MediaPoolOnly, sourceModeOverride: null);
+
+		await ConsumeAsync();
+
+		VerifyNotForwarded();
+		loggedEntries.ShouldBeEmpty();
+	}
+
+	[Fact]
+	public async Task SendToDestination_WhenCampaignIsMediaPoolOnlyButDestinationOverrideIsMixed()
+	{
+		SetupRepostData(sourceMode: RepostSourceMode.MediaPoolOnly, sourceModeOverride: RepostSourceMode.Mixed);
+
+		await ConsumeAsync();
+
+		var entry = loggedEntries.ShouldHaveSingleItem();
+		entry.Status.ShouldBe(RepostStatus.Success);
+		tgMessages.Verify(x => x.ForwardMessagesAsync(
+			sessionId,
+			It.IsAny<TelegramPeer>(),
+			It.IsAny<TelegramPeer>(),
+			It.IsAny<IReadOnlyList<int>>(),
+			false,
+			false,
+			It.IsAny<CancellationToken>(),
+			It.IsAny<bool>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task SkipWithSessionDailyLimit_WhenTodaySessionCountReachedMax()
+	{
+		SetupRepostData(maxSessionPostsPerDay: 5, todaySessionRepostCount: 5);
+
+		await ConsumeAsync();
+
+		var entry = loggedEntries.ShouldHaveSingleItem();
+		entry.Status.ShouldBe(RepostStatus.Skipped);
+		entry.Reason.ShouldBe(RepostLogReason.SessionDailyLimit);
+		VerifyNotForwarded();
+	}
+
+	[Fact]
+	public async Task SendNativelyWithoutSignatureAndLinks_WhenDropAuthorAndCleanFlagsEnabled()
+	{
+		SetupRepostData(
+			dropAuthor: true,
+			removeSignature: true,
+			removeLinks: true,
+			textMessage: "Привет https://t.me/spam @user",
+			scheduleSignature: "\nПодпись канала");
+		tgMessages.Setup(x => x.SendChannelPostAsNativeAsync(
+				sessionId,
+				It.IsAny<TelegramPeer>(),
+				It.IsAny<TelegramPeer>(),
+				It.IsAny<IReadOnlyList<int>>(),
+				It.IsAny<string?>(),
+				It.IsAny<CancellationToken>(),
+				It.IsAny<bool>()))
+			.ReturnsAsync(TelegramOperationResult<int?>.Success(1001));
+
+		await ConsumeAsync();
+
+		VerifyNotForwarded();
+		tgMessages.Verify(x => x.SendChannelPostAsNativeAsync(
+			sessionId,
+			It.IsAny<TelegramPeer>(),
+			It.IsAny<TelegramPeer>(),
+			It.Is<IReadOnlyList<int>>(ids => ids.Count == 0),
+			"Привет",
+			It.IsAny<CancellationToken>(),
+			It.IsAny<bool>()), Times.Once);
+		loggedEntries.ShouldHaveSingleItem().Status.ShouldBe(RepostStatus.Success);
+	}
+
+	[Fact]
+	public async Task SkipWithEmptyAfterFilters_WhenTextOnlyPostBecomesEmptyAfterCleaning()
+	{
+		SetupRepostData(
+			dropAuthor: true,
+			removeSignature: true,
+			removeLinks: true,
+			textMessage: "https://t.me/onlylink",
+			scheduleSignature: "\nПодпись",
+			hasMediaFiles: false);
+
+		await ConsumeAsync();
+
+		var entry = loggedEntries.ShouldHaveSingleItem();
+		entry.Status.ShouldBe(RepostStatus.Skipped);
+		entry.Reason.ShouldBe(RepostLogReason.EmptyAfterFilters);
+		VerifyNotForwarded();
+		tgMessages.Verify(x => x.SendChannelPostAsNativeAsync(
+			It.IsAny<Guid>(),
+			It.IsAny<TelegramPeer>(),
+			It.IsAny<TelegramPeer>(),
+			It.IsAny<IReadOnlyList<int>>(),
+			It.IsAny<string?>(),
+			It.IsAny<CancellationToken>(),
+			It.IsAny<bool>()), Times.Never);
+	}
+
 	private Task ConsumeAsync()
 	{
 		var context = new Mock<ConsumeContext<RepostMessageCommand>>();
@@ -404,7 +508,16 @@ public class RepostMessageConsumerShould
 		int? maxRepostsPerDay = null,
 		bool isAccountBanned = false,
 		bool dropAuthor = false,
-		bool dropMediaCaptions = false
+		bool dropMediaCaptions = false,
+		bool removeSignature = false,
+		bool removeLinks = false,
+		RepostSourceMode sourceMode = RepostSourceMode.ScheduleOnly,
+		RepostSourceMode? sourceModeOverride = null,
+		int? maxSessionPostsPerDay = null,
+		int todaySessionRepostCount = 0,
+		string? textMessage = null,
+		string? scheduleSignature = null,
+		bool hasMediaFiles = false
 	) =>
 		storage.Setup(s => s.GetRepostDataAsync(messageId, settingsId, It.IsAny<CancellationToken>()))
 			.ReturnsAsync(new RepostDataDto
@@ -412,6 +525,12 @@ public class RepostMessageConsumerShould
 				TelegramMessageId = telegramMessageId,
 				TelegramSessionId = sessionId,
 				SourceChannelIdentifier = SourceChannel,
+				SourceMode = sourceMode,
+				MaxSessionPostsPerDay = maxSessionPostsPerDay,
+				TodaySessionRepostCount = todaySessionRepostCount,
+				TextMessage = textMessage,
+				ScheduleSignature = scheduleSignature,
+				HasMediaFiles = hasMediaFiles,
 				Destinations =
 				[
 					new RepostDestinationDataDto
@@ -422,6 +541,9 @@ public class RepostMessageConsumerShould
 						MaxRepostsPerDay = maxRepostsPerDay,
 						DropAuthor = dropAuthor,
 						DropMediaCaptions = dropMediaCaptions,
+						RemoveSignature = removeSignature,
+						RemoveLinks = removeLinks,
+						SourceModeOverride = sourceModeOverride,
 						IsAccountBanned = isAccountBanned
 					}
 				]
@@ -444,14 +566,14 @@ public class RepostMessageConsumerShould
 			.ReturnsAsync(result);
 
 	private void SetupForward(TelegramOperationResult<int?> result) =>
-		tgMessages.Setup(x => x.ForwardMessageAsync(
-				sessionId, It.IsAny<TelegramPeer>(), It.IsAny<TelegramPeer>(), It.IsAny<int>(),
+		tgMessages.Setup(x => x.ForwardMessagesAsync(
+				sessionId, It.IsAny<TelegramPeer>(), It.IsAny<TelegramPeer>(), It.IsAny<IReadOnlyList<int>>(),
 				It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
 			.ReturnsAsync(result);
 
 	private void VerifyNotForwarded() =>
-		tgMessages.Verify(x => x.ForwardMessageAsync(
-			It.IsAny<Guid>(), It.IsAny<TelegramPeer>(), It.IsAny<TelegramPeer>(), It.IsAny<int>(),
+		tgMessages.Verify(x => x.ForwardMessagesAsync(
+			It.IsAny<Guid>(), It.IsAny<TelegramPeer>(), It.IsAny<TelegramPeer>(), It.IsAny<IReadOnlyList<int>>(),
 			It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
 
 	private static TelegramChatInfo ChatInfo(long id, bool isAccountRestricted = false) => new()

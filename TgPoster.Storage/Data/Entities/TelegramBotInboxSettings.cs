@@ -8,9 +8,14 @@ public sealed class TelegramBotInboxSettings : BaseEntity
 	public required Guid TelegramBotId { get; set; }
 
 	/// <summary>
-	///     Активное расписание по умолчанию для мгновенного добавления постов
+	/// Активное расписание по умолчанию для мгновенного добавления постов
 	/// </summary>
 	public Guid? ActiveScheduleId { get; set; }
+
+	/// <summary>
+	/// Активная кампания репоста/посева для мгновенного добавления медиа в пул
+	/// </summary>
+	public Guid? ActiveRepostSettingsId { get; set; }
 
 	/// <summary>
 	///     Удалять весь текст сообщения
@@ -50,9 +55,14 @@ public sealed class TelegramBotInboxSettings : BaseEntity
 	public TelegramBot TelegramBot { get; set; } = null!;
 
 	/// <summary>
-	///     Выбранное активное расписание
+	/// Выбранное активное расписание
 	/// </summary>
 	public Schedule? ActiveSchedule { get; set; }
+
+	/// <summary>
+	/// Выбранная активная кампания репоста/посева
+	/// </summary>
+	public RepostSettings? ActiveRepostSettings { get; set; }
 
 	#endregion
 }

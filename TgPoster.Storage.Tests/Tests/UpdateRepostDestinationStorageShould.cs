@@ -29,7 +29,7 @@ public sealed class UpdateRepostDestinationStorageShould : IClassFixture<Storage
 			.CreateAsync();
 		var settings = await context.RepostSettings
 			.Where(x => x.Id == destination.RepostSettingsId)
-			.Select(x => new { x.TelegramSessionId, x.Schedule.UserId })
+			.Select(x => new { x.TelegramSessionId, x.UserId })
 			.FirstAsync();
 
 		var result = await sut.GetDestinationAsync(destination.Id, settings.UserId, CancellationToken.None);
@@ -68,7 +68,7 @@ public sealed class UpdateRepostDestinationStorageShould : IClassFixture<Storage
 			.CreateAsync();
 
 		await sut.UpdateDestinationAsync(destination.Id, false, ChatStatus.Active, 0, 0, 1, 0, null, true, true,
-			CancellationToken.None);
+			true, true, RepostSourceMode.MediaPoolOnly, CancellationToken.None);
 
 		var updatedDestination = await context.RepostDestinations
 			.FirstOrDefaultAsync(x => x.Id == destination.Id);
@@ -77,6 +77,9 @@ public sealed class UpdateRepostDestinationStorageShould : IClassFixture<Storage
 		updatedDestination.IsActive.ShouldBeFalse();
 		updatedDestination.DropAuthor.ShouldBeTrue();
 		updatedDestination.DropMediaCaptions.ShouldBeTrue();
+		updatedDestination.RemoveSignature.ShouldBeTrue();
+		updatedDestination.RemoveLinks.ShouldBeTrue();
+		updatedDestination.SourceModeOverride.ShouldBe(RepostSourceMode.MediaPoolOnly);
 	}
 
 	[Fact]
@@ -88,7 +91,7 @@ public sealed class UpdateRepostDestinationStorageShould : IClassFixture<Storage
 			.CreateAsync();
 
 		await sut.UpdateDestinationAsync(destination.Id, true, ChatStatus.Active, 0, 0, 1, 0, null, false, false,
-			CancellationToken.None);
+			false, false, null, CancellationToken.None);
 
 		var updatedDestination = await context.RepostDestinations
 			.AsNoTracking()
@@ -108,7 +111,7 @@ public sealed class UpdateRepostDestinationStorageShould : IClassFixture<Storage
 			.CreateAsync();
 		var settings = await context.RepostSettings
 			.Where(x => x.Id == destination.RepostSettingsId)
-			.Select(x => new { x.TelegramSessionId, x.Schedule.UserId })
+			.Select(x => new { x.TelegramSessionId, x.UserId })
 			.FirstAsync();
 		await new TelegramSessionChatBanBuilder(context)
 			.WithTelegramSessionId(settings.TelegramSessionId)

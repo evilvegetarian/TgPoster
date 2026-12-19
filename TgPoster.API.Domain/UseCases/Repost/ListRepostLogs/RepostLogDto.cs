@@ -28,24 +28,29 @@ public sealed record RepostLogDto
 	public required string ScheduleName { get; init; }
 
 	/// <summary>
-	///     Канал-источник, из которого делался репост.
+	/// Канал-источник, из которого делался репост (null для отправок из пула медиа)
 	/// </summary>
-	public required string SourceChannelName { get; init; }
+	public string? SourceChannelName { get; init; }
 
 	/// <summary>
-	///     Id репостнутого сообщения.
+	/// Id репостнутого сообщения (null для отправок из пула медиа)
 	/// </summary>
-	public required Guid MessageId { get; init; }
+	public Guid? MessageId { get; init; }
 
 	/// <summary>
-	///     Начало текста сообщения для быстрого опознания поста.
+	/// Id креатива из пула медиа (null для репостов из расписания)
+	/// </summary>
+	public Guid? PromoItemId { get; init; }
+
+	/// <summary>
+	/// Начало текста сообщения или варианта подписи для быстрого опознания поста
 	/// </summary>
 	public string? MessagePreview { get; init; }
 
 	/// <summary>
-	///     Время публикации сообщения в канале-источнике.
+	/// Время публикации сообщения в канале-источнике (null для отправок из пула медиа)
 	/// </summary>
-	public required DateTimeOffset MessageTimePosting { get; init; }
+	public DateTimeOffset? MessageTimePosting { get; init; }
 
 	/// <summary>
 	///     Id целевого канала в системе.

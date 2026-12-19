@@ -14,8 +14,23 @@ public interface IUpdateRepostDestinationStorage
 	Task<RepostDestinationInfo?> GetDestinationAsync(Guid id, Guid userId, CancellationToken ct);
 
 	/// <summary>
-	///     Обновляет настройки целевого канала.
+	/// Обновляет настройки целевого канала
 	/// </summary>
+	/// <param name="id"></param>
+	/// <param name="isActive"></param>
+	/// <param name="chatStatus"></param>
+	/// <param name="delayMinSeconds"></param>
+	/// <param name="delayMaxSeconds"></param>
+	/// <param name="repostEveryNth"></param>
+	/// <param name="skipProbability"></param>
+	/// <param name="maxRepostsPerDay"></param>
+	/// <param name="dropAuthor"></param>
+	/// <param name="dropMediaCaptions"></param>
+	/// <param name="removeSignature"></param>
+	/// <param name="removeLinks"></param>
+	/// <param name="sourceModeOverride"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
 	Task UpdateDestinationAsync(
 		Guid id,
 		bool isActive,
@@ -27,6 +42,9 @@ public interface IUpdateRepostDestinationStorage
 		int? maxRepostsPerDay,
 		bool dropAuthor,
 		bool dropMediaCaptions,
+		bool removeSignature,
+		bool removeLinks,
+		RepostSourceMode? sourceModeOverride,
 		CancellationToken ct
 	);
 

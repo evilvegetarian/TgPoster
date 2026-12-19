@@ -67,18 +67,28 @@ internal sealed class HomeBotModule(
 	{
 		var now = timeProvider.GetUtcNow();
 		var schedules = await storage.GetAllBotSchedulesAsync(bot.BotId, ct);
+		var campaigns = await storage.GetBotRepostCampaignsAsync(bot.BotId, ct);
 		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
 		var stats = await storage.GetBotQueueStatsAsync(bot.BotId, now, ct);
 
 		var activeTarget = settings.ActiveScheduleId is { } activeId
 			? schedules.FirstOrDefault(s => s.Id == activeId && s.IsActive)
 			: null;
+		var activePool = settings.ActiveRepostSettingsId is { } poolId
+			? campaigns.FirstOrDefault(c => c.Id == poolId)
+			: null;
 
 		var sb = new StringBuilder();
 		sb.Append("🏠 <b>").Append(BotUiClient.Html(bot.Name)).AppendLine("</b>");
 		sb.AppendLine();
 
-		if (activeTarget is not null)
+		if (activePool is not null)
+		{
+			sb.Append("📥 Приём постов: 📣 пул <b>")
+				.Append(BotUiClient.Html(activePool.Name))
+				.AppendLine("</b>");
+		}
+		else if (activeTarget is not null)
 		{
 			sb.Append("📥 Приём постов: <b>")
 				.Append(BotUiClient.Html(activeTarget.Name))
@@ -170,6 +180,9 @@ internal sealed class HomeBotModule(
 		[
 			[
 				InlineKeyboardButton.WithCallbackData($"📢 Каналы ({schedules.Count})", BotNavigation.ChannelsList()),
+				InlineKeyboardButton.WithCallbackData($"📣 Посев ({campaigns.Count})", BotNavigation.RepostPoolList())
+			],
+			[
 				InlineKeyboardButton.WithCallbackData("📥 Приём", BotNavigation.InboxOpen)
 			]
 		];

@@ -260,15 +260,16 @@ internal class SenderMessageStorage(PosterContext context) : ISenderMessageStora
 		return context.Messages
 			.Where(m => m.Id == messageId)
 			.SelectMany(m => m.Schedule.RepostSettings
-				.Where(rs => rs.IsActive)
+				.Where(rs => rs.IsActive && rs.ScheduleId != null)
 				.Select(rs => new RepostSettingsDto
 				{
 					Id = rs.Id,
-					ScheduleId = rs.ScheduleId,
+					ScheduleId = rs.ScheduleId!.Value,
 					TelegramSessionId = rs.TelegramSessionId,
 					Destinations = rs.Destinations
-						.Where(d => d.IsActive)
-						.Where(x=>x.ChatStatus ==ChatStatus.Active)
+						.Where(d => d.IsActive
+						            && d.ChatStatus == ChatStatus.Active
+						            && (d.SourceModeOverride ?? rs.SourceMode) != RepostSourceMode.MediaPoolOnly)
 						.Select(d => new RepostDestinationDto
 						{
 							Id = d.Id,

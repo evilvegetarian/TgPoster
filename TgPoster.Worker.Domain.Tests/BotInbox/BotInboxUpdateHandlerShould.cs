@@ -1,9 +1,11 @@
+using Amazon.S3;
 using Hangfire;
 using Hangfire.Common;
 using Hangfire.States;
 using Microsoft.Extensions.Logging.Abstractions;
 using MassTransit;
 using Moq;
+using RepostSourceMode = Shared.Enums.RepostSourceMode;
 using Shared.Services;
 using Shouldly;
 using Telegram.Bot;
@@ -12,6 +14,7 @@ using Telegram.Bot.Requests.Abstractions;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
+using TgPoster.Worker.Domain.ConfigModels;
 using TgPoster.Worker.Domain.UseCases.BotInbox;
 using TgPoster.Worker.Domain.UseCases.BotInbox.Modules;
 using TgPoster.Worker.Domain.UseCases.BotInbox.Ui;
@@ -79,6 +82,8 @@ public sealed class BotInboxUpdateHandlerShould
 				.ToList());
 		storage.Setup(s => s.GetAllBotSchedulesAsync(botId, It.IsAny<CancellationToken>()))
 			.ReturnsAsync(() => [.. allSchedules]);
+		storage.Setup(s => s.GetBotRepostCampaignsAsync(botId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync([]);
 		storage.Setup(s => s.GetActiveScheduleAsync(botId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
 			.ReturnsAsync((Guid _, Guid id, CancellationToken _) => allSchedules
 				.Where(x => x.Id == id && x.IsActive)
@@ -131,8 +136,16 @@ public sealed class BotInboxUpdateHandlerShould
 
 		var ui = new BotUiClient(NullLogger<BotUiClient>.Instance);
 		var homeModule = new HomeBotModule(storage.Object, ui, fakeTime);
+		var repostPoolModule = new RepostPoolBotModule(
+			storage.Object,
+			stateStore,
+			ui,
+			new Mock<IAmazonS3>().Object,
+			new S3Options { AccessKey = "test", SecretKey = "test", ServiceUrl = "http://127.0.0.1:9000", BucketName = "test" },
+			NullLogger<RepostPoolBotModule>.Instance);
 		var inboxModule = new InboxBotModule(
 			storage.Object, timePostingService, pendingStore, ui, fakeTime, new Mock<IPublishEndpoint>().Object,
+			repostPoolModule,
 			NullLogger<InboxBotModule>.Instance);
 		var postActionsModule = new PostActionsBotModule(
 			storage.Object, pendingStore, inboxModule, jobs.Object, ui, fakeTime);
@@ -147,15 +160,17 @@ public sealed class BotInboxUpdateHandlerShould
 			ui,
 			homeModule,
 			channelModule,
+			repostPoolModule,
 			inboxModule,
-			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule],
+			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule, repostPoolModule],
 			[
 				new DayTimesInputHandler(gridModule),
 				new JitterInputHandler(gridModule),
 				new TimeZoneInputHandler(gridModule),
-				signatureModule
+				signatureModule,
+				repostPoolModule
 			],
-			[]);
+			[repostPoolModule]);
 	}
 
 	[Fact]
@@ -220,6 +235,7 @@ public sealed class BotInboxUpdateHandlerShould
 			.ShouldBe([
 				BotNavigation.HomeButtonText,
 				BotNavigation.ChannelsButtonText,
+				BotNavigation.RepostPoolButtonText,
 				BotNavigation.InboxButtonText
 			]);
 
@@ -677,6 +693,50 @@ public sealed class BotInboxUpdateHandlerShould
 		msg.Text.ShouldContain("Bot &lt;Test&gt; &amp; Co");
 		msg.Text.ShouldContain("Канал &lt;1&gt; &amp; 2");
 		msg.Text.ShouldContain("@ch&lt;x&gt;");
+	}
+
+	[Fact]
+	public async Task SaveIncomingPostToRepostPool_WhenActiveRepostCampaignSelected()
+	{
+		var campaignId = Guid.NewGuid();
+		var createdPromoId = Guid.NewGuid();
+		currentSettings = BotInboxSettingsDto.Default with { ActiveRepostSettingsId = campaignId };
+
+		var campaign = new BotRepostCampaignItem(
+			campaignId,
+			"Посев в чатах",
+			null,
+			RepostSourceMode.MediaPoolOnly,
+			true,
+			3,
+			3,
+			1,
+			1);
+		storage.Setup(s => s.GetBotRepostCampaignsAsync(botId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync([campaign]);
+		storage.Setup(s => s.GetBotRepostCampaignAsync(botId, campaignId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(campaign);
+		storage.Setup(s => s.CreateBotPromoItemAsync(
+				botId,
+				campaignId,
+				It.Is<string[]>(c => c.Length == 1 && c[0] == "Креатив для пула"),
+				It.Is<IReadOnlyList<BotSavePromoFileInput>>(f => f.Count == 0),
+				It.IsAny<CancellationToken>()))
+			.ReturnsAsync(createdPromoId);
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Креатив для пула", 95),
+			CancellationToken.None);
+
+		storage.Verify(s => s.CreateMessageAsync(
+			It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+		storage.Verify(s => s.CreateBotPromoItemAsync(
+			botId,
+			campaignId,
+			It.Is<string[]>(c => c.Length == 1 && c[0] == "Креатив для пула"),
+			It.Is<IReadOnlyList<BotSavePromoFileInput>>(f => f.Count == 0),
+			It.IsAny<CancellationToken>()), Times.Once);
+		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("Посев в чатах");
 	}
 
 	private void SetupExecuteInLock()

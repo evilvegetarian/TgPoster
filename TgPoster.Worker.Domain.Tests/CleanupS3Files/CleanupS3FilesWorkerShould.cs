@@ -108,6 +108,17 @@ public sealed class CleanupS3FilesWorkerShould
 			It.IsAny<CancellationToken>()), Times.Once);
 	}
 
+	[Fact]
+	public async Task KeepRepostMediaPoolObjects_EvenWhenOlderThanMaxAge()
+	{
+		SetupObjects(new S3Object { Key = "repost-media/promo-1", LastModified = DateTime.UtcNow.AddDays(-30) });
+
+		await sut.CleanupAsync();
+
+		s3.Verify(x => x.DeleteObjectsAsync(It.IsAny<DeleteObjectsRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+		storage.VerifyNoOtherCalls();
+	}
+
 	private void SetupObjects(params S3Object[] objects) =>
 		s3.Setup(x => x.ListObjectsV2Async(It.IsAny<ListObjectsV2Request>(), It.IsAny<CancellationToken>()))
 			.ReturnsAsync(new ListObjectsV2Response { S3Objects = [..objects] });

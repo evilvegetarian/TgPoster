@@ -42,15 +42,27 @@ internal sealed class RepostLogsStorage(PosterContext context) : IListRepostLogs
 				Id = l.Id,
 				CreatedAt = l.Created!.Value,
 				RepostSettingsId = l.RepostDestination.RepostSettingsId,
-				ScheduleName = l.RepostDestination.RepostSettings.Schedule.Name,
-				SourceChannelName = l.RepostDestination.RepostSettings.Schedule.ChannelName,
+				ScheduleName = l.RepostDestination.RepostSettings.Name
+				               ?? (l.RepostDestination.RepostSettings.Schedule != null
+					               ? l.RepostDestination.RepostSettings.Schedule.Name
+					               : "Посев"),
+				SourceChannelName = l.RepostDestination.RepostSettings.Schedule != null
+					? l.RepostDestination.RepostSettings.Schedule.ChannelName
+					: null,
 				MessageId = l.MessageId,
-				MessagePreview = l.Message.TextMessage == null
-					? null
-					: l.Message.TextMessage.Length > PreviewLength
-						? l.Message.TextMessage.Substring(0, PreviewLength)
-						: l.Message.TextMessage,
-				MessageTimePosting = l.Message.TimePosting,
+				PromoItemId = l.RepostPromoItemId,
+				MessagePreview = l.Message != null
+					? l.Message.TextMessage == null
+						? null
+						: l.Message.TextMessage.Length > PreviewLength
+							? l.Message.TextMessage.Substring(0, PreviewLength)
+							: l.Message.TextMessage
+					: l.RepostPromoItem != null && l.RepostPromoItem.CaptionVariants.Length > 0
+						? l.RepostPromoItem.CaptionVariants[0].Length > PreviewLength
+							? l.RepostPromoItem.CaptionVariants[0].Substring(0, PreviewLength)
+							: l.RepostPromoItem.CaptionVariants[0]
+						: null,
+				MessageTimePosting = l.Message != null ? l.Message.TimePosting : null,
 				DestinationId = l.RepostDestinationId,
 				DestinationChatId = l.RepostDestination.ChatId,
 				DestinationTitle = l.RepostDestination.Title,
@@ -126,7 +138,7 @@ internal sealed class RepostLogsStorage(PosterContext context) : IListRepostLogs
 	)
 	{
 		return context.Set<RepostLog>()
-			.Where(l => l.RepostDestination.RepostSettings.Schedule.UserId == userId)
+			.Where(l => l.RepostDestination.RepostSettings.UserId == userId)
 			.Where(l => repostSettingsId == null || l.RepostDestination.RepostSettingsId == repostSettingsId)
 			.Where(l => destinationId == null || l.RepostDestinationId == destinationId)
 			.Where(l => messageId == null || l.MessageId == messageId)

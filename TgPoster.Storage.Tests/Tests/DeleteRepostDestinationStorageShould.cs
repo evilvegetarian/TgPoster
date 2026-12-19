@@ -24,7 +24,7 @@ public sealed class DeleteRepostDestinationStorageShould : IClassFixture<Storage
 		var destination = await new RepostDestinationBuilder(context).CreateAsync();
 		var ownerId = await context.RepostSettings
 			.Where(x => x.Id == destination.RepostSettingsId)
-			.Select(x => x.Schedule.UserId)
+			.Select(x => x.UserId)
 			.FirstAsync();
 
 		var result = await sut.DestinationExistsAsync(destination.Id, ownerId, CancellationToken.None);

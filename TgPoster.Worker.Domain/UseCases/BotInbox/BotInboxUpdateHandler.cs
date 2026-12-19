@@ -13,6 +13,7 @@ internal sealed class BotInboxUpdateHandler(
 	BotUiClient ui,
 	HomeBotModule homeModule,
 	ChannelBotModule channelModule,
+	RepostPoolBotModule repostPoolModule,
 	InboxBotModule inboxModule,
 	IEnumerable<IBotCallbackModule> callbackModules,
 	IEnumerable<IBotInputHandler> inputHandlers,
@@ -171,6 +172,9 @@ internal sealed class BotInboxUpdateHandler(
 			case MenuAction.Channels:
 				await channelModule.SendChannelsEntryAsync(botClient, bot, chatId, ct);
 				return;
+			case MenuAction.RepostPool:
+				await repostPoolModule.SendCampaignsAsync(botClient, bot, chatId, ct);
+				return;
 			case MenuAction.Inbox:
 				await inboxModule.SendInboxAsync(botClient, bot, chatId, ct);
 				return;
@@ -316,6 +320,12 @@ internal sealed class BotInboxUpdateHandler(
 			return true;
 		}
 
+		if (trimmed == BotNavigation.RepostPoolButtonText)
+		{
+			action = MenuAction.RepostPool;
+			return true;
+		}
+
 		if (trimmed == BotNavigation.InboxButtonText)
 		{
 			action = MenuAction.Inbox;
@@ -343,6 +353,10 @@ internal sealed class BotInboxUpdateHandler(
 			case "/manage":
 				action = MenuAction.Channels;
 				return true;
+			case "/pool":
+			case "/repost":
+				action = MenuAction.RepostPool;
+				return true;
 			case "/inbox":
 				action = MenuAction.Inbox;
 				return true;
@@ -365,6 +379,7 @@ internal sealed class BotInboxUpdateHandler(
 		Start,
 		Home,
 		Channels,
+		RepostPool,
 		Inbox,
 		ScheduleTarget,
 		Filters,

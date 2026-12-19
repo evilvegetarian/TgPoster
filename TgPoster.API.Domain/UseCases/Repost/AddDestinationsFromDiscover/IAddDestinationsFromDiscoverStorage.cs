@@ -10,7 +10,7 @@ namespace TgPoster.API.Domain.UseCases.Repost.AddDestinationsFromDiscover;
 /// <param name="SessionFloodWaitUntil">До какого момента Telegram ограничил сессию (null — ограничений нет)</param>
 public sealed record RepostSettingsDefaults(
 	Guid TelegramSessionId,
-	long SourceChannelId,
+	long? SourceChannelId,
 	DateTimeOffset? SessionFloodWaitUntil);
 
 /// <summary>

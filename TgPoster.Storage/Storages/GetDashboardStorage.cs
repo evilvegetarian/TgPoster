@@ -154,7 +154,7 @@ internal sealed class GetDashboardStorage(PosterContext context) : IGetDashboard
 	{
 		var counts = await context.Set<RepostLog>()
 			.Where(x => x.Created >= since
-			            && x.RepostDestination.RepostSettings.Schedule.UserId == userId)
+			            && x.RepostDestination.RepostSettings.UserId == userId)
 			.GroupBy(x => x.Status)
 			.Select(g => new { Status = g.Key, Count = g.Count() })
 			.ToListAsync(ct);
@@ -179,7 +179,7 @@ internal sealed class GetDashboardStorage(PosterContext context) : IGetDashboard
 			            && x.Status == RepostStatus.Failed
 			            && x.Error != null
 			            && x.Error != ""
-			            && x.RepostDestination.RepostSettings.Schedule.UserId == userId)
+			            && x.RepostDestination.RepostSettings.UserId == userId)
 			.GroupBy(x => x.Error)
 			.Select(g => new { g.Key, Count = g.Count() })
 			.OrderByDescending(x => x.Count)

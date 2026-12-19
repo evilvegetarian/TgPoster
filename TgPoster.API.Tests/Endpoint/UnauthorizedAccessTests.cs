@@ -75,15 +75,20 @@ public sealed class UnauthorizedAccessTests(AuthorizationTestFixture fixture) : 
 	[InlineData(Routes.CommentRepost.Delete, "DELETE")]
 	[InlineData(Routes.Repost.UpdateSettings, "PUT")]
 	[InlineData(Routes.Repost.DeleteSettings, "DELETE")]
+	[InlineData(Routes.Repost.CreatePromoItem, "POST")]
+	[InlineData(Routes.Repost.UpdatePromoItem, "PUT")]
+	[InlineData(Routes.Repost.DeletePromoItem, "DELETE")]
+	[InlineData(Routes.Repost.GetPromoFile, "GET")]
 	[InlineData(Routes.YouTubeAccount.Delete, "DELETE")]
 	public async Task ProtectedEndpoints_ShouldReturnUnauthorized(string url, string method)
 	{
-		foreach (var parameter in new[] { "id", "scheduleId", "sessionId", "jobId", "fileId" })
+		foreach (var parameter in new[] { "id", "scheduleId", "settingsId", "sessionId", "jobId", "fileId" })
 			url = url.Replace("{" + parameter + ":guid}", "11111111-1111-1111-1111-111111111111");
 		using var request = new HttpRequestMessage(new HttpMethod(method), url);
 		if (method is "POST" or "PUT" or "PATCH" or "DELETE")
 			request.Content = (method == "PUT" && url.StartsWith(Routes.Message.Root + "/"))
 			                  || url == Routes.Message.PreviewAiContent
+			                  || (method == "POST" && url.EndsWith("/promo-items"))
 				? new MultipartFormDataContent() : JsonContent.Create(new { });
 
 		var response = await client.SendAsync(request);

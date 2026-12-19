@@ -134,9 +134,12 @@ internal sealed class AddDestinationsFromDiscoverUseCase(
 	)
 	{
 		var sourceChannelId = settings.SourceChannelId;
+		IReadOnlyCollection<long> excluded = sourceChannelId.HasValue
+			? [..existingChatIds, sourceChannelId.Value]
+			: existingChatIds;
 		var candidates = await storage.GetCandidatesByFilterAsync(
 			filter,
-			[..existingChatIds, sourceChannelId],
+			excluded,
 			settings.TelegramSessionId,
 			MaxChannelsPerFilterRequest,
 			ct);
@@ -153,7 +156,7 @@ internal sealed class AddDestinationsFromDiscoverUseCase(
 
 	private static ImportJobItemDto BuildItem(
 		DiscoverCandidate candidate,
-		long sourceChannelId,
+		long? sourceChannelId,
 		HashSet<long> existingChatIds
 	)
 	{
@@ -193,7 +196,7 @@ internal sealed class AddDestinationsFromDiscoverUseCase(
 
 	private static AddDestinationOutcome? GetSkipOutcome(
 		long? chatId,
-		long sourceChannelId,
+		long? sourceChannelId,
 		HashSet<long> existingChatIds
 	)
 	{
@@ -202,7 +205,7 @@ internal sealed class AddDestinationsFromDiscoverUseCase(
 			return null;
 		}
 
-		if (chatId == sourceChannelId)
+		if (sourceChannelId.HasValue && chatId == sourceChannelId.Value)
 		{
 			return AddDestinationOutcome.SourceChannel;
 		}

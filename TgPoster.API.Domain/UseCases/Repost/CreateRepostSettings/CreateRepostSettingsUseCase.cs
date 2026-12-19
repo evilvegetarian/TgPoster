@@ -1,5 +1,6 @@
 using MediatR;
 using Security.IdentityServices;
+using Shared.Enums;
 using TgPoster.Exceptions.BadRequest;
 using TgPoster.Exceptions.NotFound;
 using TgPoster.Telegram.Abstractions;
@@ -15,10 +16,23 @@ internal sealed class CreateRepostSettingsUseCase(
 	public async Task<CreateRepostSettingsResponse> Handle(CreateRepostSettingsCommand request, CancellationToken ct)
 	{
 		var userId = identity.Current.UserId;
+		var name = string.IsNullOrWhiteSpace(request.Name) ? null : request.Name.Trim();
 
-		if (!await storage.ScheduleExistsAsync(request.ScheduleId, userId, ct))
+		if (request.ScheduleId is null)
 		{
-			throw new ScheduleNotFoundException(request.ScheduleId);
+			if (name is null)
+			{
+				throw new InvalidRepostSettingsException("Для кампании без расписания необходимо указать название");
+			}
+
+			if (request.SourceMode != RepostSourceMode.MediaPoolOnly)
+			{
+				throw new InvalidRepostSettingsException("Для кампании без расписания доступен только режим MediaPoolOnly");
+			}
+		}
+		else if (!await storage.ScheduleExistsAsync(request.ScheduleId.Value, userId, ct))
+		{
+			throw new ScheduleNotFoundException(request.ScheduleId.Value);
 		}
 
 		if (!await storage.TelegramSessionExistsAndActiveAsync(request.TelegramSessionId, userId, ct))
@@ -45,8 +59,11 @@ internal sealed class CreateRepostSettingsUseCase(
 		}
 
 		var settingsId = await storage.CreateRepostSettingsAsync(
+			userId,
 			request.ScheduleId,
+			name,
 			request.TelegramSessionId,
+			request.SourceMode,
 			chats,
 			ct);
 

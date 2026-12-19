@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shared.Enums;
 using TgPoster.API.Domain.UseCases.Repost.CreateRepostSettings;
 using TgPoster.Storage.Data;
 using TgPoster.Storage.Data.Entities;
@@ -20,8 +21,11 @@ internal sealed class CreateRepostSettingsStorage(PosterContext context, GuidFac
 	}
 
 	public async Task<Guid> CreateRepostSettingsAsync(
-		Guid scheduleId,
+		Guid userId,
+		Guid? scheduleId,
+		string? name,
 		Guid telegramSessionId,
+		RepostSourceMode sourceMode,
 		List<long> destinations,
 		CancellationToken ct
 	)
@@ -30,7 +34,10 @@ internal sealed class CreateRepostSettingsStorage(PosterContext context, GuidFac
 		var settings = new RepostSettings
 		{
 			Id = settingsId,
+			UserId = userId,
 			ScheduleId = scheduleId,
+			Name = name,
+			SourceMode = sourceMode,
 			TelegramSessionId = telegramSessionId,
 			IsActive = true
 		};
@@ -51,7 +58,10 @@ internal sealed class CreateRepostSettingsStorage(PosterContext context, GuidFac
 			SkipProbability = settings.DefaultSkipProbability,
 			MaxRepostsPerDay = settings.DefaultMaxRepostsPerDay,
 			DropAuthor = settings.DefaultDropAuthor,
-			DropMediaCaptions = settings.DefaultDropMediaCaptions
+			DropMediaCaptions = settings.DefaultDropMediaCaptions,
+			RemoveSignature = settings.DefaultRemoveSignature,
+			RemoveLinks = settings.DefaultRemoveLinks,
+			SourceModeOverride = settings.DefaultSourceModeOverride
 		}).ToList();
 
 		await context.AddRangeAsync(destinationEntities, ct);

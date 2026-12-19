@@ -1,7 +1,10 @@
 using Moq;
 using Moq.Language.Flow;
 using Security.IdentityServices;
+using Shared.Enums;
 using Shouldly;
+using TgPoster.API.Domain.ConfigModels;
+using TgPoster.API.Domain.Services;
 using TgPoster.API.Domain.UseCases.Repost.GetRepostSettings;
 using TgPoster.Exceptions.NotFound;
 
@@ -26,7 +29,10 @@ public class GetRepostSettingsUseCaseShould
 		getAsyncSetup = storage.Setup(s =>
 			s.GetAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()));
 
-		sut = new GetRepostSettingsUseCase(storage.Object, identityProvider.Object);
+		sut = new GetRepostSettingsUseCase(
+			storage.Object,
+			identityProvider.Object,
+			new FileAccessTokenService(new TelegramOptions { SecretKey = "test-secret-key" }, TimeProvider.System));
 	}
 
 	[Fact]
@@ -36,11 +42,19 @@ public class GetRepostSettingsUseCaseShould
 		var expectedResponse = new RepostSettingsResponse
 		{
 			Id = settingsId,
+			Name = "Test Schedule",
 			ScheduleId = Guid.NewGuid(),
 			ScheduleName = "Test Schedule",
+			SourceMode = RepostSourceMode.ScheduleOnly,
 			TelegramSessionId = Guid.NewGuid(),
 			TelegramSessionName = "Test Session",
 			IsActive = true,
+			PoolIntervalMinMinutes = 15,
+			PoolIntervalMaxMinutes = 45,
+			ActiveHoursStart = new TimeOnly(9, 0),
+			ActiveHoursEnd = new TimeOnly(22, 0),
+			TimeZoneId = "UTC",
+			SessionPostsToday = 0,
 			DefaultDelayMinSeconds = 0,
 			DefaultDelayMaxSeconds = 0,
 			DefaultRepostEveryNth = 1,
@@ -48,9 +62,12 @@ public class GetRepostSettingsUseCaseShould
 			DefaultMaxRepostsPerDay = null,
 			DefaultDropAuthor = false,
 			DefaultDropMediaCaptions = false,
+			DefaultRemoveSignature = false,
+			DefaultRemoveLinks = false,
 			Created = DateTimeOffset.UtcNow,
 			Destinations = [],
-			RemovedDestinations = []
+			RemovedDestinations = [],
+			PromoItems = []
 		};
 		getAsyncSetup.ReturnsAsync(expectedResponse);
 
@@ -84,11 +101,19 @@ public class GetRepostSettingsUseCaseShould
 		var expectedResponse = new RepostSettingsResponse
 		{
 			Id = settingsId,
+			Name = "Test",
 			ScheduleId = Guid.NewGuid(),
 			ScheduleName = "Test",
+			SourceMode = RepostSourceMode.ScheduleOnly,
 			TelegramSessionId = Guid.NewGuid(),
 			TelegramSessionName = null,
 			IsActive = true,
+			PoolIntervalMinMinutes = 15,
+			PoolIntervalMaxMinutes = 45,
+			ActiveHoursStart = new TimeOnly(9, 0),
+			ActiveHoursEnd = new TimeOnly(22, 0),
+			TimeZoneId = "UTC",
+			SessionPostsToday = 0,
 			DefaultDelayMinSeconds = 0,
 			DefaultDelayMaxSeconds = 0,
 			DefaultRepostEveryNth = 1,
@@ -96,9 +121,12 @@ public class GetRepostSettingsUseCaseShould
 			DefaultMaxRepostsPerDay = null,
 			DefaultDropAuthor = false,
 			DefaultDropMediaCaptions = false,
+			DefaultRemoveSignature = false,
+			DefaultRemoveLinks = false,
 			Created = DateTimeOffset.UtcNow,
 			Destinations = [],
-			RemovedDestinations = []
+			RemovedDestinations = [],
+			PromoItems = []
 		};
 		getAsyncSetup.ReturnsAsync(expectedResponse);
 
@@ -134,11 +162,19 @@ public class GetRepostSettingsUseCaseShould
 		var expectedResponse = new RepostSettingsResponse
 		{
 			Id = settingsId,
+			Name = "Test",
 			ScheduleId = Guid.NewGuid(),
 			ScheduleName = "Test",
+			SourceMode = RepostSourceMode.ScheduleOnly,
 			TelegramSessionId = Guid.NewGuid(),
 			TelegramSessionName = "Session",
 			IsActive = true,
+			PoolIntervalMinMinutes = 15,
+			PoolIntervalMaxMinutes = 45,
+			ActiveHoursStart = new TimeOnly(9, 0),
+			ActiveHoursEnd = new TimeOnly(22, 0),
+			TimeZoneId = "UTC",
+			SessionPostsToday = 0,
 			DefaultDelayMinSeconds = 0,
 			DefaultDelayMaxSeconds = 0,
 			DefaultRepostEveryNth = 1,
@@ -146,9 +182,12 @@ public class GetRepostSettingsUseCaseShould
 			DefaultMaxRepostsPerDay = null,
 			DefaultDropAuthor = false,
 			DefaultDropMediaCaptions = false,
+			DefaultRemoveSignature = false,
+			DefaultRemoveLinks = false,
 			Created = DateTimeOffset.UtcNow,
 			Destinations = destinations,
-			RemovedDestinations = []
+			RemovedDestinations = [],
+			PromoItems = []
 		};
 		getAsyncSetup.ReturnsAsync(expectedResponse);
 

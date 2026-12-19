@@ -1,3 +1,4 @@
+using Amazon.S3;
 using Hangfire;
 using Hangfire.Common;
 using Hangfire.States;
@@ -13,6 +14,7 @@ using Telegram.Bot.Requests.Abstractions;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
+using TgPoster.Worker.Domain.ConfigModels;
 using TgPoster.Worker.Domain.UseCases.BotInbox;
 using TgPoster.Worker.Domain.UseCases.BotInbox.Modules;
 using TgPoster.Worker.Domain.UseCases.BotInbox.Ui;
@@ -79,8 +81,16 @@ public sealed class QueuePostsBotModuleShould
 
 		var ui = new BotUiClient(NullLogger<BotUiClient>.Instance);
 		var homeModule = new HomeBotModule(storage.Object, ui, fakeTime);
+		var repostPoolModule = new RepostPoolBotModule(
+			storage.Object,
+			stateStore,
+			ui,
+			new Mock<IAmazonS3>().Object,
+			new S3Options { AccessKey = "test", SecretKey = "test", ServiceUrl = "http://127.0.0.1:9000", BucketName = "test" },
+			NullLogger<RepostPoolBotModule>.Instance);
 		var inboxModule = new InboxBotModule(
 			storage.Object, timePostingService, pendingStore, ui, fakeTime, new Mock<IPublishEndpoint>().Object,
+			repostPoolModule,
 			NullLogger<InboxBotModule>.Instance);
 		var postActionsModule = new PostActionsBotModule(
 			storage.Object, pendingStore, inboxModule, jobs.Object, ui, fakeTime);
@@ -98,6 +108,7 @@ public sealed class QueuePostsBotModuleShould
 			ui,
 			homeModule,
 			channelModule,
+			repostPoolModule,
 			inboxModule,
 			[
 				homeModule,
@@ -108,7 +119,8 @@ public sealed class QueuePostsBotModuleShould
 				queueModule,
 				signatureModule,
 				reactionsModule,
-				postsModule
+				postsModule,
+				repostPoolModule
 			],
 			[
 				new DayTimesInputHandler(gridModule),
@@ -116,10 +128,12 @@ public sealed class QueuePostsBotModuleShould
 				new TimeZoneInputHandler(gridModule),
 				signatureModule,
 				new PostTextInputHandler(postsModule),
-				new PostTimeInputHandler(postsModule)
+				new PostTimeInputHandler(postsModule),
+				repostPoolModule
 			],
 			[
-				new PostMediaInputHandler(postsModule)
+				new PostMediaInputHandler(postsModule),
+				repostPoolModule
 			]);
 	}
 

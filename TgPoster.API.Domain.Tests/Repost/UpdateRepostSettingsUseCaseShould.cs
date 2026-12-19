@@ -1,8 +1,10 @@
 using Moq;
 using Moq.Language.Flow;
 using Security.IdentityServices;
+using Shared.Enums;
 using Shouldly;
 using TgPoster.API.Domain.UseCases.Repost.UpdateRepostSettings;
+using TgPoster.Exceptions.BadRequest;
 using TgPoster.Exceptions.NotFound;
 
 namespace TgPoster.API.Domain.Tests.Repost;
@@ -32,14 +34,23 @@ public class UpdateRepostSettingsUseCaseShould
 	public async Task UpdateSettings_WhenExistsAndBelongsToUser()
 	{
 		var id = Guid.NewGuid();
+		var scheduleId = Guid.NewGuid();
 		existsSetup.ReturnsAsync(true);
+		storage.Setup(s => s.ScheduleExistsAsync(scheduleId, userId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(true);
 
 		await sut.Handle(
-			new UpdateRepostSettingsCommand(id, false, 10, 60, 2, 30, 5, true, true),
+			new UpdateRepostSettingsCommand(
+				id, false, "Кампания", scheduleId, RepostSourceMode.Mixed,
+				20, 60, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", 15,
+				10, 60, 2, 30, 5, true, false, true, true, RepostSourceMode.MediaPoolOnly),
 			CancellationToken.None);
 
 		storage.Verify(s => s.UpdateSettingsAsync(
-				id, false, 10, 60, 2, 30, 5, true, true, It.IsAny<CancellationToken>()),
+				id, false, "Кампания", scheduleId, RepostSourceMode.Mixed,
+				20, 60, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", 15,
+				10, 60, 2, 30, 5, true, false, true, true, RepostSourceMode.MediaPoolOnly,
+				It.IsAny<CancellationToken>()),
 			Times.Once);
 	}
 
@@ -51,12 +62,19 @@ public class UpdateRepostSettingsUseCaseShould
 
 		await Should.ThrowAsync<RepostSettingsNotFoundException>(async () =>
 			await sut.Handle(
-				new UpdateRepostSettingsCommand(id, true, 0, 0, 1, 0, null, false, false),
+				new UpdateRepostSettingsCommand(
+					id, true, "Кампания", null, RepostSourceMode.MediaPoolOnly,
+					15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+					0, 0, 1, 0, null, false, false, false, false, null),
 				CancellationToken.None));
 
 		storage.Verify(s => s.UpdateSettingsAsync(
-				It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
+				It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<Guid?>(),
+				It.IsAny<RepostSourceMode>(), It.IsAny<int>(), It.IsAny<int>(),
+				It.IsAny<TimeOnly>(), It.IsAny<TimeOnly>(), It.IsAny<string>(), It.IsAny<int?>(),
+				It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
 				It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<bool>(), It.IsAny<bool>(),
+				It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<RepostSourceMode?>(),
 				It.IsAny<CancellationToken>()),
 			Times.Never);
 	}
@@ -68,9 +86,57 @@ public class UpdateRepostSettingsUseCaseShould
 		existsSetup.ReturnsAsync(true);
 
 		await sut.Handle(
-			new UpdateRepostSettingsCommand(id, true, 0, 0, 1, 0, null, false, false),
+			new UpdateRepostSettingsCommand(
+				id, true, "Посев", null, RepostSourceMode.MediaPoolOnly,
+				15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+				0, 0, 1, 0, null, false, false, false, false, null),
 			CancellationToken.None);
 
 		storage.Verify(s => s.SettingsExistsAsync(id, userId, It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task ThrowInvalidRepostSettingsException_WhenScheduleIsNullAndNameIsMissing()
+	{
+		var id = Guid.NewGuid();
+		existsSetup.ReturnsAsync(true);
+
+		await Should.ThrowAsync<InvalidRepostSettingsException>(async () =>
+			await sut.Handle(
+				new UpdateRepostSettingsCommand(
+					id, true, "  ", null, RepostSourceMode.MediaPoolOnly,
+					15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+					0, 0, 1, 0, null, false, false, false, false, null),
+				CancellationToken.None));
+	}
+
+	[Fact]
+	public async Task ThrowInvalidRepostSettingsException_WhenScheduleIsNullAndModeIsNotMediaPoolOnly()
+	{
+		var id = Guid.NewGuid();
+		existsSetup.ReturnsAsync(true);
+
+		await Should.ThrowAsync<InvalidRepostSettingsException>(async () =>
+			await sut.Handle(
+				new UpdateRepostSettingsCommand(
+					id, true, "Посев", null, RepostSourceMode.Mixed,
+					15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "UTC", null,
+					0, 0, 1, 0, null, false, false, false, false, null),
+				CancellationToken.None));
+	}
+
+	[Fact]
+	public async Task ThrowInvalidRepostSettingsException_WhenTimeZoneIsInvalid()
+	{
+		var id = Guid.NewGuid();
+		existsSetup.ReturnsAsync(true);
+
+		await Should.ThrowAsync<InvalidRepostSettingsException>(async () =>
+			await sut.Handle(
+				new UpdateRepostSettingsCommand(
+					id, true, "Посев", null, RepostSourceMode.MediaPoolOnly,
+					15, 45, new TimeOnly(9, 0), new TimeOnly(22, 0), "Mars/Olympus", null,
+					0, 0, 1, 0, null, false, false, false, false, null),
+				CancellationToken.None));
 	}
 }

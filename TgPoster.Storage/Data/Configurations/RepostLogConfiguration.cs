@@ -11,7 +11,10 @@ internal sealed class RepostLogConfiguration : BaseEntityConfiguration<RepostLog
 		base.Configure(builder);
 
 		builder.Property(x => x.MessageId)
-			.IsRequired();
+			.IsRequired(false);
+
+		builder.Property(x => x.RepostPromoItemId)
+			.IsRequired(false);
 
 		builder.Property(x => x.RepostDestinationId)
 			.IsRequired();
@@ -28,6 +31,7 @@ internal sealed class RepostLogConfiguration : BaseEntityConfiguration<RepostLog
 			.HasMaxLength(2000);
 
 		builder.HasIndex(x => x.MessageId);
+		builder.HasIndex(x => x.RepostPromoItemId);
 		builder.HasIndex(x => x.RepostDestinationId);
 		builder.HasIndex(x => x.Status);
 		builder.HasIndex(x => x.Created);
@@ -36,6 +40,11 @@ internal sealed class RepostLogConfiguration : BaseEntityConfiguration<RepostLog
 			.WithMany(x => x.RepostLogs)
 			.HasForeignKey(x => x.MessageId)
 			.OnDelete(DeleteBehavior.Restrict);
+
+		builder.HasOne(x => x.RepostPromoItem)
+			.WithMany(x => x.RepostLogs)
+			.HasForeignKey(x => x.RepostPromoItemId)
+			.OnDelete(DeleteBehavior.SetNull);
 
 		builder.HasOne(x => x.RepostDestination)
 			.WithMany(x => x.RepostLogs)

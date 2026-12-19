@@ -399,4 +399,112 @@ public interface IBotInboxStorage
 	/// <param name="ct"></param>
 	/// <returns></returns>
 	Task<bool> HasAiGenerationConfiguredAsync(Guid scheduleId, CancellationToken ct);
+
+	/// <summary>
+	/// Возвращает кампании репоста/посева владельца бота
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<List<BotRepostCampaignItem>> GetBotRepostCampaignsAsync(Guid botId, CancellationToken ct);
+
+	/// <summary>
+	/// Возвращает сведения о кампании репоста/посева владельца бота
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="repostSettingsId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<BotRepostCampaignItem?> GetBotRepostCampaignAsync(Guid botId, Guid repostSettingsId, CancellationToken ct);
+
+	/// <summary>
+	/// Переключает активность кампании репоста/посева владельца бота
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="repostSettingsId"></param>
+	/// <param name="isActive"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> SetBotRepostCampaignActiveAsync(Guid botId, Guid repostSettingsId, bool isActive, CancellationToken ct);
+
+	/// <summary>
+	/// Возвращает страницу креативов пула медиа кампании
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="repostSettingsId"></param>
+	/// <param name="page"></param>
+	/// <param name="pageSize"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<BotPromoItemPage> GetBotPromoItemsAsync(
+		Guid botId,
+		Guid repostSettingsId,
+		int page,
+		int pageSize,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Возвращает карточку креатива пула медиа
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="promoItemId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<BotPromoItemDetails?> GetBotPromoItemAsync(Guid botId, Guid promoItemId, CancellationToken ct);
+
+	/// <summary>
+	/// Создаёт креатив в пуле медиа кампании владельца бота
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="repostSettingsId"></param>
+	/// <param name="captionVariants"></param>
+	/// <param name="files"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<Guid?> CreateBotPromoItemAsync(
+		Guid botId,
+		Guid repostSettingsId,
+		string[] captionVariants,
+		IReadOnlyList<BotSavePromoFileInput> files,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Переключает активность креатива пула медиа
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="promoItemId"></param>
+	/// <param name="isActive"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> SetBotPromoItemActiveAsync(Guid botId, Guid promoItemId, bool isActive, CancellationToken ct);
+
+	/// <summary>
+	/// Добавляет новый вариант подписи к креативу пула медиа
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="promoItemId"></param>
+	/// <param name="caption"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> AddBotPromoItemCaptionAsync(Guid botId, Guid promoItemId, string caption, CancellationToken ct);
+
+	/// <summary>
+	/// Очищает все варианты подписи креатива, если у него есть медиафайлы
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="promoItemId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<bool> ClearBotPromoItemCaptionsAsync(Guid botId, Guid promoItemId, CancellationToken ct);
+
+	/// <summary>
+	/// Удаляет креатив пула медиа и возвращает ключи его файлов в S3 для очистки
+	/// </summary>
+	/// <param name="botId"></param>
+	/// <param name="promoItemId"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	Task<List<string>?> DeleteBotPromoItemAsync(Guid botId, Guid promoItemId, CancellationToken ct);
 }

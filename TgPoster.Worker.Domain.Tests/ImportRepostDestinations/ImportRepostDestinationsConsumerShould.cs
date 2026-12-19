@@ -36,7 +36,8 @@ public class ImportRepostDestinationsConsumerShould
 				It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 				It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<Guid>(), It.IsAny<int>(),
 				It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int?>(),
-				It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+				It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<RepostSourceMode?>(),
+				It.IsAny<CancellationToken>()))
 			.ReturnsAsync(destinationId);
 
 		sut = CreateSut();
@@ -69,7 +70,7 @@ public class ImportRepostDestinationsConsumerShould
 
 		storage.Verify(s => s.AddDestinationAsync(
 			settingsId, 12345, It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int?>(),
-			ChatType.Channel, item.DiscoveredChannelId, 10, 60, 2, 30, 5, true, false,
+			ChatType.Channel, item.DiscoveredChannelId, 10, 60, 2, 30, 5, true, false, false, false, null,
 			It.IsAny<CancellationToken>()), Times.Once);
 		VerifyItemOutcome(item, AddDestinationOutcome.Added);
 		VerifyJobStatus(RepostImportStatus.Completed);
@@ -487,5 +488,6 @@ public class ImportRepostDestinationsConsumerShould
 			It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(),
 			It.IsAny<int?>(), It.IsAny<ChatType>(), It.IsAny<Guid>(), It.IsAny<int>(),
 			It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int?>(),
-			It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<RepostSourceMode?>(),
+			It.IsAny<CancellationToken>()), Times.Never);
 }

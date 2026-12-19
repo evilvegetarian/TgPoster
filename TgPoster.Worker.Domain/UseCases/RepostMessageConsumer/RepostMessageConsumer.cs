@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.Extensions.Logging;
 using Shared.Enums;
+using Shared.Utilities;
 using TgPoster.Telegram.Abstractions;
 using TgPoster.Telegram.Models;
 
@@ -24,14 +25,21 @@ internal sealed class RepostMessageConsumer(
 			return;
 		}
 
-		if (repostData.Destinations.Count == 0)
+		// Направления в режиме MediaPoolOnly получают контент только из пула, посты расписания им не шлём
+		var eligibleDestinations = repostData.Destinations
+			.Where(d => (d.SourceModeOverride ?? repostData.SourceMode) is RepostSourceMode.ScheduleOnly
+				or RepostSourceMode.Mixed)
+			.ToList();
+
+		if (eligibleDestinations.Count == 0)
 		{
-			logger.LogDebug("Нет активных направлений для репоста сообщения {MessageId}", command.MessageId);
+			logger.LogDebug("Нет активных направлений с источником из расписания для сообщения {MessageId}",
+				command.MessageId);
 			return;
 		}
 
 		// Бан аккаунта в чате уже зафиксирован прошлой попыткой: за тем же отказом в Telegram не ходим
-		var destinations = await DisableBannedDestinationsAsync(repostData.Destinations, command.MessageId, ct);
+		var destinations = await DisableBannedDestinationsAsync(eligibleDestinations, command.MessageId, ct);
 		if (destinations.Count == 0)
 		{
 			return;
@@ -83,8 +91,8 @@ internal sealed class RepostMessageConsumer(
 		}
 
 		var sourceChannel = resolveResult.Value!;
-
 		var membership = joinedResult.Value!;
+		var sessionPostsToday = repostData.TodaySessionRepostCount;
 
 		foreach (var dest in destinations)
 		{
@@ -123,6 +131,19 @@ internal sealed class RepostMessageConsumer(
 				continue;
 			}
 
+			if (repostData.MaxSessionPostsPerDay.HasValue && sessionPostsToday >= repostData.MaxSessionPostsPerDay.Value)
+			{
+				await WriteLogAsync(new RepostLogEntry
+				{
+					MessageId = command.MessageId,
+					RepostDestinationId = dest.Id,
+					Status = RepostStatus.Skipped,
+					Reason = RepostLogReason.SessionDailyLimit,
+					Error = $"Достигнут общий дневной лимит {repostData.MaxSessionPostsPerDay} отправок"
+				}, ct);
+				continue;
+			}
+
 			var skipReason = await GetSkipReasonAsync(dest, ct);
 			if (skipReason != RepostLogReason.None)
 			{
@@ -146,48 +167,47 @@ internal sealed class RepostMessageConsumer(
 				await Task.Delay(TimeSpan.FromSeconds(delaySec), ct);
 			}
 
-			var forwardResult = await tgMessages.ForwardMessageAsync(
-				sessionId,
-				sourceChannel.Peer,
-				destination.Peer,
-				repostData.TelegramMessageId.Value,
-				dest.DropAuthor,
-				dest.DropAuthor && dest.DropMediaCaptions,
-				ct);
-
-			if (forwardResult.IsSuccess)
+			var maybeSendResult = await SendToDestinationAsync(sessionId, sourceChannel.Peer, destination.Peer,
+				repostData, dest, command.MessageId, ct);
+			if (maybeSendResult is not { } sendResult)
 			{
+				continue;
+			}
+
+			if (sendResult.IsSuccess)
+			{
+				sessionPostsToday++;
 				await WriteLogAsync(new RepostLogEntry
 				{
 					MessageId = command.MessageId,
 					RepostDestinationId = dest.Id,
 					Status = RepostStatus.Success,
 					Reason = RepostLogReason.None,
-					TelegramMessageId = forwardResult.Value
+					TelegramMessageId = sendResult.Value
 				}, ct);
 
 				continue;
 			}
 
-			if (forwardResult.Status == TelegramOperationStatus.ChannelBanned)
+			if (sendResult.Status == TelegramOperationStatus.ChannelBanned)
 			{
 				await MarkAccountBannedAsync(
 					dest,
 					sessionId,
 					command.MessageId,
-					forwardResult.ErrorMessage ?? forwardResult.Status.ToString(),
+					sendResult.ErrorMessage ?? sendResult.Status.ToString(),
 					ct);
 				continue;
 			}
 
 			RepostLogReason reason;
-			switch (forwardResult.Status)
+			switch (sendResult.Status)
 			{
 				// Запрет общий для чата, а не бан аккаунта: в Discover, а не в реестр банов сессии
 				case TelegramOperationStatus.NoWritePermission:
 					logger.LogWarning(
 						"В канал {ChatId} нельзя писать: {Error}. Направление репоста отключено",
-						destination.Id, forwardResult.ErrorMessage);
+						destination.Id, sendResult.ErrorMessage);
 					await storage.DisableForChatRestrictionAsync(dest.Id, false, null, ct);
 					reason = RepostLogReason.NoWritePermission;
 					break;
@@ -195,7 +215,7 @@ internal sealed class RepostMessageConsumer(
 				case TelegramOperationStatus.NoMediaPermission:
 					logger.LogWarning(
 						"В канал {ChatId} нельзя отправлять медиа: {Error}. Направление репоста отключено",
-						destination.Id, forwardResult.ErrorMessage);
+						destination.Id, sendResult.ErrorMessage);
 					await storage.DisableForChatRestrictionAsync(dest.Id, null, false, ct);
 					reason = RepostLogReason.NoMediaPermission;
 					break;
@@ -206,7 +226,7 @@ internal sealed class RepostMessageConsumer(
 
 				default:
 					logger.LogError("Ошибка при репосте в {ChatIdentifier}: {Status} {Error}",
-						destination.Id, forwardResult.Status, forwardResult.ErrorMessage);
+						destination.Id, sendResult.Status, sendResult.ErrorMessage);
 					reason = RepostLogReason.ForwardFailed;
 					break;
 			}
@@ -217,17 +237,98 @@ internal sealed class RepostMessageConsumer(
 				RepostDestinationId = dest.Id,
 				Status = RepostStatus.Failed,
 				Reason = reason,
-				Error = forwardResult.ErrorMessage ?? forwardResult.Status.ToString()
+				Error = sendResult.ErrorMessage ?? sendResult.Status.ToString()
 			}, ct);
 		}
 	}
 
+	private async Task<TelegramOperationResult<int?>?> SendToDestinationAsync(
+		Guid sessionId,
+		TelegramPeer sourceChannelPeer,
+		TelegramPeer destinationPeer,
+		RepostDataDto repostData,
+		RepostDestinationDataDto dest,
+		Guid messageId,
+		CancellationToken ct
+	)
+	{
+		var allIds = repostData.TelegramMessageIds is { Length: > 0 }
+			? repostData.TelegramMessageIds
+			: [repostData.TelegramMessageId!.Value];
+
+		var mediaOnlyIds = ResolveMediaIds(allIds, repostData.HasMediaFiles, repostData.TelegramTextMessageId);
+
+		var useNativeSend = dest.DropAuthor && (dest.RemoveSignature || dest.RemoveLinks);
+		if (!useNativeSend)
+		{
+			var idsToForward = dest.DropAuthor && dest.DropMediaCaptions && repostData.HasMediaFiles
+				? mediaOnlyIds
+				: allIds;
+
+			return await tgMessages.ForwardMessagesAsync(
+				sessionId,
+				sourceChannelPeer,
+				destinationPeer,
+				idsToForward,
+				dest.DropAuthor,
+				dest.DropAuthor && dest.DropMediaCaptions,
+				ct);
+		}
+
+		string? cleanedHtml;
+		if (dest.DropMediaCaptions && repostData.HasMediaFiles)
+		{
+			cleanedHtml = null;
+		}
+		else
+		{
+			var limit = repostData.HasMediaFiles ? TelegramLimits.CaptionLength : TelegramLimits.MessageLength;
+			var baseText = dest.RemoveSignature
+				? repostData.TextMessage
+				: PostSignatureComposer.Compose(repostData.TextMessage, repostData.ScheduleSignature, limit);
+			cleanedHtml = TelegramHtmlLinkCleaner.Clean(baseText, dest.RemoveLinks);
+		}
+
+		if (!repostData.HasMediaFiles && string.IsNullOrWhiteSpace(cleanedHtml))
+		{
+			await WriteLogAsync(new RepostLogEntry
+			{
+				MessageId = messageId,
+				RepostDestinationId = dest.Id,
+				Status = RepostStatus.Skipped,
+				Reason = RepostLogReason.EmptyAfterFilters,
+				Error = "После очистки ссылок и подписи канала не осталось текста для отправки"
+			}, ct);
+			return null;
+		}
+
+		var sourceMediaIds = repostData.HasMediaFiles ? mediaOnlyIds : [];
+		return await tgMessages.SendChannelPostAsNativeAsync(
+			sessionId,
+			sourceChannelPeer,
+			destinationPeer,
+			sourceMediaIds,
+			cleanedHtml,
+			ct);
+	}
+
+	private static int[] ResolveMediaIds(int[] allIds, bool hasMediaFiles, int? separateTextMessageId)
+	{
+		if (!hasMediaFiles || !separateTextMessageId.HasValue || allIds.Length <= 1)
+		{
+			return allIds;
+		}
+
+		var filtered = allIds.Where(id => id != separateTextMessageId.Value).ToArray();
+		return filtered.Length > 0 ? filtered : allIds;
+	}
+
 	/// <summary>
-	///     Определяет, нужно ли пропустить репост в конкретный канал
+	/// Определяет, нужно ли пропустить репост в конкретный канал
 	/// </summary>
-	/// <param name="dest">Направление репоста с настройками рандомизации</param>
-	/// <param name="ct">Токен отмены</param>
-	/// <returns>Причина пропуска или <see cref="RepostLogReason.None" />, если репостить нужно</returns>
+	/// <param name="dest"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
 	private async Task<RepostLogReason> GetSkipReasonAsync(RepostDestinationDataDto dest, CancellationToken ct)
 	{
 		var counter = await storage.IncrementRepostCounterAsync(dest.Id, ct);
@@ -255,11 +356,11 @@ internal sealed class RepostMessageConsumer(
 	}
 
 	/// <summary>
-	///     Собирает пояснение к пропуску, чтобы в журнале было видно, какая именно настройка сработала
+	/// Собирает пояснение к пропуску, чтобы в журнале было видно, какая именно настройка сработала
 	/// </summary>
-	/// <param name="reason">Причина пропуска</param>
-	/// <param name="dest">Направление репоста с настройками рандомизации</param>
-	/// <returns>Текст пояснения</returns>
+	/// <param name="reason"></param>
+	/// <param name="dest"></param>
+	/// <returns></returns>
 	private static string DescribeSkip(RepostLogReason reason, RepostDestinationDataDto dest) => reason switch
 	{
 		RepostLogReason.EveryNth => $"Репостится каждое {dest.RepostEveryNth}-е сообщение",
@@ -269,8 +370,7 @@ internal sealed class RepostMessageConsumer(
 	};
 
 	/// <summary>
-	/// Записывает бан аккаунта в чате и отключает все направления этой сессии в этот чат, в том числе
-	/// из других настроек репоста
+	/// Записывает бан аккаунта в чате и отключает все направления этой сессии в этот чат
 	/// </summary>
 	/// <param name="dest"></param>
 	/// <param name="sessionId"></param>
@@ -301,8 +401,7 @@ internal sealed class RepostMessageConsumer(
 	}
 
 	/// <summary>
-	/// Отключает направления в чаты, где у аккаунта зафиксирован бан, и возвращает остальные. Бан снимает
-	/// ручное включение направления: оно заново проверяет доступ аккаунта к чату
+	/// Отключает направления в чаты, где у аккаунта зафиксирован бан, и возвращает остальные
 	/// </summary>
 	/// <param name="destinations"></param>
 	/// <param name="messageId"></param>

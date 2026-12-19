@@ -7,6 +7,7 @@ internal static class BotNavigation
 {
 	public const string HomeButtonText = "🏠 Меню";
 	public const string ChannelsButtonText = "📢 Каналы";
+	public const string RepostPoolButtonText = "📣 Посев";
 	public const string InboxButtonText = "📥 Приём";
 
 	public const string HomeRoute = "hm";
@@ -18,6 +19,7 @@ internal static class BotNavigation
 	public const string SignatureRoute = "sg";
 	public const string ReactionsRoute = "rx";
 	public const string PostsRoute = "qp";
+	public const string RepostPoolRoute = "rp";
 
 	public static string HomeOpen => BotCallbackCodec.Build(HomeRoute, "open");
 	public static string HomeRefresh => BotCallbackCodec.Build(HomeRoute, "refresh");
@@ -68,6 +70,18 @@ internal static class BotNavigation
 			BotCallbackCodec.EncodeGuid(messageId),
 			category,
 			page.ToString(CultureInfo.InvariantCulture));
+	public static string RepostPoolList(int page = 0) =>
+		BotCallbackCodec.Build(RepostPoolRoute, "list", page.ToString(CultureInfo.InvariantCulture));
+	public static string RepostPoolOpen(Guid settingsId) =>
+		BotCallbackCodec.Build(RepostPoolRoute, "open", BotCallbackCodec.EncodeGuid(settingsId));
+	public static string RepostPoolItems(Guid settingsId, int page = 0) =>
+		BotCallbackCodec.Build(
+			RepostPoolRoute,
+			"items",
+			BotCallbackCodec.EncodeGuid(settingsId),
+			page.ToString(CultureInfo.InvariantCulture));
+	public static string RepostPoolItemView(Guid promoItemId) =>
+		BotCallbackCodec.Build(RepostPoolRoute, "view", BotCallbackCodec.EncodeGuid(promoItemId));
 
 	/// <summary>
 	///     Создаёт компактную нижнюю Reply-клавиатуру для быстрого доступа к основным разделам
@@ -78,6 +92,7 @@ internal static class BotNavigation
 			[
 				new KeyboardButton(HomeButtonText),
 				new KeyboardButton(ChannelsButtonText),
+				new KeyboardButton(RepostPoolButtonText),
 				new KeyboardButton(InboxButtonText)
 			]
 		])

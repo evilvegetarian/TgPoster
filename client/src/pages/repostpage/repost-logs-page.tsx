@@ -35,6 +35,8 @@ const REASON_LABELS: Record<RepostLogReason, string> = {
     TopicClosed: "Тема форума закрыта",
     NoWritePermission: "В чат нельзя писать",
     NoMediaPermission: "В чат нельзя отправлять медиа",
+    SessionDailyLimit: "Общий дневной лимит кампании",
+    EmptyAfterFilters: "Пусто после очистки текста/ссылок",
 }
 
 function statusVariant(status: RepostStatus): "default" | "destructive" | "secondary" | "outline" {
@@ -128,10 +130,20 @@ function LogRow({log}: {log: RepostLogDto}) {
 
             <div className="text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">{log.scheduleName}</span>
-                {" · источник "}
-                <span>{log.sourceChannelName}</span>
-                {" · пост от "}
-                <span>{formatDateTime(log.messageTimePosting)}</span>
+                {log.promoItemId ? (
+                    <span> · источник: пул медиа</span>
+                ) : (
+                    <>
+                        {" · источник "}
+                        <span>{log.sourceChannelName ?? "—"}</span>
+                        {log.messageTimePosting && (
+                            <>
+                                {" · пост от "}
+                                <span>{formatDateTime(log.messageTimePosting)}</span>
+                            </>
+                        )}
+                    </>
+                )}
             </div>
 
             {log.messagePreview && (
@@ -273,7 +285,7 @@ export function RepostLogsPage() {
                             <SelectContent>
                                 <SelectItem value={ALL}>Все настройки репоста</SelectItem>
                                 {(settingsList?.items ?? []).map((item) => (
-                                    <SelectItem key={item.id} value={item.id}>{item.scheduleName}</SelectItem>
+                                    <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>

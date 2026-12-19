@@ -232,5 +232,9 @@ internal static class Routes
 		internal const string RefreshDestination = Root + "/destinations/{id:guid}/refresh";
 		internal const string ListLogs = Root + "/logs";
 		internal const string LogsSummary = Root + "/logs/summary";
+		internal const string CreatePromoItem = Root + "/settings/{settingsId:guid}/promo-items";
+		internal const string UpdatePromoItem = Root + "/promo-items/{id:guid}";
+		internal const string DeletePromoItem = Root + "/promo-items/{id:guid}";
+		internal const string GetPromoFile = Root + "/promo-files/{fileId:guid}";
 	}
 }

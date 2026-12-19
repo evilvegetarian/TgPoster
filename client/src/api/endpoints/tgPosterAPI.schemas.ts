@@ -625,14 +625,24 @@ export interface CreateProxyResponse {
 }
 
 /**
- * Создание настроек репоста для расписания.
+ * Создание настроек репоста/посева
  */
 export interface CreateRepostSettingsRequest {
-  /** ID расписания, для которого создаются настройки репоста. */
-  scheduleId: string;
-  /** ID Telegram сессии для выполнения репостов. */
+  /**
+   * ID расписания (null — кампания только от пула медиа)
+   * @nullable
+   */
+  scheduleId?: string | null;
+  /**
+   * Название кампании (обязательно, если не указано расписание)
+   * @maxLength 200
+   * @nullable
+   */
+  name?: string | null;
+  sourceMode?: RepostSourceMode;
+  /** ID Telegram сессии для выполнения репостов */
   telegramSessionId: string;
-  /** Список целевых каналов/чатов для репоста (ID или @username). */
+  /** Список целевых каналов/чатов для репоста (ID или @username) */
   destinations?: string[];
 }
 
@@ -1792,6 +1802,9 @@ export interface RepostDestinationDto {
   maxRepostsPerDay?: number | null;
   dropAuthor?: boolean;
   dropMediaCaptions?: boolean;
+  removeSignature?: boolean;
+  removeLinks?: boolean;
+  sourceModeOverride?: RepostSourceMode;
   /** @nullable */
   lastRepostAt: string | null;
   repostsToday: number;
@@ -1832,11 +1845,16 @@ export interface RepostLogDto {
   createdAt: string;
   repostSettingsId: string;
   scheduleName: string;
-  sourceChannelName: string;
-  messageId: string;
+  /** @nullable */
+  sourceChannelName?: string | null;
+  /** @nullable */
+  messageId?: string | null;
+  /** @nullable */
+  promoItemId?: string | null;
   /** @nullable */
   messagePreview?: string | null;
-  messageTimePosting: string;
+  /** @nullable */
+  messageTimePosting?: string | null;
   destinationId: string;
   destinationChatId: number;
   /** @nullable */
@@ -1881,6 +1899,8 @@ export const RepostLogReason = {
   TopicClosed: 'TopicClosed',
   NoWritePermission: 'NoWritePermission',
   NoMediaPermission: 'NoMediaPermission',
+  SessionDailyLimit: 'SessionDailyLimit',
+  EmptyAfterFilters: 'EmptyAfterFilters',
 } as const;
 
 export interface RepostLogReasonCount {
@@ -1898,25 +1918,63 @@ export interface RepostLogsSummaryResponse {
   reasons: RepostLogReasonCount[];
 }
 
+export interface RepostPromoFileDto {
+  id: string;
+  fileType: string;
+  contentType: string;
+  fileName: string;
+  order: number;
+  accessToken?: string;
+}
+
+export interface RepostPromoItemDto {
+  id: string;
+  isActive: boolean;
+  captionVariants: string[];
+  sentCount: number;
+  created: string;
+  files: RepostPromoFileDto[];
+}
+
 export interface RepostSettingsItemDto {
   id: string;
-  scheduleId: string;
-  scheduleName: string;
+  name: string;
+  /** @nullable */
+  scheduleId?: string | null;
+  /** @nullable */
+  scheduleName?: string | null;
+  sourceMode: RepostSourceMode;
   telegramSessionId: string;
   isActive: boolean;
   destinationsCount: number;
   activeDestinationsCount: number;
   problemDestinationsCount: number;
+  promoItemsCount?: number;
+  activePromoItemsCount?: number;
 }
 
 export interface RepostSettingsResponse {
   id: string;
-  scheduleId: string;
-  scheduleName: string;
+  name: string;
+  /** @nullable */
+  scheduleId?: string | null;
+  /** @nullable */
+  scheduleName?: string | null;
+  sourceMode: RepostSourceMode;
   telegramSessionId: string;
   /** @nullable */
   telegramSessionName: string | null;
   isActive: boolean;
+  poolIntervalMinMinutes: number;
+  poolIntervalMaxMinutes: number;
+  activeHoursStart: string;
+  activeHoursEnd: string;
+  timeZoneId: string;
+  /** @nullable */
+  maxSessionPostsPerDay?: number | null;
+  sessionPostsToday: number;
+  /** @nullable */
+  nextPoolSendAt?: string | null;
   defaultDelayMinSeconds: number;
   defaultDelayMaxSeconds: number;
   defaultRepostEveryNth: number;
@@ -1925,10 +1983,24 @@ export interface RepostSettingsResponse {
   defaultMaxRepostsPerDay: number | null;
   defaultDropAuthor: boolean;
   defaultDropMediaCaptions: boolean;
+  defaultRemoveSignature: boolean;
+  defaultRemoveLinks: boolean;
+  defaultSourceModeOverride?: RepostSourceMode;
   created: string;
   destinations: RepostDestinationDto[];
   removedDestinations: RepostDestinationDto[];
+  promoItems: RepostPromoItemDto[];
 }
+
+export type RepostSourceMode = typeof RepostSourceMode[keyof typeof RepostSourceMode];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const RepostSourceMode = {
+  ScheduleOnly: 'ScheduleOnly',
+  MediaPoolOnly: 'MediaPoolOnly',
+  Mixed: 'Mixed',
+} as const;
 
 export type RepostStatus = typeof RepostStatus[keyof typeof RepostStatus];
 
@@ -2464,37 +2536,37 @@ export interface UpdateProxyRequest {
 }
 
 /**
- * Обновление целевого канала репоста.
+ * Обновление целевого канала репоста
  */
 export interface UpdateRepostDestinationRequest {
-  /** Активен ли целевой канал. */
+  /** Активен ли целевой канал */
   isActive: boolean;
   /**
-   * Минимальная задержка перед репостом (секунды).
+   * Минимальная задержка перед репостом (секунды)
    * @minimum 0
    * @maximum 2147483647
    */
   delayMinSeconds?: number;
   /**
-   * Максимальная задержка перед репостом (секунды).
+   * Максимальная задержка перед репостом (секунды)
    * @minimum 0
    * @maximum 2147483647
    */
   delayMaxSeconds?: number;
   /**
-   * Репостить каждое N-е сообщение (1 = каждое).
+   * Репостить каждое N-е сообщение (1 = каждое)
    * @minimum 1
    * @maximum 2147483647
    */
   repostEveryNth?: number;
   /**
-   * Вероятность пропуска репоста (0-100%).
+   * Вероятность пропуска репоста (0-100%)
    * @minimum 0
    * @maximum 100
    */
   skipProbability?: number;
   /**
-   * Максимальное количество репостов в день (null = без лимита).
+   * Максимальное количество репостов в день (null = без лимита)
    * @minimum 1
    * @maximum 2147483647
    * @nullable
@@ -2504,14 +2576,69 @@ export interface UpdateRepostDestinationRequest {
   dropAuthor?: boolean;
   /** Убирать подпись у медиа (действует только при DropAuthor = true) */
   dropMediaCaptions?: boolean;
+  /** Убирать подпись канала при отправке от лица аккаунта (действует только при DropAuthor = true) */
+  removeSignature?: boolean;
+  /** Удалять ссылки и @упоминания при отправке от лица аккаунта (действует только при DropAuthor = true) */
+  removeLinks?: boolean;
+  sourceModeOverride?: RepostSourceMode;
 }
 
 /**
- * Обновление настроек репоста.
+ * Запрос на обновление креатива в пуле медиа
+ */
+export interface UpdateRepostPromoItemRequest {
+  /** Участвует ли креатив в рассылке */
+  isActive: boolean;
+  /** Варианты HTML-подписи */
+  captionVariants?: string[];
+}
+
+/**
+ * Обновление настроек репоста и посева
  */
 export interface UpdateRepostSettingsRequest {
-  /** Активность настроек репоста. */
+  /** Активность настроек репоста */
   isActive: boolean;
+  /**
+   * Название кампании (обязательно, если не указано расписание)
+   * @maxLength 200
+   * @nullable
+   */
+  name?: string | null;
+  /**
+   * ID привязанного расписания (null — только пул медиа)
+   * @nullable
+   */
+  scheduleId?: string | null;
+  sourceMode?: RepostSourceMode;
+  /**
+   * Минимальная пауза между отправками из пула медиа (минуты)
+   * @minimum 1
+   * @maximum 10080
+   */
+  poolIntervalMinMinutes?: number;
+  /**
+   * Максимальная пауза между отправками из пула медиа (минуты)
+   * @minimum 1
+   * @maximum 10080
+   */
+  poolIntervalMaxMinutes?: number;
+  /** Начало окна активности пула (локальное время) */
+  activeHoursStart?: string;
+  /** Конец окна активности пула (локальное время) */
+  activeHoursEnd?: string;
+  /**
+   * Часовой пояс окна активности в формате IANA
+   * @maxLength 100
+   */
+  timeZoneId?: string;
+  /**
+   * Общий дневной лимит отправок кампании (null = без лимита)
+   * @minimum 1
+   * @maximum 2147483647
+   * @nullable
+   */
+  maxSessionPostsPerDay?: number | null;
   /**
    * Общая минимальная задержка перед репостом (секунды), копируется на новые каналы
    * @minimum 0
@@ -2547,6 +2674,11 @@ export interface UpdateRepostSettingsRequest {
   defaultDropAuthor?: boolean;
   /** Убирать подпись у медиа по умолчанию (действует только при DefaultDropAuthor = true), копируется на новые каналы */
   defaultDropMediaCaptions?: boolean;
+  /** Убирать подпись канала по умолчанию при отправке от лица аккаунта */
+  defaultRemoveSignature?: boolean;
+  /** Удалять ссылки и @упоминания по умолчанию при отправке от лица аккаунта */
+  defaultRemoveLinks?: boolean;
+  defaultSourceModeOverride?: RepostSourceMode;
 }
 
 /**
@@ -3062,6 +3194,17 @@ From?: string;
  * Конец периода (включительно)
  */
 To?: string;
+};
+
+export type PostApiV1RepostSettingsSettingsIdPromoItemsBody = {
+  /** Варианты HTML-подписи (выбираются случайно при отправке) */
+  CaptionVariants?: string[];
+  /** Медиафайлы креатива (фото и/или видео, до 10 штук) */
+  Files?: Blob[];
+};
+
+export type GetApiV1RepostPromoFilesFileIdParams = {
+token?: string;
 };
 
 export type PostApiV1TelegramSessionImportBody = {

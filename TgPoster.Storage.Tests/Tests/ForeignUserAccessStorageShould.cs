@@ -527,6 +527,30 @@ public sealed class ForeignUserAccessStorageShould(StorageTestFixture fixture) :
 		foreign.ShouldBeFalse();
 	}
 
+	[Fact]
+	public async Task RepostPromoItemStorage_WithForeignUser_ShouldDenyAccess()
+	{
+		var settings = await new RepostSettingsBuilder(context).CreateAsync(Ct);
+		var item = new RepostPromoItem
+		{
+			Id = Guid.NewGuid(),
+			RepostSettingsId = settings.Id,
+			IsActive = true,
+			CaptionVariants = ["Текст"]
+		};
+		context.RepostPromoItems.Add(item);
+		await context.SaveChangesAsync(Ct);
+		var sut = new RepostPromoItemStorage(context, new GuidFactory());
+
+		var exists = await sut.SettingsExistsAsync(settings.Id, foreignUserId, Ct);
+		var state = await sut.GetStateAsync(item.Id, foreignUserId, Ct);
+		var keys = await sut.GetFileS3KeysAsync(item.Id, foreignUserId, Ct);
+
+		exists.ShouldBeFalse();
+		state.ShouldBeNull();
+		keys.ShouldBeNull();
+	}
+
 	private async Task<CommentRepostSettings> CreateCommentRepostSettingsAsync()
 	{
 		var schedule = new ScheduleBuilder(context).Create();

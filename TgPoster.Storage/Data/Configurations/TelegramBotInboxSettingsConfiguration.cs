@@ -22,5 +22,10 @@ internal sealed class TelegramBotInboxSettingsConfiguration : BaseEntityConfigur
 			.WithMany()
 			.HasForeignKey(x => x.ActiveScheduleId)
 			.OnDelete(DeleteBehavior.SetNull);
+
+		builder.HasOne(x => x.ActiveRepostSettings)
+			.WithMany()
+			.HasForeignKey(x => x.ActiveRepostSettingsId)
+			.OnDelete(DeleteBehavior.SetNull);
 	}
 }

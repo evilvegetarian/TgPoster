@@ -1,17 +1,21 @@
+using Shared.Enums;
+
 namespace TgPoster.API.Domain.UseCases.Repost.AddRepostDestination;
 
 /// <summary>
-///     Информация о настройках репоста для добавления целевого канала:
-///     сессия и общие настройки, копируемые на новый канал
+/// Информация о настройках репоста для добавления целевого канала: сессия и общие настройки, копируемые на новый канал
 /// </summary>
-/// <param name="TelegramSessionId">Id телеграм сессии для выполнения репостов</param>
-/// <param name="DefaultDelayMinSeconds">Общая минимальная задержка перед репостом (секунды)</param>
-/// <param name="DefaultDelayMaxSeconds">Общая максимальная задержка перед репостом (секунды)</param>
-/// <param name="DefaultRepostEveryNth">Общая настройка "репостить каждое N-е сообщение"</param>
-/// <param name="DefaultSkipProbability">Общая вероятность пропуска репоста (0-100%)</param>
-/// <param name="DefaultMaxRepostsPerDay">Общий лимит репостов в день (null = без лимита)</param>
-/// <param name="DefaultDropAuthor">Пересылать без указания исходного канала по умолчанию</param>
-/// <param name="DefaultDropMediaCaptions">Убирать подпись у медиа по умолчанию</param>
+/// <param name="TelegramSessionId"></param>
+/// <param name="DefaultDelayMinSeconds"></param>
+/// <param name="DefaultDelayMaxSeconds"></param>
+/// <param name="DefaultRepostEveryNth"></param>
+/// <param name="DefaultSkipProbability"></param>
+/// <param name="DefaultMaxRepostsPerDay"></param>
+/// <param name="DefaultDropAuthor"></param>
+/// <param name="DefaultDropMediaCaptions"></param>
+/// <param name="DefaultRemoveSignature"></param>
+/// <param name="DefaultRemoveLinks"></param>
+/// <param name="DefaultSourceModeOverride"></param>
 public sealed record RepostSettingsInfo(
 	Guid TelegramSessionId,
 	int DefaultDelayMinSeconds,
@@ -20,4 +24,7 @@ public sealed record RepostSettingsInfo(
 	int DefaultSkipProbability,
 	int? DefaultMaxRepostsPerDay,
 	bool DefaultDropAuthor,
-	bool DefaultDropMediaCaptions);
+	bool DefaultDropMediaCaptions,
+	bool DefaultRemoveSignature = false,
+	bool DefaultRemoveLinks = false,
+	RepostSourceMode? DefaultSourceModeOverride = null);

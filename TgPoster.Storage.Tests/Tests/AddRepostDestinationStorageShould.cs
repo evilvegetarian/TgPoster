@@ -111,6 +111,9 @@ public sealed class AddRepostDestinationStorageShould(StorageTestFixture fixture
 			7,
 			true,
 			true,
+			false,
+			false,
+			null,
 			CancellationToken.None);
 
 		var createdDestination = await context.RepostDestinations

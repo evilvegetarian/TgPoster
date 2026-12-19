@@ -33,15 +33,19 @@ import type {
   DeleteRepostDestinationsRequest,
   GetApiV1RepostLogsParams,
   GetApiV1RepostLogsSummaryParams,
+  GetApiV1RepostPromoFilesFileIdParams,
   ListRepostSettingsResponse,
+  PostApiV1RepostSettingsSettingsIdPromoItemsBody,
   ProblemDetails,
   RepostImportJobResponse,
   RepostLogDtoPagedResponse,
   RepostLogsSummaryResponse,
+  RepostPromoItemDto,
   RepostSettingsResponse,
   SetRepostDestinationsActiveRequest,
   SetRepostDestinationsActiveResponse,
   UpdateRepostDestinationRequest,
+  UpdateRepostPromoItemRequest,
   UpdateRepostSettingsRequest
 } from '../tgPosterAPI.schemas';
 
@@ -1335,6 +1339,304 @@ export function useGetApiV1RepostLogsSummary<TData = Awaited<ReturnType<typeof g
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetApiV1RepostLogsSummaryQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+/**
+ * @summary Загрузка нового креатива (фото/видео/альбом и варианты подписи) в пул медиа кампании
+ */
+export const postApiV1RepostSettingsSettingsIdPromoItems = (
+    settingsId: string,
+    postApiV1RepostSettingsSettingsIdPromoItemsBody: PostApiV1RepostSettingsSettingsIdPromoItemsBody,
+ signal?: AbortSignal
+) => {
+      
+      const formData = new FormData();
+if(postApiV1RepostSettingsSettingsIdPromoItemsBody.CaptionVariants !== undefined) {
+ postApiV1RepostSettingsSettingsIdPromoItemsBody.CaptionVariants.forEach(value => formData.append(`CaptionVariants`, value));
+ }
+if(postApiV1RepostSettingsSettingsIdPromoItemsBody.Files !== undefined) {
+ postApiV1RepostSettingsSettingsIdPromoItemsBody.Files.forEach(value => formData.append(`Files`, value));
+ }
+
+      return customInstance<RepostPromoItemDto>(
+      {url: `/api/v1/repost/settings/${settingsId}/promo-items`, method: 'POST',
+      headers: {'Content-Type': 'multipart/form-data', },
+       data: formData, signal
+    },
+      );
+    }
+  
+
+
+export const getPostApiV1RepostSettingsSettingsIdPromoItemsMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1RepostSettingsSettingsIdPromoItems>>, TError,{settingsId: string;data: PostApiV1RepostSettingsSettingsIdPromoItemsBody}, TContext>, }
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1RepostSettingsSettingsIdPromoItems>>, TError,{settingsId: string;data: PostApiV1RepostSettingsSettingsIdPromoItemsBody}, TContext> => {
+
+const mutationKey = ['postApiV1RepostSettingsSettingsIdPromoItems'];
+const {mutation: mutationOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1RepostSettingsSettingsIdPromoItems>>, {settingsId: string;data: PostApiV1RepostSettingsSettingsIdPromoItemsBody}> = (props) => {
+          const {settingsId,data} = props ?? {};
+
+          return  postApiV1RepostSettingsSettingsIdPromoItems(settingsId,data,)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1RepostSettingsSettingsIdPromoItemsMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1RepostSettingsSettingsIdPromoItems>>>
+    export type PostApiV1RepostSettingsSettingsIdPromoItemsMutationBody = PostApiV1RepostSettingsSettingsIdPromoItemsBody
+    export type PostApiV1RepostSettingsSettingsIdPromoItemsMutationError = ProblemDetails
+
+    /**
+ * @summary Загрузка нового креатива (фото/видео/альбом и варианты подписи) в пул медиа кампании
+ */
+export const usePostApiV1RepostSettingsSettingsIdPromoItems = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1RepostSettingsSettingsIdPromoItems>>, TError,{settingsId: string;data: PostApiV1RepostSettingsSettingsIdPromoItemsBody}, TContext>, }
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1RepostSettingsSettingsIdPromoItems>>,
+        TError,
+        {settingsId: string;data: PostApiV1RepostSettingsSettingsIdPromoItemsBody},
+        TContext
+      > => {
+
+      const mutationOptions = getPostApiV1RepostSettingsSettingsIdPromoItemsMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    /**
+ * @summary Обновление активности и вариантов подписи креатива пула медиа
+ */
+export const putApiV1RepostPromoItemsId = (
+    id: string,
+    updateRepostPromoItemRequest: UpdateRepostPromoItemRequest,
+ ) => {
+      
+      
+      return customInstance<void>(
+      {url: `/api/v1/repost/promo-items/${id}`, method: 'PUT',
+      headers: {'Content-Type': 'application/json', },
+      data: updateRepostPromoItemRequest
+    },
+      );
+    }
+  
+
+
+export const getPutApiV1RepostPromoItemsIdMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1RepostPromoItemsId>>, TError,{id: string;data: UpdateRepostPromoItemRequest}, TContext>, }
+): UseMutationOptions<Awaited<ReturnType<typeof putApiV1RepostPromoItemsId>>, TError,{id: string;data: UpdateRepostPromoItemRequest}, TContext> => {
+
+const mutationKey = ['putApiV1RepostPromoItemsId'];
+const {mutation: mutationOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putApiV1RepostPromoItemsId>>, {id: string;data: UpdateRepostPromoItemRequest}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  putApiV1RepostPromoItemsId(id,data,)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutApiV1RepostPromoItemsIdMutationResult = NonNullable<Awaited<ReturnType<typeof putApiV1RepostPromoItemsId>>>
+    export type PutApiV1RepostPromoItemsIdMutationBody = UpdateRepostPromoItemRequest
+    export type PutApiV1RepostPromoItemsIdMutationError = ProblemDetails
+
+    /**
+ * @summary Обновление активности и вариантов подписи креатива пула медиа
+ */
+export const usePutApiV1RepostPromoItemsId = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1RepostPromoItemsId>>, TError,{id: string;data: UpdateRepostPromoItemRequest}, TContext>, }
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putApiV1RepostPromoItemsId>>,
+        TError,
+        {id: string;data: UpdateRepostPromoItemRequest},
+        TContext
+      > => {
+
+      const mutationOptions = getPutApiV1RepostPromoItemsIdMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    /**
+ * @summary Удаление креатива пула медиа и его файлов из S3
+ */
+export const deleteApiV1RepostPromoItemsId = (
+    id: string,
+ ) => {
+      
+      
+      return customInstance<void>(
+      {url: `/api/v1/repost/promo-items/${id}`, method: 'DELETE'
+    },
+      );
+    }
+  
+
+
+export const getDeleteApiV1RepostPromoItemsIdMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1RepostPromoItemsId>>, TError,{id: string}, TContext>, }
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1RepostPromoItemsId>>, TError,{id: string}, TContext> => {
+
+const mutationKey = ['deleteApiV1RepostPromoItemsId'];
+const {mutation: mutationOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1RepostPromoItemsId>>, {id: string}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteApiV1RepostPromoItemsId(id,)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1RepostPromoItemsIdMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1RepostPromoItemsId>>>
+    
+    export type DeleteApiV1RepostPromoItemsIdMutationError = ProblemDetails
+
+    /**
+ * @summary Удаление креатива пула медиа и его файлов из S3
+ */
+export const useDeleteApiV1RepostPromoItemsId = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1RepostPromoItemsId>>, TError,{id: string}, TContext>, }
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1RepostPromoItemsId>>,
+        TError,
+        {id: string},
+        TContext
+      > => {
+
+      const mutationOptions = getDeleteApiV1RepostPromoItemsIdMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    /**
+ * @summary Получение файла креатива из S3 по подписанному токену или авторизации владельца
+ */
+export const getApiV1RepostPromoFilesFileId = (
+    fileId: string,
+    params?: GetApiV1RepostPromoFilesFileIdParams,
+ signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<Blob>(
+      {url: `/api/v1/repost/promo-files/${fileId}`, method: 'GET',
+        params,
+        responseType: 'blob', signal
+    },
+      );
+    }
+  
+
+
+
+export const getGetApiV1RepostPromoFilesFileIdQueryKey = (fileId?: string,
+    params?: GetApiV1RepostPromoFilesFileIdParams,) => {
+    return [
+    `/api/v1/repost/promo-files/${fileId}`, ...(params ? [params]: [])
+    ] as const;
+    }
+
+    
+export const getGetApiV1RepostPromoFilesFileIdQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError = ProblemDetails>(fileId: string,
+    params?: GetApiV1RepostPromoFilesFileIdParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError, TData>>, }
+) => {
+
+const {query: queryOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1RepostPromoFilesFileIdQueryKey(fileId,params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>> = ({ signal }) => getApiV1RepostPromoFilesFileId(fileId,params, signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, enabled: !!(fileId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1RepostPromoFilesFileIdQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>>
+export type GetApiV1RepostPromoFilesFileIdQueryError = ProblemDetails
+
+
+export function useGetApiV1RepostPromoFilesFileId<TData = Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError = ProblemDetails>(
+ fileId: string,
+    params: undefined |  GetApiV1RepostPromoFilesFileIdParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>
+        > , 'initialData'
+      >, }
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetApiV1RepostPromoFilesFileId<TData = Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError = ProblemDetails>(
+ fileId: string,
+    params?: GetApiV1RepostPromoFilesFileIdParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>
+        > , 'initialData'
+      >, }
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetApiV1RepostPromoFilesFileId<TData = Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError = ProblemDetails>(
+ fileId: string,
+    params?: GetApiV1RepostPromoFilesFileIdParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError, TData>>, }
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Получение файла креатива из S3 по подписанному токену или авторизации владельца
+ */
+
+export function useGetApiV1RepostPromoFilesFileId<TData = Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError = ProblemDetails>(
+ fileId: string,
+    params?: GetApiV1RepostPromoFilesFileIdParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1RepostPromoFilesFileId>>, TError, TData>>, }
+ , queryClient?: QueryClient 
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1RepostPromoFilesFileIdQueryOptions(fileId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

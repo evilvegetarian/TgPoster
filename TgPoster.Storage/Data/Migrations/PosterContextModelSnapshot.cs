@@ -1483,6 +1483,16 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Property<DateTimeOffset?>("PurgedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("RemoveLinks")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("RemoveSignature")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<int>("RepostCounter")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -1500,6 +1510,10 @@ namespace TgPoster.Storage.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
+
+                    b.Property<string>("SourceModeOverride")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<string>("Title")
                         .HasMaxLength(256)
@@ -1678,7 +1692,7 @@ namespace TgPoster.Storage.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
-                    b.Property<Guid>("MessageId")
+                    b.Property<Guid?>("MessageId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Reason")
@@ -1687,6 +1701,9 @@ namespace TgPoster.Storage.Data.Migrations
                         .HasColumnType("character varying(64)");
 
                     b.Property<Guid>("RepostDestinationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RepostPromoItemId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime?>("RepostedAt")
@@ -1716,6 +1733,8 @@ namespace TgPoster.Storage.Data.Migrations
 
                     b.HasIndex("RepostDestinationId");
 
+                    b.HasIndex("RepostPromoItemId");
+
                     b.HasIndex("Status");
 
                     b.HasIndex("UpdatedById");
@@ -1723,11 +1742,185 @@ namespace TgPoster.Storage.Data.Migrations
                     b.ToTable("RepostLog");
                 });
 
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostPromoFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset?>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Deleted")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("FileType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RepostPromoItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("S3Key")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<DateTimeOffset?>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("DeletedById");
+
+                    b.HasIndex("RepostPromoItemId");
+
+                    b.HasIndex("UpdatedById");
+
+                    b.ToTable("RepostPromoFiles");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostPromoItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("CaptionVariants")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'::text[]");
+
+                    b.Property<DateTimeOffset?>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Deleted")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<Guid>("RepostSettingsId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("DeletedById");
+
+                    b.HasIndex("RepostSettingsId");
+
+                    b.HasIndex("UpdatedById");
+
+                    b.ToTable("RepostPromoItems");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostPromoMediaCache", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Deleted")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RepostPromoFileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SavedMessageId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TelegramSessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("DeletedById");
+
+                    b.HasIndex("TelegramSessionId");
+
+                    b.HasIndex("UpdatedById");
+
+                    b.HasIndex("RepostPromoFileId", "TelegramSessionId")
+                        .IsUnique()
+                        .HasFilter("\"Deleted\" IS NULL");
+
+                    b.ToTable("RepostPromoMediaCaches");
+                });
+
             modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostSettings", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<TimeOnly>("ActiveHoursEnd")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(22, 0, 0));
+
+                    b.Property<TimeOnly>("ActiveHoursStart")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(9, 0, 0));
 
                     b.Property<DateTimeOffset?>("Created")
                         .HasColumnType("timestamp with time zone");
@@ -1758,6 +1951,16 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Property<int?>("DefaultMaxRepostsPerDay")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("DefaultRemoveLinks")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("DefaultRemoveSignature")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<int>("DefaultRepostEveryNth")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -1767,6 +1970,10 @@ namespace TgPoster.Storage.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
+
+                    b.Property<string>("DefaultSourceModeOverride")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<DateTimeOffset?>("Deleted")
                         .HasColumnType("timestamp with time zone");
@@ -1779,16 +1986,53 @@ namespace TgPoster.Storage.Data.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
-                    b.Property<Guid>("ScheduleId")
+                    b.Property<int?>("MaxSessionPostsPerDay")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("NextPoolSendAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PoolIntervalMaxMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(45);
+
+                    b.Property<int>("PoolIntervalMinMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(15);
+
+                    b.Property<Guid?>("ScheduleId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("SourceMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("ScheduleOnly");
 
                     b.Property<Guid>("TelegramSessionId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasDefaultValue("UTC");
 
                     b.Property<DateTimeOffset?>("Updated")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
@@ -1802,6 +2046,8 @@ namespace TgPoster.Storage.Data.Migrations
                     b.HasIndex("TelegramSessionId");
 
                     b.HasIndex("UpdatedById");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("RepostSettings");
                 });
@@ -2042,6 +2288,9 @@ namespace TgPoster.Storage.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ActiveRepostSettingsId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("ActiveScheduleId")
                         .HasColumnType("uuid");
 
@@ -2085,6 +2334,8 @@ namespace TgPoster.Storage.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ActiveRepostSettingsId");
 
                     b.HasIndex("ActiveScheduleId");
 
@@ -3150,14 +3401,18 @@ namespace TgPoster.Storage.Data.Migrations
                     b.HasOne("TgPoster.Storage.Data.Entities.Message", "Message")
                         .WithMany("RepostLogs")
                         .HasForeignKey("MessageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("TgPoster.Storage.Data.Entities.RepostDestination", "RepostDestination")
                         .WithMany("RepostLogs")
                         .HasForeignKey("RepostDestinationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.RepostPromoItem", "RepostPromoItem")
+                        .WithMany("RepostLogs")
+                        .HasForeignKey("RepostPromoItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("TgPoster.Storage.Data.Entities.User", "UpdatedBy")
                         .WithMany()
@@ -3170,6 +3425,103 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Navigation("Message");
 
                     b.Navigation("RepostDestination");
+
+                    b.Navigation("RepostPromoItem");
+
+                    b.Navigation("UpdatedBy");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostPromoFile", b =>
+                {
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "DeletedBy")
+                        .WithMany()
+                        .HasForeignKey("DeletedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.RepostPromoItem", "PromoItem")
+                        .WithMany("Files")
+                        .HasForeignKey("RepostPromoItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "UpdatedBy")
+                        .WithMany()
+                        .HasForeignKey("UpdatedById");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("DeletedBy");
+
+                    b.Navigation("PromoItem");
+
+                    b.Navigation("UpdatedBy");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostPromoItem", b =>
+                {
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "DeletedBy")
+                        .WithMany()
+                        .HasForeignKey("DeletedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.RepostSettings", "RepostSettings")
+                        .WithMany("PromoItems")
+                        .HasForeignKey("RepostSettingsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "UpdatedBy")
+                        .WithMany()
+                        .HasForeignKey("UpdatedById");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("DeletedBy");
+
+                    b.Navigation("RepostSettings");
+
+                    b.Navigation("UpdatedBy");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostPromoMediaCache", b =>
+                {
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "DeletedBy")
+                        .WithMany()
+                        .HasForeignKey("DeletedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.RepostPromoFile", "PromoFile")
+                        .WithMany("MediaCaches")
+                        .HasForeignKey("RepostPromoFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.TelegramSession", "TelegramSession")
+                        .WithMany()
+                        .HasForeignKey("TelegramSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "UpdatedBy")
+                        .WithMany()
+                        .HasForeignKey("UpdatedById");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("DeletedBy");
+
+                    b.Navigation("PromoFile");
+
+                    b.Navigation("TelegramSession");
 
                     b.Navigation("UpdatedBy");
                 });
@@ -3187,8 +3539,7 @@ namespace TgPoster.Storage.Data.Migrations
                     b.HasOne("TgPoster.Storage.Data.Entities.Schedule", "Schedule")
                         .WithMany("RepostSettings")
                         .HasForeignKey("ScheduleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("TgPoster.Storage.Data.Entities.TelegramSession", "TelegramSession")
                         .WithMany()
@@ -3200,6 +3551,12 @@ namespace TgPoster.Storage.Data.Migrations
                         .WithMany()
                         .HasForeignKey("UpdatedById");
 
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("CreatedBy");
 
                     b.Navigation("DeletedBy");
@@ -3209,6 +3566,8 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Navigation("TelegramSession");
 
                     b.Navigation("UpdatedBy");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("TgPoster.Storage.Data.Entities.Schedule", b =>
@@ -3315,6 +3674,11 @@ namespace TgPoster.Storage.Data.Migrations
 
             modelBuilder.Entity("TgPoster.Storage.Data.Entities.TelegramBotInboxSettings", b =>
                 {
+                    b.HasOne("TgPoster.Storage.Data.Entities.RepostSettings", "ActiveRepostSettings")
+                        .WithMany()
+                        .HasForeignKey("ActiveRepostSettingsId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("TgPoster.Storage.Data.Entities.Schedule", "ActiveSchedule")
                         .WithMany()
                         .HasForeignKey("ActiveScheduleId")
@@ -3337,6 +3701,8 @@ namespace TgPoster.Storage.Data.Migrations
                     b.HasOne("TgPoster.Storage.Data.Entities.User", "UpdatedBy")
                         .WithMany()
                         .HasForeignKey("UpdatedById");
+
+                    b.Navigation("ActiveRepostSettings");
 
                     b.Navigation("ActiveSchedule");
 
@@ -3543,9 +3909,23 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Navigation("Items");
                 });
 
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostPromoFile", b =>
+                {
+                    b.Navigation("MediaCaches");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostPromoItem", b =>
+                {
+                    b.Navigation("Files");
+
+                    b.Navigation("RepostLogs");
+                });
+
             modelBuilder.Entity("TgPoster.Storage.Data.Entities.RepostSettings", b =>
                 {
                     b.Navigation("Destinations");
+
+                    b.Navigation("PromoItems");
                 });
 
             modelBuilder.Entity("TgPoster.Storage.Data.Entities.Schedule", b =>

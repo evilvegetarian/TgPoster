@@ -1,3 +1,4 @@
+using Amazon.S3;
 using Hangfire;
 using Microsoft.Extensions.Logging.Abstractions;
 using MassTransit;
@@ -12,6 +13,7 @@ using Telegram.Bot.Requests.Abstractions;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
+using TgPoster.Worker.Domain.ConfigModels;
 using TgPoster.Worker.Domain.UseCases.BotInbox;
 using TgPoster.Worker.Domain.UseCases.BotInbox.Modules;
 using TgPoster.Worker.Domain.UseCases.BotInbox.Ui;
@@ -164,8 +166,16 @@ public sealed class BotScheduleManagementShould
 
 		var ui = new BotUiClient(NullLogger<BotUiClient>.Instance);
 		var homeModule = new HomeBotModule(storage.Object, ui, fakeTime);
+		var repostPoolModule = new RepostPoolBotModule(
+			storage.Object,
+			stateStore,
+			ui,
+			new Mock<IAmazonS3>().Object,
+			new S3Options { AccessKey = "test", SecretKey = "test", ServiceUrl = "http://127.0.0.1:9000", BucketName = "test" },
+			NullLogger<RepostPoolBotModule>.Instance);
 		var inboxModule = new InboxBotModule(
 			storage.Object, timePostingService, pendingStore, ui, fakeTime, new Mock<IPublishEndpoint>().Object,
+			repostPoolModule,
 			NullLogger<InboxBotModule>.Instance);
 		var postActionsModule = new PostActionsBotModule(
 			storage.Object, pendingStore, inboxModule, new Mock<IBackgroundJobClient>().Object, ui, fakeTime);
@@ -181,15 +191,17 @@ public sealed class BotScheduleManagementShould
 			ui,
 			homeModule,
 			channelModule,
+			repostPoolModule,
 			inboxModule,
-			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule, reactionsModule],
+			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule, reactionsModule, repostPoolModule],
 			[
 				new DayTimesInputHandler(gridModule),
 				new JitterInputHandler(gridModule),
 				new TimeZoneInputHandler(gridModule),
-				signatureModule
+				signatureModule,
+				repostPoolModule
 			],
-			[]);
+			[repostPoolModule]);
 	}
 
 	[Fact]

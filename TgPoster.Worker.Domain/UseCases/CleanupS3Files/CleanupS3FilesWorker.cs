@@ -45,6 +45,12 @@ internal sealed class CleanupS3FilesWorker(
 
 			foreach (var s3Object in listResponse.S3Objects ?? [])
 			{
+				// Файлы пула медиа живут до явного удаления креатива, поэтому не чистим их по возрасту превью-кэша
+				if (s3Object.Key.StartsWith("repost-media/", StringComparison.Ordinal))
+				{
+					continue;
+				}
+
 				if (s3Object.LastModified is null || s3Object.LastModified.Value.ToUniversalTime() >= threshold)
 				{
 					continue;

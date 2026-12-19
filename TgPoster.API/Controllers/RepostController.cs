@@ -6,12 +6,15 @@ using TgPoster.API.Common;
 using TgPoster.API.Domain.UseCases.Messages.ListMessage;
 using TgPoster.API.Domain.UseCases.Repost.AddDestinationsFromDiscover;
 using TgPoster.API.Domain.UseCases.Repost.AddRepostDestination;
+using TgPoster.API.Domain.UseCases.Repost.CreateRepostPromoItem;
 using TgPoster.API.Domain.UseCases.Repost.CreateRepostSettings;
 using TgPoster.API.Domain.UseCases.Repost.DeleteRepostDestination;
 using TgPoster.API.Domain.UseCases.Repost.DeleteRepostDestinations;
+using TgPoster.API.Domain.UseCases.Repost.DeleteRepostPromoItem;
 using TgPoster.API.Domain.UseCases.Repost.DeleteRepostSettings;
 using TgPoster.API.Domain.UseCases.Repost.GetRepostImportJob;
 using TgPoster.API.Domain.UseCases.Repost.GetRepostLogsSummary;
+using TgPoster.API.Domain.UseCases.Repost.GetRepostPromoFile;
 using TgPoster.API.Domain.UseCases.Repost.GetRepostSettings;
 using TgPoster.API.Domain.UseCases.Repost.ListRepostLogs;
 using TgPoster.API.Domain.UseCases.Repost.ListRepostSettings;
@@ -20,6 +23,7 @@ using TgPoster.API.Domain.UseCases.Repost.RefreshDestinationInfo;
 using TgPoster.API.Domain.UseCases.Repost.RestoreRepostDestination;
 using TgPoster.API.Domain.UseCases.Repost.SetRepostDestinationsActive;
 using TgPoster.API.Domain.UseCases.Repost.UpdateRepostDestination;
+using TgPoster.API.Domain.UseCases.Repost.UpdateRepostPromoItem;
 using TgPoster.API.Domain.UseCases.Repost.UpdateRepostSettings;
 using TgPoster.API.Mapper;
 using TgPoster.API.Models;
@@ -51,7 +55,9 @@ public sealed class RepostController(ISender sender) : ControllerBase
 	{
 		var command = new CreateRepostSettingsCommand(
 			request.ScheduleId,
+			request.Name,
 			request.TelegramSessionId,
+			request.SourceMode,
 			request.Destinations);
 
 		var result = await sender.Send(command, ct);
@@ -131,13 +137,25 @@ public sealed class RepostController(ISender sender) : ControllerBase
 		var command = new UpdateRepostSettingsCommand(
 			id,
 			request.IsActive,
+			request.Name,
+			request.ScheduleId,
+			request.SourceMode,
+			request.PoolIntervalMinMinutes,
+			request.PoolIntervalMaxMinutes,
+			request.ActiveHoursStart,
+			request.ActiveHoursEnd,
+			request.TimeZoneId,
+			request.MaxSessionPostsPerDay,
 			request.DefaultDelayMinSeconds,
 			request.DefaultDelayMaxSeconds,
 			request.DefaultRepostEveryNth,
 			request.DefaultSkipProbability,
 			request.DefaultMaxRepostsPerDay,
 			request.DefaultDropAuthor,
-			request.DefaultDropMediaCaptions);
+			request.DefaultDropMediaCaptions,
+			request.DefaultRemoveSignature,
+			request.DefaultRemoveLinks,
+			request.DefaultSourceModeOverride);
 
 		await sender.Send(command, ct);
 
@@ -289,7 +307,10 @@ public sealed class RepostController(ISender sender) : ControllerBase
 			request.SkipProbability,
 			request.MaxRepostsPerDay,
 			request.DropAuthor,
-			request.DropMediaCaptions);
+			request.DropMediaCaptions,
+			request.RemoveSignature,
+			request.RemoveLinks,
+			request.SourceModeOverride);
 		await sender.Send(command, ct);
 
 		return NoContent();
@@ -435,5 +456,90 @@ public sealed class RepostController(ISender sender) : ControllerBase
 	{
 		var response = await sender.Send(request.ToDomain(), ct);
 		return Ok(response);
+	}
+
+	/// <summary>
+	/// Загрузка нового креатива (фото/видео/альбом и варианты подписи) в пул медиа кампании
+	/// </summary>
+	/// <param name="settingsId"></param>
+	/// <param name="request"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	[HttpPost(Routes.Repost.CreatePromoItem)]
+	[Consumes("multipart/form-data")]
+	[ProducesResponseType(StatusCodes.Status201Created, Type = typeof(RepostPromoItemDto))]
+	[ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> CreatePromoItem(
+		[FromRoute] [Required] Guid settingsId,
+		[FromForm] CreateRepostPromoItemRequest request,
+		CancellationToken ct
+	)
+	{
+		var command = new CreateRepostPromoItemCommand(settingsId, request.CaptionVariants, request.Files);
+		var response = await sender.Send(command, ct);
+		return StatusCode(StatusCodes.Status201Created, response);
+	}
+
+	/// <summary>
+	/// Обновление активности и вариантов подписи креатива пула медиа
+	/// </summary>
+	/// <param name="id"></param>
+	/// <param name="request"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	[HttpPut(Routes.Repost.UpdatePromoItem)]
+	[ProducesResponseType(StatusCodes.Status204NoContent)]
+	[ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> UpdatePromoItem(
+		[FromRoute] [Required] Guid id,
+		[FromBody] [Required] UpdateRepostPromoItemRequest request,
+		CancellationToken ct
+	)
+	{
+		await sender.Send(new UpdateRepostPromoItemCommand(id, request.IsActive, request.CaptionVariants), ct);
+		return NoContent();
+	}
+
+	/// <summary>
+	/// Удаление креатива пула медиа и его файлов из S3
+	/// </summary>
+	/// <param name="id"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	[HttpDelete(Routes.Repost.DeletePromoItem)]
+	[ProducesResponseType(StatusCodes.Status204NoContent)]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> DeletePromoItem([FromRoute] [Required] Guid id, CancellationToken ct)
+	{
+		await sender.Send(new DeleteRepostPromoItemCommand(id), ct);
+		return NoContent();
+	}
+
+	/// <summary>
+	/// Получение файла креатива из S3 по подписанному токену или авторизации владельца
+	/// </summary>
+	/// <param name="fileId"></param>
+	/// <param name="token"></param>
+	/// <param name="ct"></param>
+	/// <returns></returns>
+	[HttpGet(Routes.Repost.GetPromoFile)]
+	[AllowAnonymous]
+	[ProducesResponseType(StatusCodes.Status200OK, Type = typeof(FileStreamResult))]
+	[ProducesResponseType(StatusCodes.Status401Unauthorized, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+	[ProducesResponseType(StatusCodes.Status500InternalServerError, Type = typeof(ProblemDetails))]
+	public async Task<IActionResult> GetPromoFile(
+		[FromRoute] [Required] Guid fileId,
+		[FromQuery] string? token,
+		CancellationToken ct
+	)
+	{
+		var file = await sender.Send(new GetRepostPromoFileQuery(fileId, token), ct);
+		return File(file.Stream, file.ContentType, enableRangeProcessing: true);
 	}
 }

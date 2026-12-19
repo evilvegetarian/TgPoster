@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shared.Enums;
 using TgPoster.API.Domain.UseCases.Repost.UpdateRepostSettings;
 using TgPoster.Storage.Data;
 using TgPoster.Storage.Data.Entities;
@@ -10,12 +11,26 @@ internal sealed class UpdateRepostSettingsStorage(PosterContext context) : IUpda
 	public Task<bool> SettingsExistsAsync(Guid id, Guid userId, CancellationToken ct)
 	{
 		return context.Set<RepostSettings>()
-			.AnyAsync(x => x.Id == id && x.Schedule.UserId == userId, ct);
+			.AnyAsync(x => x.Id == id && x.UserId == userId, ct);
+	}
+
+	public Task<bool> ScheduleExistsAsync(Guid scheduleId, Guid userId, CancellationToken ct)
+	{
+		return context.Schedules.AnyAsync(x => x.Id == scheduleId && x.UserId == userId, ct);
 	}
 
 	public async Task UpdateSettingsAsync(
 		Guid id,
 		bool isActive,
+		string? name,
+		Guid? scheduleId,
+		RepostSourceMode sourceMode,
+		int poolIntervalMinMinutes,
+		int poolIntervalMaxMinutes,
+		TimeOnly activeHoursStart,
+		TimeOnly activeHoursEnd,
+		string timeZoneId,
+		int? maxSessionPostsPerDay,
 		int defaultDelayMinSeconds,
 		int defaultDelayMaxSeconds,
 		int defaultRepostEveryNth,
@@ -23,6 +38,9 @@ internal sealed class UpdateRepostSettingsStorage(PosterContext context) : IUpda
 		int? defaultMaxRepostsPerDay,
 		bool defaultDropAuthor,
 		bool defaultDropMediaCaptions,
+		bool defaultRemoveSignature,
+		bool defaultRemoveLinks,
+		RepostSourceMode? defaultSourceModeOverride,
 		CancellationToken ct
 	)
 	{
@@ -30,6 +48,15 @@ internal sealed class UpdateRepostSettingsStorage(PosterContext context) : IUpda
 			.FirstAsync(x => x.Id == id, ct);
 
 		settings.IsActive = isActive;
+		settings.Name = name;
+		settings.ScheduleId = scheduleId;
+		settings.SourceMode = sourceMode;
+		settings.PoolIntervalMinMinutes = poolIntervalMinMinutes;
+		settings.PoolIntervalMaxMinutes = poolIntervalMaxMinutes;
+		settings.ActiveHoursStart = activeHoursStart;
+		settings.ActiveHoursEnd = activeHoursEnd;
+		settings.TimeZoneId = timeZoneId;
+		settings.MaxSessionPostsPerDay = maxSessionPostsPerDay;
 		settings.DefaultDelayMinSeconds = defaultDelayMinSeconds;
 		settings.DefaultDelayMaxSeconds = defaultDelayMaxSeconds;
 		settings.DefaultRepostEveryNth = defaultRepostEveryNth;
@@ -37,6 +64,9 @@ internal sealed class UpdateRepostSettingsStorage(PosterContext context) : IUpda
 		settings.DefaultMaxRepostsPerDay = defaultMaxRepostsPerDay;
 		settings.DefaultDropAuthor = defaultDropAuthor;
 		settings.DefaultDropMediaCaptions = defaultDropMediaCaptions;
+		settings.DefaultRemoveSignature = defaultRemoveSignature;
+		settings.DefaultRemoveLinks = defaultRemoveLinks;
+		settings.DefaultSourceModeOverride = defaultSourceModeOverride;
 
 		await context.SaveChangesAsync(ct);
 	}

@@ -93,9 +93,24 @@ public sealed record RepostDestinationDto
 	public bool DropAuthor { get; init; }
 
 	/// <summary>
-	///     Убирать подпись у медиа (действует только при DropAuthor = true)
+	/// Убирать подпись у медиа (действует только при DropAuthor = true)
 	/// </summary>
 	public bool DropMediaCaptions { get; init; }
+
+	/// <summary>
+	/// Убирать подпись канала при отправке от лица аккаунта (действует только при DropAuthor = true)
+	/// </summary>
+	public bool RemoveSignature { get; init; }
+
+	/// <summary>
+	/// Удалять ссылки и @упоминания при отправке от лица аккаунта (действует только при DropAuthor = true)
+	/// </summary>
+	public bool RemoveLinks { get; init; }
+
+	/// <summary>
+	/// Индивидуальный режим источника контента для этого чата (null — как в кампании)
+	/// </summary>
+	public RepostSourceMode? SourceModeOverride { get; init; }
 
 	/// <summary>
 	/// Время последнего успешного репоста в канал, null если репостов ещё не было

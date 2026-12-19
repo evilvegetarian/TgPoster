@@ -61,7 +61,7 @@ public sealed class RefreshDestinationInfoStorageShould(StorageTestFixture fixtu
 		var destination = await new RepostDestinationBuilder(context).CreateAsync();
 		var settings = await context.RepostSettings
 			.Where(x => x.Id == destination.RepostSettingsId)
-			.Select(x => new { x.TelegramSessionId, x.Schedule.UserId })
+			.Select(x => new { x.TelegramSessionId, x.UserId })
 			.FirstAsync();
 
 		var result = await sut.GetTelegramSessionIdAsync(destination.Id, settings.UserId, CancellationToken.None);

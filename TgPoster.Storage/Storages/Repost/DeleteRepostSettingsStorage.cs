@@ -9,7 +9,7 @@ internal sealed class DeleteRepostSettingsStorage(PosterContext context) : IDele
 {
 	public Task<bool> RepostSettingsExistsAsync(Guid id, Guid userId, CancellationToken ct)
 	{
-		return context.Set<RepostSettings>().AnyAsync(x => x.Id == id && x.Schedule.UserId == userId, ct);
+		return context.Set<RepostSettings>().AnyAsync(x => x.Id == id && x.UserId == userId, ct);
 	}
 
 	public async Task DeleteRepostSettingsAsync(Guid id, CancellationToken ct)

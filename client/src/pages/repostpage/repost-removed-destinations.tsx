@@ -114,6 +114,11 @@ function RemovedDestinationRow({settingsId, destination, onChanged}: RemovedDest
                 repostEveryNth: destination.repostEveryNth ?? 1,
                 skipProbability: destination.skipProbability ?? 0,
                 maxRepostsPerDay: destination.maxRepostsPerDay,
+                dropAuthor: destination.dropAuthor ?? false,
+                dropMediaCaptions: destination.dropMediaCaptions ?? false,
+                removeSignature: destination.removeSignature ?? false,
+                removeLinks: destination.removeLinks ?? false,
+                sourceModeOverride: destination.sourceModeOverride ?? undefined,
             },
         });
     }
