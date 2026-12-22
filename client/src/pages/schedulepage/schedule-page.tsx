@@ -38,6 +38,7 @@ import {useGetApiV1Youtube} from "@/api/endpoints/you-tube-account/you-tube-acco
 import {useGetApiV1TelegramBot} from "@/api/endpoints/telegram-bot/telegram-bot.ts";
 import {ScheduleCrossPostSection} from "@/components/cross-post/schedule-cross-post-section.tsx";
 import {ScheduleReactionsCard} from "@/components/schedule/schedule-reactions-card.tsx";
+import {ScheduleTranslationCard} from "@/components/schedule/schedule-translation-card.tsx";
 import {formatScheduleReactionSummary} from "@/utils/telegram-reactions.ts";
 
 
@@ -826,6 +827,23 @@ export function SchedulePage() {
 
                             <ScheduleCrossPostSection scheduleId={editingSchedule.id}/>
 
+                            <ScheduleTranslationCard
+                                key={editingSchedule.id}
+                                schedule={editingSchedule}
+                                isSaving={updateSchedulePending}
+                                onSave={(translationLanguage, translationSeparator) => updateScheduleMutate({
+                                    id: editingSchedule.id,
+                                    data: {translationLanguage, translationSeparator, youTubeAccountId: editingSchedule.youTubeAccountId ?? null},
+                                }, {
+                                    onSuccess: () => {
+                                        refetchSchedules()
+                                        setEditingSchedule(prev => prev?.id === editingSchedule.id
+                                            ? {...prev, translationLanguage, translationSeparator}
+                                            : prev)
+                                    },
+                                })}
+                            />
+
                             <Card>
                                 <CardHeader>
                                     <CardTitle className="flex items-center gap-2">
@@ -906,9 +924,8 @@ export function SchedulePage() {
                                                 className="rounded bg-muted px-1 py-0.5">{'<a href="https://t.me/канал">текст</a>'}</code>
                                             {" "}
                                             — в канале будет виден только текст. Допустимы теги b, i, u, s, a, code,
-                                            pre, span, tg-spoiler, blockquote, и все они должны быть закрыты. Если текст
-                                            поста вместе с подписью не помещается в лимит Telegram, обрезается текст
-                                            поста.
+                                            pre, span, tg-spoiler, blockquote, и все они должны быть закрыты. Если пост
+                                            без автоперевода не помещается вместе с подписью, его текст сокращается.
                                         </p>
                                         <p className="text-xs text-muted-foreground">
                                             Символы {"<"} и {"&"} вне тегов нужно писать как

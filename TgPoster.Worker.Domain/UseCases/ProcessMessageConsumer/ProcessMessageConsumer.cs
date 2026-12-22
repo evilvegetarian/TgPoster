@@ -72,6 +72,8 @@ internal sealed class ProcessMessageConsumer(
 		var messageDto = new MessageDto
 		{
 			IsNeedVerified = isNeedVerified,
+			TranslationLanguage = parameters.TranslationLanguage,
+			TranslationSeparator = parameters.TranslationSeparator,
 			ScheduleId = scheduleId,
 			ChannelParsingSettingId = command.Id,
 			SourceMessageId = sourceMessageId
@@ -132,7 +134,9 @@ internal sealed class ProcessMessageConsumer(
 					}
 				}
 
-				messageDto.Text = !deleteText && !string.IsNullOrEmpty(message.Text) ? message.Text : null;
+				// У альбома подпись для перевода часто есть только у первого файла
+				if (parameters.TranslationLanguage is null || !string.IsNullOrWhiteSpace(message.Text))
+					messageDto.Text = !deleteText && !string.IsNullOrEmpty(message.Text) ? message.Text : null;
 			}
 
 			var messagesToDelete = new List<int>();
@@ -269,6 +273,11 @@ internal sealed class ProcessMessageConsumer(
 			if (useAi && createdMessageId is { } messageId)
 			{
 				await publishEndpoint.Publish(new GenerateMessageAiContentContract { MessageId = messageId }, ct);
+			}
+			else if (createdMessageId is { } id && parameters.TranslationLanguage is not null
+			         && !string.IsNullOrWhiteSpace(messageDto.Text))
+			{
+				await publishEndpoint.Publish(new TranslateMessageContract(id), ct);
 			}
 		}
 	}

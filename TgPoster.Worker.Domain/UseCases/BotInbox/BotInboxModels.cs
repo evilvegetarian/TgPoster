@@ -142,7 +142,10 @@ public sealed record BotPostDetails(
 	string? TextMessage,
 	BotPostState State,
 	string? SendError,
-	IReadOnlyList<BotPostMediaView> Media
+	IReadOnlyList<BotPostMediaView> Media,
+	string? TranslatedText = null,
+	string? TranslationSeparator = null,
+	MessageTranslationStatus? TranslationStatus = null
 )
 {
 	public bool IsEditable => State is BotPostState.Planned

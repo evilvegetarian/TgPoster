@@ -1,7 +1,9 @@
+using MassTransit;
 using Microsoft.AspNetCore.Http;
 using Moq;
 using Security.Cryptography;
 using Security.IdentityServices;
+using Shared.Enums;
 using Shared.Telegram;
 using Shared.Utilities;
 using Shouldly;
@@ -25,6 +27,7 @@ public sealed class EditMessageUseCaseShould
 	private readonly Guid messageId = Guid.NewGuid();
 	private readonly Mock<IPublishedMessageService> publishedMessageService = new();
 	private readonly Guid scheduleId = Guid.NewGuid();
+	private readonly Mock<IPublishEndpoint> publisher = new();
 	private readonly Mock<IEditMessageStorage> storage = new();
 	private readonly EditMessageUseCase sut;
 	private readonly Guid userId = Guid.NewGuid();
@@ -54,7 +57,7 @@ public sealed class EditMessageUseCaseShould
 			.ReturnsAsync(ApiResult.Success());
 
 		sut = new EditMessageUseCase(storage.Object, identity.Object, tokenService, telegramService.Object,
-			new TelegramBotManager(), publishedMessageService.Object, new FixedTimeProvider(Now));
+			new TelegramBotManager(), publishedMessageService.Object, new FixedTimeProvider(Now), publisher.Object);
 	}
 
 	[Fact]
@@ -218,6 +221,44 @@ public sealed class EditMessageUseCaseShould
 
 		publishedMessageService.Verify(x => x.EditTextAsync(Token, ChannelId, 12, false, text,
 			It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Theory]
+	[InlineData("старый текст", "Changed", "старый текст\n\n• • •\n\nChanged\n\nКанал")]
+	[InlineData("правка", null, "правка\n\n• • •\n\nOriginal\n\nКанал")]
+	[InlineData("старый текст", "", "старый текст\n\nКанал")]
+	public async Task EditBothTextsManually_WhenAlreadyPublished(string text, string? translation, string expected)
+	{
+		SetupMessage(Published([]) with
+		{
+			TranslationLanguage = "en",
+			TranslationSeparator = "• • •",
+			TranslatedText = "Original",
+			TranslationStatus = MessageTranslationStatus.Ready,
+			Signature = "Канал"
+		});
+
+		await sut.Handle(Command(text, []) with { TranslatedText = translation }, CancellationToken.None);
+
+		publishedMessageService.Verify(x => x.EditTextAsync(Token, ChannelId, 42, false, expected,
+			It.IsAny<CancellationToken>()), Times.Once);
+		publisher.VerifyNoOtherCalls();
+	}
+
+	[Theory]
+	[InlineData("новый текст", null, true)]
+	[InlineData("старый текст", null, false)]
+	[InlineData("новый текст", "New text", false)]
+	[InlineData("новый текст", "", false)]
+	public async Task RequestOnlyNecessaryTranslations_WhenEditingQueue(string text, string? translation, bool queue)
+	{
+		SetupMessage(Published([]) with { IsPublished = false, TranslationLanguage = "en" });
+
+		await sut.Handle(Command(text, []) with { TimePosting = Now.AddHours(1), TranslatedText = translation },
+			CancellationToken.None);
+
+		publisher.Verify(x => x.Publish(It.Is<TranslateMessageContract>(m => m.MessageId == messageId),
+			It.IsAny<CancellationToken>()), queue ? Times.Once() : Times.Never());
 	}
 
 	[Fact]

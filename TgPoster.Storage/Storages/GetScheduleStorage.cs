@@ -25,6 +25,8 @@ internal sealed class GetScheduleStorage(PosterContext context) : IGetScheduleSt
 					x.Messages.Count(m => m.Status == MessageStatus.Register && m.TimePosting > DateTime.Now),
 				SignatureFooter = x.SignatureFooter,
 				SignatureEnabled = x.SignatureEnabled,
+				TranslationLanguage = x.TranslationLanguage,
+				TranslationSeparator = x.TranslationSeparator,
 				TimeJitterMinutes = x.TimeJitterMinutes,
 				TimeZoneId = x.TimeZoneId,
 				ReactionMode = x.ReactionMode,

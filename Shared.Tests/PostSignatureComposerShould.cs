@@ -11,6 +11,31 @@ public sealed class PostSignatureComposerShould
 	private const string Signature = "<a href=\"https://t.me/channel\">Подписаться</a>";
 
 	[Theory]
+	[InlineData(null, "\n\n────────────\n\n")]
+	[InlineData("", "\n\n")]
+	[InlineData("  • • •  ", "\n\n• • •\n\n")]
+	[InlineData("<&>", "\n\n&lt;&amp;&gt;\n\n")]
+	public void InsertSeparatorOnlyBetweenTexts_WhenTranslationIsPresent(string? separator, string expected)
+	{
+		var post = PostSignatureComposer.ComposeTranslated("<b>Hello</b>", "Привет", separator, Signature);
+
+		post.ShouldBe("<b>Hello</b>" + expected + "Привет\n\n" + Signature);
+	}
+
+	[Fact]
+	public void KeepOriginalAndSignatureWithoutSeparator_WhenTranslationIsMissing()
+	{
+		PostSignatureComposer.ComposeTranslated("Hello", null, "---", Signature)
+			.ShouldBe("Hello\n\n" + Signature);
+	}
+
+	[Fact]
+	public void CountVisibleCharacters_WhenPostContainsHtmlAndEmoji()
+	{
+		PostSignatureComposer.TextLength("<b>😀 &amp; Я</b>").ShouldBe(5);
+	}
+
+	[Theory]
 	[InlineData(null)]
 	[InlineData("")]
 	[InlineData("   ")]

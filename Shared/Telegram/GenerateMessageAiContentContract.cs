@@ -10,3 +10,5 @@ public sealed class GenerateMessageAiContentContract
 	/// </summary>
 	public required Guid MessageId { get; init; }
 }
+
+public sealed record TranslateMessageContract(Guid MessageId);

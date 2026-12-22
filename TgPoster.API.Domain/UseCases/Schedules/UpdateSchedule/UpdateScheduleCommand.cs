@@ -13,5 +13,7 @@ public sealed record UpdateScheduleCommand(
 	int? TimeJitterMinutes = null,
 	string? TimeZoneId = null,
 	ScheduleReactionMode? ReactionMode = null,
-	IReadOnlyList<string>? ReactionEmojis = null
+	IReadOnlyList<string>? ReactionEmojis = null,
+	string? TranslationLanguage = null,
+	string? TranslationSeparator = null
 ) : IRequest;

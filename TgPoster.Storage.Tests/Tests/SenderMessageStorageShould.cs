@@ -140,7 +140,7 @@ public class SenderMessageStorageShould(StorageTestFixture fixture) : IClassFixt
 		context.Messages.Add(message);
 		await context.SaveChangesAsync();
 
-		await sut.SaveTelegramMessageIdsAsync(message.Id, 42, [42, 43], 43, CancellationToken.None);
+		await sut.SaveTelegramMessageIdsAsync(message.Id, 42, [42, 43], 43, null, CancellationToken.None);
 
 		await using var check = fixture.GetDbContext();
 		var saved = await check.Messages.FirstAsync(x => x.Id == message.Id);
@@ -315,7 +315,7 @@ public class SenderMessageStorageShould(StorageTestFixture fixture) : IClassFixt
 		await context.Messages.AddAsync(msg);
 		await context.SaveChangesAsync();
 
-		await sut.SaveTelegramMessageIdsAsync(msg.Id, 12345, [12345, 12346, 12347], 12347, CancellationToken.None);
+		await sut.SaveTelegramMessageIdsAsync(msg.Id, 12345, [12345, 12346, 12347], 12347, null, CancellationToken.None);
 		await context.Entry(msg).ReloadAsync();
 
 		msg.TelegramMessageId.ShouldBe(12345);
@@ -329,7 +329,7 @@ public class SenderMessageStorageShould(StorageTestFixture fixture) : IClassFixt
 		var nonExistingId = Guid.NewGuid();
 
 		await Should.NotThrowAsync(async () =>
-			await sut.SaveTelegramMessageIdsAsync(nonExistingId, 12345, [12345], 12345, CancellationToken.None));
+			await sut.SaveTelegramMessageIdsAsync(nonExistingId, 12345, [12345], 12345, null, CancellationToken.None));
 	}
 
 	[Fact]

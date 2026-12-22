@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Shared.Utilities;
@@ -23,6 +25,7 @@ public static class TelegramLimits
 /// </summary>
 public static partial class PostSignatureComposer
 {
+	public const string DefaultTranslationSeparator = "────────────";
 	private const string Separator = "\n\n";
 	private const string Ellipsis = "…";
 
@@ -76,6 +79,34 @@ public static partial class PostSignatureComposer
 			? footer
 			: truncated + Ellipsis + Separator + footer;
 	}
+
+	/// <summary>
+	/// Собирает пост с переводом без обрезки оригинала, перевода и подписи
+	/// </summary>
+	/// <param name="text"></param>
+	/// <param name="translation"></param>
+	/// <param name="separator"></param>
+	/// <param name="signature"></param>
+	/// <returns></returns>
+	public static string ComposeTranslated(string? text, string? translation, string? separator, string? signature)
+	{
+		if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(translation))
+			return Compose(text, signature, int.MaxValue);
+
+		separator ??= DefaultTranslationSeparator;
+		var divider = string.IsNullOrWhiteSpace(separator)
+			? Separator
+			: Separator + WebUtility.HtmlEncode(separator.Trim()) + Separator;
+		return Compose(text.TrimEnd() + divider + translation.Trim(), signature, int.MaxValue);
+	}
+
+	/// <summary>
+	/// Длина текста после разбора HTML Telegram
+	/// </summary>
+	/// <param name="html"></param>
+	/// <returns></returns>
+	public static int TextLength(string html) =>
+		WebUtility.HtmlDecode(TagRegex().Replace(html, string.Empty)).EnumerateRunes().Count();
 
 	/// <summary>
 	///     Проверяет, что подпись является валидным для Telegram HTML

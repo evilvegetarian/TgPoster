@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Hangfire;
 using Shared.CrossPosting;
+using Shared.Enums;
 using Shared.Utilities;
 using Telegram.Bot;
 using Telegram.Bot.Types.ReplyMarkups;
@@ -154,6 +155,7 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		await inboxModule.QueueTranslationAsync(ctx.Bot.BotId, payload.MessageId, ct);
 		await ui.SendHtmlAsync(
 			ctx.BotClient,
 			ctx.Message.Chat.Id,
@@ -1467,7 +1469,27 @@ internal sealed partial class QueuePostsBotModule(
 			header.AppendLine("✍️ Подпись канала будет добавлена при публикации.");
 		}
 
-		if (post.Media.Count > 0 && (post.TextMessage?.Length ?? 0) > TelegramLimits.CaptionLength)
+		var body = post.TextMessage;
+		var length = body?.Length ?? 0;
+		if (post.TranslationStatus == MessageTranslationStatus.Ready)
+		{
+			var combined = PostSignatureComposer.ComposeTranslated(body, post.TranslatedText,
+				post.TranslationSeparator, post.SignatureEnabled ? post.SignatureFooter : null);
+			var translatedLength = PostSignatureComposer.TextLength(combined);
+			if (translatedLength <= TelegramLimits.MessageLength || post.State == BotPostState.Sent)
+			{
+				body = PostSignatureComposer.ComposeTranslated(body, post.TranslatedText, post.TranslationSeparator, null);
+				length = translatedLength;
+			}
+			else
+				header.AppendLine("⚠️ Текст с переводом длиннее 4096 символов. Выйдет оригинал.");
+		}
+		else if (post.TranslationStatus == MessageTranslationStatus.Pending)
+			header.AppendLine("Перевод готовится…");
+		else if (post.TranslationStatus == MessageTranslationStatus.Failed)
+			header.AppendLine("⚠️ Не удалось получить перевод.");
+
+		if (post.Media.Count > 0 && length > TelegramLimits.CaptionLength)
 		{
 			header.AppendLine("ℹ️ Текст длиннее 1024 симв. — уйдёт отдельным сообщением после медиа.");
 		}
@@ -1487,22 +1509,22 @@ internal sealed partial class QueuePostsBotModule(
 
 		string primaryBody;
 		string fallbackBody;
-		if (string.IsNullOrWhiteSpace(post.TextMessage))
+		if (string.IsNullOrWhiteSpace(body))
 		{
 			primaryBody = "<i>(текст отсутствует)</i>";
 			fallbackBody = primaryBody;
 		}
-		else if (post.TextMessage.Length <= MaxBodyInCard)
+		else if (body.Length <= MaxBodyInCard)
 		{
-			primaryBody = $"<blockquote>{post.TextMessage}</blockquote>";
-			var plain = Truncate(TelegramHtmlToText.Convert(post.TextMessage), MaxBodyInCard);
+			primaryBody = $"<blockquote>{body}</blockquote>";
+			var plain = Truncate(TelegramHtmlToText.Convert(body), MaxBodyInCard);
 			fallbackBody = $"<blockquote>{BotUiClient.Html(plain)}</blockquote>";
 		}
 		else
 		{
-			var plain = Truncate(TelegramHtmlToText.Convert(post.TextMessage), MaxBodyInCard);
+			var plain = Truncate(TelegramHtmlToText.Convert(body), MaxBodyInCard);
 			primaryBody = $"<blockquote>{BotUiClient.Html(plain)}</blockquote>\n"
-			              + $"<i>(текст сокращён для предпросмотра, всего {post.TextMessage.Length} симв.)</i>";
+			              + $"<i>(текст сокращён для предпросмотра, всего {body.Length} симв.)</i>";
 			fallbackBody = primaryBody;
 		}
 

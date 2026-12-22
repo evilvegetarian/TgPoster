@@ -67,6 +67,9 @@ internal class SenderMessageStorage(PosterContext context) : ISenderMessageStora
 					Id = message.Id,
 					ScheduleId = message.ScheduleId,
 					Message = message.TextMessage,
+					TranslatedText = message.TranslatedText,
+					TranslationSeparator = message.TranslationSeparator,
+					TranslationStatus = message.TranslationStatus,
 					TimePosting = message.TimePosting,
 					Signature = message.Schedule.SignatureEnabled ? message.Schedule.SignatureFooter : null,
 					File = message.MessageFiles.Where(f => f.ParentFileId is null).OrderBy(f => f.Order)
@@ -238,6 +241,7 @@ internal class SenderMessageStorage(PosterContext context) : ISenderMessageStora
 		int firstId,
 		int[] allIds,
 		int? textMessageId,
+		MessageTranslationStatus? translationStatus,
 		CancellationToken ct
 	)
 	{
@@ -249,6 +253,7 @@ internal class SenderMessageStorage(PosterContext context) : ISenderMessageStora
 			message.TelegramMessageId = firstId;
 			message.TelegramMessageIds = allIds;
 			message.TelegramTextMessageId = textMessageId;
+			message.TranslationStatus = translationStatus;
 			message.Status = MessageStatus.Send;
 			message.SendError = null;
 			await context.SaveChangesAsync(ct);

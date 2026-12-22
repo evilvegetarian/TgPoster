@@ -425,6 +425,21 @@ public class RepostMessageConsumerShould
 	}
 
 	[Fact]
+	public async Task KeepTranslation_WhenRepostingWithoutScheduleSignature()
+	{
+		SetupRepostData(dropAuthor: true, removeSignature: true, textMessage: "Hello",
+			scheduleSignature: "Канал", translatedText: "Привет");
+		tgMessages.Setup(x => x.SendChannelPostAsNativeAsync(sessionId, It.IsAny<TelegramPeer>(),
+				It.IsAny<TelegramPeer>(), It.IsAny<IReadOnlyList<int>>(), "Hello\n\n• • •\n\nПривет",
+				It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+			.ReturnsAsync(TelegramOperationResult<int?>.Success(1001));
+
+		await ConsumeAsync();
+
+		loggedEntries.ShouldHaveSingleItem().Status.ShouldBe(RepostStatus.Success);
+	}
+
+	[Fact]
 	public async Task SendNativelyWithoutSignatureAndLinks_WhenDropAuthorAndCleanFlagsEnabled()
 	{
 		SetupRepostData(
@@ -517,7 +532,8 @@ public class RepostMessageConsumerShould
 		int todaySessionRepostCount = 0,
 		string? textMessage = null,
 		string? scheduleSignature = null,
-		bool hasMediaFiles = false
+		bool hasMediaFiles = false,
+		string? translatedText = null
 	) =>
 		storage.Setup(s => s.GetRepostDataAsync(messageId, settingsId, It.IsAny<CancellationToken>()))
 			.ReturnsAsync(new RepostDataDto
@@ -529,6 +545,8 @@ public class RepostMessageConsumerShould
 				MaxSessionPostsPerDay = maxSessionPostsPerDay,
 				TodaySessionRepostCount = todaySessionRepostCount,
 				TextMessage = textMessage,
+				TranslatedText = translatedText,
+				TranslationSeparator = "• • •",
 				ScheduleSignature = scheduleSignature,
 				HasMediaFiles = hasMediaFiles,
 				Destinations =

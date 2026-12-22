@@ -17,6 +17,11 @@ internal class GetMessageStorage(PosterContext context) : IGetMessageStorage
 			{
 				Id = message.Id,
 				TextMessage = message.TextMessage,
+				TranslationLanguage = message.TranslationLanguage,
+				TranslationSeparator = message.TranslationSeparator,
+				TranslatedText = message.TranslatedText,
+				TranslationStatus = message.TranslationStatus,
+				Signature = message.Schedule.SignatureEnabled ? message.Schedule.SignatureFooter : null,
 				ScheduleId = message.ScheduleId,
 				TimePosting = message.TimePosting,
 				IsSent = message.Status == Data.Enum.MessageStatus.Send,

@@ -1,4 +1,5 @@
 using Shared.AiContent;
+using Shared.Enums;
 
 namespace TgPoster.Worker.Domain.UseCases.GenerateMessageAiContentConsumer;
 
@@ -18,12 +19,27 @@ public sealed record MessageAiGenerationContextDto(
 	string? OpenRouterModel,
 	string? EncryptedOpenRouterToken,
 	AiPromptProfile Profile,
-	IReadOnlyList<MessageAiMediaFileDto> Files
+	IReadOnlyList<MessageAiMediaFileDto> Files,
+	string? TranslationLanguage = null
+);
+
+public sealed record PendingTranslation(
+	Guid MessageId,
+	Guid ScheduleId,
+	string Text,
+	string Language,
+	string? Model,
+	string? EncryptedToken
 );
 
 public interface IGenerateMessageAiContentConsumerStorage
 {
 	Task<MessageAiGenerationContextDto?> GetMessageContextAsync(Guid messageId, CancellationToken ct);
+
+	Task<PendingTranslation?> GetPendingTranslationAsync(Guid messageId, CancellationToken ct);
+
+	Task SaveTranslationIfUnchangedAsync(
+		PendingTranslation source, string? translation, MessageTranslationStatus status, CancellationToken ct);
 
 	Task<bool> SaveGeneratedTextIfUnchangedAsync(
 		Guid messageId,

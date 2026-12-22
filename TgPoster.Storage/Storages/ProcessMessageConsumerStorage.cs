@@ -30,6 +30,8 @@ internal sealed class ProcessMessageConsumerStorage(PosterContext context, GuidF
 				ScheduleId = ch.ScheduleId,
 				CheckNewPosts = ch.CheckNewPosts,
 				UseAi = ch.UseAiForPosts,
+				TranslationLanguage = ch.Schedule.TranslationLanguage,
+				TranslationSeparator = ch.Schedule.TranslationSeparator,
 				TokenOpenRouter =
 					ch.Schedule.OpenRouterSetting != null ? ch.Schedule.OpenRouterSetting.TokenHash : null,
 				ModelOpenRouter =
@@ -92,6 +94,8 @@ internal sealed class ProcessMessageConsumerStorage(PosterContext context, GuidF
 			{
 				Id = id,
 				TextMessage = messageDto.Text,
+				TranslationLanguage = messageDto.TranslationLanguage,
+				TranslationSeparator = messageDto.TranslationLanguage is null ? null : messageDto.TranslationSeparator,
 				ScheduleId = messageDto.ScheduleId,
 				ChannelParsingSettingId = messageDto.ChannelParsingSettingId,
 				SourceMessageId = messageDto.SourceMessageId,
@@ -101,6 +105,7 @@ internal sealed class ProcessMessageConsumerStorage(PosterContext context, GuidF
 				IsTextMessage = messageDto.Text.IsTextMessage(),
 				MessageFiles = messageFiles
 			};
+			message.ResetTranslation();
 			await context.Messages.AddAsync(message, ct);
 			await context.SaveChangesAsync(ct);
 			await transaction.CommitAsync(ct);

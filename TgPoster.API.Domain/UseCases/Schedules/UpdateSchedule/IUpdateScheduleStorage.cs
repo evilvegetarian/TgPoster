@@ -20,6 +20,8 @@ public interface IUpdateScheduleStorage
 	/// <param name="timeZoneId">Идентификатор часового пояса IANA, null оставляет прежний</param>
 	/// <param name="reactionMode">Режим реакций, null оставляет прежний</param>
 	/// <param name="reactionEmojis">Список выбранных эмодзи-реакций, null оставляет прежний</param>
+	/// <param name="translationLanguage"></param>
+	/// <param name="translationSeparator"></param>
 	/// <param name="ct">Токен отмены</param>
 	Task UpdateScheduleAsync(
 		Guid id,
@@ -33,6 +35,8 @@ public interface IUpdateScheduleStorage
 		string? timeZoneId,
 		ScheduleReactionMode? reactionMode,
 		string[]? reactionEmojis,
+		string? translationLanguage,
+		string? translationSeparator,
 		CancellationToken ct
 	);
 

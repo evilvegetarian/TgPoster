@@ -1,3 +1,4 @@
+using MassTransit;
 using MediatR;
 using Security.IdentityServices;
 using Shared.Telegram;
@@ -11,7 +12,8 @@ internal sealed class CreateMessageUseCase(
 	IIdentityProvider identityProvider,
 	ITelegramService telegramService,
 	TelegramTokenService tokenService,
-	TelegramBotManager botManager
+	TelegramBotManager botManager,
+	IPublishEndpoint publishEndpoint
 ) : IRequestHandler<CreateMessageCommand, CreateMessageResponse>
 {
 	public async Task<CreateMessageResponse> Handle(CreateMessageCommand request, CancellationToken ct)
@@ -35,6 +37,9 @@ internal sealed class CreateMessageUseCase(
 			request.CrossPostEnabled,
 			request.CrossPostFormat,
 			ct);
+		if (!string.IsNullOrWhiteSpace(request.Text) && await storage.NeedsTranslationAsync(id, userId, ct))
+			await publishEndpoint.Publish(new TranslateMessageContract(id), ct);
+
 		return new CreateMessageResponse
 		{
 			Id = id

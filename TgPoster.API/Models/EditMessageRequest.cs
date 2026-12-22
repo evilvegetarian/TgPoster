@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Shared.Enums;
 
 namespace TgPoster.API.Models;
@@ -21,6 +22,12 @@ public sealed class EditMessageRequest
 	///     Текстовое сообщение
 	/// </summary>
 	public string? TextMessage { get; set; }
+
+	/// <summary>
+	/// Ручная правка перевода, пустая строка удаляет перевод
+	/// </summary>
+	[DisplayFormat(ConvertEmptyStringToNull = false)]
+	public string? TranslatedText { get; set; }
 
 	/// <summary>
 	///     Старые файлы сообщения

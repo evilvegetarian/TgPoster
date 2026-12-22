@@ -88,6 +88,11 @@ internal sealed class ListMessageStorage(PosterContext context) : IListMessageSt
 			{
 				Id = message.Id,
 				TextMessage = message.TextMessage,
+				TranslationLanguage = message.TranslationLanguage,
+				TranslationSeparator = message.TranslationSeparator,
+				TranslatedText = message.TranslatedText,
+				TranslationStatus = message.TranslationStatus,
+				Signature = message.Schedule.SignatureEnabled ? message.Schedule.SignatureFooter : null,
 				ScheduleId = message.ScheduleId,
 				TimePosting = message.TimePosting,
 				IsVerified = message.IsVerified,

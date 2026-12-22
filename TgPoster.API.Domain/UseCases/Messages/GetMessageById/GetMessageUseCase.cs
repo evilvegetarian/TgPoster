@@ -30,6 +30,10 @@ internal sealed class GetMessageUseCase(
 		{
 			Id = message.Id,
 			TextMessage = message.TextMessage,
+			TranslationLanguage = message.TranslationLanguage,
+			TranslationSeparator = message.TranslationSeparator,
+			TranslatedText = message.TranslatedText,
+			TranslationStatus = message.DisplayTranslationStatus,
 			ScheduleId = message.ScheduleId,
 			TimePosting = message.TimePosting,
 			CanApprove = true,

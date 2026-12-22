@@ -351,6 +351,10 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 		await context.SaveChangesAsync(ct);
 	}
 
+	public Task<bool> NeedsTranslationAsync(Guid botId, Guid messageId, CancellationToken ct) =>
+		context.Messages.AnyAsync(m => m.Id == messageId && m.Schedule.TelegramBotId == botId
+			&& m.TranslationStatus == MessageTranslationStatus.Pending, ct);
+
 	public async Task<Guid> CreateMessageAsync(
 		Guid scheduleId,
 		string? text,
@@ -361,12 +365,16 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 	{
 		var messageId = guidFactory.New();
 		var messageFiles = BuildMessageFiles(messageId, media);
+		var translation = await context.Schedules.Where(s => s.Id == scheduleId)
+			.Select(s => new { s.TranslationLanguage, s.TranslationSeparator }).FirstAsync(ct);
 
 		var message = new Message
 		{
 			Id = messageId,
 			ScheduleId = scheduleId,
 			TextMessage = text,
+			TranslationLanguage = translation.TranslationLanguage,
+			TranslationSeparator = translation.TranslationLanguage is null ? null : translation.TranslationSeparator,
 			IsTextMessage = text.IsTextMessage(),
 			IsVerified = true,
 			Status = MessageStatus.Register,
@@ -375,6 +383,7 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 			MessageFiles = messageFiles
 		};
 
+		message.ResetTranslation();
 		await context.Messages.AddAsync(message, ct);
 		await context.SaveChangesAsync(ct);
 		return messageId;
@@ -612,7 +621,10 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 						f.TgFileId,
 						f.ContentType,
 						f.FileType == FileTypes.Video || f.FileType == FileTypes.VideoClip))
-					.ToList()))
+					.ToList(),
+				x.TranslatedText,
+				x.TranslationSeparator,
+				x.TranslationStatus))
 			.FirstOrDefaultAsync(ct);
 	}
 
@@ -643,7 +655,16 @@ internal sealed class BotInboxStorage(PosterContext context, GuidFactory guidFac
 			}
 		}
 
+		if (message.TextMessage == normalizedText)
+			return true;
+
 		message.TextMessage = normalizedText;
+		message.ResetTranslation();
+		if (message.TranslationLanguage is not null)
+		{
+			context.Entry(message).Property(m => m.TranslatedText).IsModified = true;
+			context.Entry(message).Property(m => m.TranslationStatus).IsModified = true;
+		}
 		message.IsTextMessage = normalizedText.IsTextMessage();
 		await context.SaveChangesAsync(ct);
 		return true;

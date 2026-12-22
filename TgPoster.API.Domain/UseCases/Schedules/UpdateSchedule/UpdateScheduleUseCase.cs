@@ -105,6 +105,7 @@ internal sealed class UpdateScheduleUseCase(
 
 		await storage.UpdateScheduleAsync(request.Id, userId, request.Name, request.YouTubeAccountId,
 			request.TelegramBotId, request.SignatureFooter, request.SignatureEnabled, request.TimeJitterMinutes,
-			normalizedTimeZoneId, effectiveMode, normalizedEmojis, ct);
+			normalizedTimeZoneId, effectiveMode, normalizedEmojis, request.TranslationLanguage,
+			request.TranslationSeparator?.Trim(), ct);
 	}
 }

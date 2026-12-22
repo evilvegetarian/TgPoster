@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Shared.Enums;
+using Shared.Utilities;
 
 namespace TgPoster.API.Domain.UseCases.Schedules.ListSchedule;
 
@@ -74,6 +75,11 @@ public sealed record ScheduleResponse
 	///     Признак того, что подпись добавляется к постам
 	/// </summary>
 	public required bool SignatureEnabled { get; init; }
+
+	public string? TranslationLanguage { get; init; }
+
+	[Required(AllowEmptyStrings = true)]
+	public string TranslationSeparator { get; init; } = PostSignatureComposer.DefaultTranslationSeparator;
 
 	/// <summary>
 	///     Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)

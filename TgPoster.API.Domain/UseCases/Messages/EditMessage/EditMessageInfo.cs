@@ -1,3 +1,5 @@
+using Shared.Enums;
+
 namespace TgPoster.API.Domain.UseCases.Messages.EditMessage;
 
 /// <summary>
@@ -20,6 +22,10 @@ public sealed record EditMessageInfo
 	public required bool IsPublished { get; init; }
 
 	public string? Text { get; init; }
+	public string? TranslationLanguage { get; init; }
+	public string? TranslationSeparator { get; init; }
+	public string? TranslatedText { get; init; }
+	public MessageTranslationStatus? TranslationStatus { get; init; }
 
 	/// <summary>
 	/// Подпись расписания, null — подпись выключена

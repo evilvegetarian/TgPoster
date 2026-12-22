@@ -128,6 +128,8 @@ public sealed class RepostDataDto
 	public int[]? TelegramMessageIds { get; init; }
 	public int? TelegramTextMessageId { get; init; }
 	public string? TextMessage { get; init; }
+	public string? TranslatedText { get; init; }
+	public string? TranslationSeparator { get; init; }
 	public string? ScheduleSignature { get; init; }
 	public bool HasMediaFiles { get; init; }
 	public RepostSourceMode SourceMode { get; init; } = RepostSourceMode.ScheduleOnly;

@@ -67,6 +67,29 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 	}
 
 	[Fact]
+	public async Task InvalidateTranslationOnlyWhenTextChanges_WhenEditingViaBot()
+	{
+		var schedule = await new ScheduleBuilder(context).CreateAsync(ct);
+		schedule.TranslationLanguage = "ru";
+		schedule.TranslationSeparator = "◇";
+		await context.SaveChangesAsync(ct);
+		var id = await sut.CreateMessageAsync(schedule.Id, "Hello", DateTimeOffset.UtcNow.AddDays(1), [], ct);
+		var message = await context.Messages.SingleAsync(m => m.Id == id, ct);
+		message.TranslatedText = "Привет";
+		message.TranslationStatus = MessageTranslationStatus.Ready;
+		await context.SaveChangesAsync(ct);
+
+		await sut.UpdatePostTextAsync(schedule.TelegramBotId, id, "Hello", ct);
+		message.TranslatedText.ShouldBe("Привет");
+		await sut.UpdatePostTextAsync(schedule.TelegramBotId, id, "Good morning", ct);
+
+		(await sut.NeedsTranslationAsync(schedule.TelegramBotId, id, ct)).ShouldBeTrue();
+		(await sut.NeedsTranslationAsync(Guid.NewGuid(), id, ct)).ShouldBeFalse();
+		message.TranslatedText.ShouldBeNull();
+		message.TranslationSeparator.ShouldBe("◇");
+	}
+
+	[Fact]
 	public async Task CreateMessageAsync_ShouldCreateVerifiedMessageWithMediaAndThumbnails()
 	{
 		var schedule = await new ScheduleBuilder(context).CreateAsync(ct);

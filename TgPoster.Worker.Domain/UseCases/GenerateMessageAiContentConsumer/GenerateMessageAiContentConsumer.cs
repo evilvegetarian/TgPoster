@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.Extensions.Logging;
 using Security.Cryptography;
 using Shared.AiContent;
+using Shared.Enums;
 using Shared.OpenRouter;
 using Shared.Telegram;
 using Shared.Video;
@@ -22,7 +23,7 @@ internal sealed class GenerateMessageAiContentConsumer(
 	TelegramBotManager botManager,
 	VideoService videoService,
 	ILogger<GenerateMessageAiContentConsumer> logger
-) : IConsumer<GenerateMessageAiContentContract>
+) : IConsumer<GenerateMessageAiContentContract>, IConsumer<TranslateMessageContract>
 {
 	private const int MaxImageSize = 768;
 	private const int JpegQuality = 82;
@@ -34,18 +35,61 @@ internal sealed class GenerateMessageAiContentConsumer(
 	{
 		var ct = context.CancellationToken;
 		var messageId = context.Message.MessageId;
+		var messageContext = await storage.GetMessageContextAsync(messageId, ct);
+		if (messageContext is null)
+			return;
+
+		if (messageContext.IsPending)
+			await GenerateAsync(messageContext, ct);
+
+		if (messageContext.TranslationLanguage is not null)
+			await TranslateAsync(messageId, ct);
+	}
+
+	public Task Consume(ConsumeContext<TranslateMessageContract> context) =>
+		TranslateAsync(context.Message.MessageId, context.CancellationToken);
+
+	private async Task TranslateAsync(Guid messageId, CancellationToken ct)
+	{
+		var source = await storage.GetPendingTranslationAsync(messageId, ct);
+		if (source is null)
+			return;
+
+		var status = MessageTranslationStatus.Failed;
+		string? translated = null;
+		if (!string.IsNullOrWhiteSpace(source.Model) && !string.IsNullOrWhiteSpace(source.EncryptedToken)
+		    && !string.IsNullOrWhiteSpace(openRouterOptions.SecretKey))
+		{
+			try
+			{
+				var key = cryptoAes.Decrypt(openRouterOptions.SecretKey, source.EncryptedToken);
+				var messages = AiPostPromptComposer.BuildTranslationMessages(source.Text, source.Language);
+				var response = await openRouterClient.SendMessageRawAsync(key, source.Model, messages, ct);
+				var choice = response.Choices.FirstOrDefault();
+				if (choice?.FinishReason == "stop")
+				{
+					translated = AiPostPromptComposer.ReadTranslation(source.Text, choice.Message.Content?.ToString());
+					status = translated is null ? MessageTranslationStatus.Skipped : MessageTranslationStatus.Ready;
+				}
+			}
+			catch (Exception ex) when (!ct.IsCancellationRequested)
+			{
+				logger.LogWarning(ex, "Не удалось перевести сообщение {MessageId}", messageId);
+			}
+		}
+
+		await storage.SaveTranslationIfUnchangedAsync(source, translated, status, ct);
+	}
+
+	private async Task GenerateAsync(MessageAiGenerationContextDto messageContext, CancellationToken ct)
+	{
+		var messageId = messageContext.MessageId;
 
 		if (string.IsNullOrWhiteSpace(openRouterOptions.SecretKey))
 		{
 			logger.LogWarning(
 				"Ключ OpenRouterOptions:SecretKey не задан, пропускаем фоновую генерацию текста для сообщения {MessageId}",
 				messageId);
-			return;
-		}
-
-		var messageContext = await storage.GetMessageContextAsync(messageId, ct);
-		if (messageContext is null || !messageContext.IsPending)
-		{
 			return;
 		}
 
@@ -104,7 +148,7 @@ internal sealed class GenerateMessageAiContentConsumer(
 					messageId);
 			}
 		}
-		catch (Exception ex) when (ex is not OperationCanceledException)
+		catch (Exception ex) when (!ct.IsCancellationRequested)
 		{
 			logger.LogError(ex, "Ошибка фоновой AI-генерации текста для сообщения {MessageId}", messageId);
 		}

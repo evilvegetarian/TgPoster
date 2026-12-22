@@ -19,6 +19,8 @@ internal sealed class UpdateScheduleStorage(PosterContext context) : IUpdateSche
 		string? timeZoneId,
 		ScheduleReactionMode? reactionMode,
 		string[]? reactionEmojis,
+		string? translationLanguage,
+		string? translationSeparator,
 		CancellationToken ct
 	)
 	{
@@ -43,6 +45,12 @@ internal sealed class UpdateScheduleStorage(PosterContext context) : IUpdateSche
 
 		if (signatureEnabled is not null)
 			schedule.SignatureEnabled = signatureEnabled.Value;
+
+		if (translationLanguage is not null)
+			schedule.TranslationLanguage = translationLanguage.Length == 0 ? null : translationLanguage;
+
+		if (translationSeparator is not null)
+			schedule.TranslationSeparator = translationSeparator;
 
 		if (timeJitterMinutes is not null)
 			schedule.TimeJitterMinutes = timeJitterMinutes.Value;

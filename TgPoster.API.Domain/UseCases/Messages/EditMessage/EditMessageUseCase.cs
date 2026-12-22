@@ -1,5 +1,7 @@
+using MassTransit;
 using MediatR;
 using Security.IdentityServices;
+using Shared.Enums;
 using Shared.Telegram;
 using Shared.Utilities;
 using TgPoster.API.Domain.Services;
@@ -15,7 +17,8 @@ internal class EditMessageUseCase(
 	ITelegramService telegramService,
 	TelegramBotManager botManager,
 	IPublishedMessageService publishedMessageService,
-	TimeProvider timeProvider)
+	TimeProvider timeProvider,
+	IPublishEndpoint publishEndpoint)
 	: IRequestHandler<EditMessageCommand>
 {
 	public async Task Handle(EditMessageCommand request, CancellationToken ct)
@@ -25,6 +28,16 @@ internal class EditMessageUseCase(
 		if (message is null)
 		{
 			throw new MessageNotFoundException(request.Id);
+		}
+
+		if (request.TranslatedText is not null)
+		{
+			if (message.TranslationLanguage is null || string.IsNullOrWhiteSpace(request.Text))
+				throw new ArgumentException("Для перевода нужны исходный текст и выбранный язык");
+			if (!PostSignatureComposer.IsValidTelegramHtml(request.TranslatedText))
+				throw new ArgumentException("Проверьте HTML-разметку перевода");
+
+			request = request with { TranslatedText = request.TranslatedText.Trim().ReplaceLineEndings("\n") };
 		}
 
 		if (message.IsPublished)
@@ -44,6 +57,11 @@ internal class EditMessageUseCase(
 		var files = await telegramService.GetFileMessageInTelegramByFile(bot, request.NewFiles, chatId, ct);
 
 		await storage.UpdateMessageAsync(request, files, ct);
+		if (message.TranslationLanguage is not null && request.TranslatedText is null
+		    && !string.IsNullOrWhiteSpace(request.Text) && IsTextChanged(request.Text, message.Text))
+		{
+			await publishEndpoint.Publish(new TranslateMessageContract(request.Id), ct);
+		}
 	}
 
 	/// <summary>
@@ -61,9 +79,15 @@ internal class EditMessageUseCase(
 			throw new PublishedMessageMediaChangeException();
 		}
 
-		if (IsTextChanged(request.Text, message.Text))
+		var currentTranslation = message.TranslationStatus == MessageTranslationStatus.Ready
+			? message.TranslatedText
+			: null;
+		var translation = request.TranslatedText ?? currentTranslation;
+		if (IsTextChanged(request.Text, message.Text) || IsTextChanged(translation, currentTranslation))
 		{
-			await EditTextInChannelAsync(request.Text, message, ct);
+			var html = PostSignatureComposer.ComposeTranslated(request.Text, translation, message.TranslationSeparator,
+				message.Signature);
+			await EditTextInChannelAsync(html, message, ct);
 		}
 
 		// Пост уже вышел, поэтому время публикации остаётся тем, с которым он ушёл в канал
@@ -73,10 +97,10 @@ internal class EditMessageUseCase(
 	/// <summary>
 	/// Меняет текст поста в канале: подпись первого сообщения альбома или текстовое сообщение
 	/// </summary>
-	/// <param name="text"></param>
+	/// <param name="html"></param>
 	/// <param name="message"></param>
 	/// <param name="ct"></param>
-	private async Task EditTextInChannelAsync(string? text, EditMessageInfo message, CancellationToken ct)
+	private async Task EditTextInChannelAsync(string html, EditMessageInfo message, CancellationToken ct)
 	{
 		if (message.TelegramTextMessageId is not { } textMessageId)
 		{
@@ -88,9 +112,7 @@ internal class EditMessageUseCase(
 		                && ids[0] == textMessageId;
 		var limit = isCaption ? TelegramLimits.CaptionLength : TelegramLimits.MessageLength;
 
-		// Лимит не передаётся в Compose: молча обрезанный текст в канале хуже понятной ошибки
-		var html = PostSignatureComposer.Compose(text, message.Signature, int.MaxValue);
-		if (html.Length > limit)
+		if (PostSignatureComposer.TextLength(html) > limit)
 		{
 			throw new PublishedMessageTextTooLongException(limit);
 		}

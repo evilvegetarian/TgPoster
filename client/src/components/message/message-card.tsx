@@ -46,13 +46,17 @@ export function MessageCard({message, isSelected, onSelectionChange, availableTi
     const [isClamped, setIsClamped] = useState(false)
     const textRef = useRef<HTMLParagraphElement>(null)
     const queryClient = useQueryClient()
+    const translated = message.translationStatus === "Ready" && message.translatedText
+    const preview = translated
+        ? [message.textMessage, message.translationSeparator, translated].filter(Boolean).join("\n\n")
+        : message.textMessage
 
     useEffect(() => {
         const el = textRef.current
         if (el) {
             setIsClamped(el.scrollHeight > el.clientHeight)
         }
-    }, [message.textMessage])
+    }, [preview])
 
     const {mutate: publishVideo, isPending: isPublishing} = usePostApiV1YoutubeMessageId({
         mutation: {
@@ -296,6 +300,7 @@ export function MessageCard({message, isSelected, onSelectionChange, availableTi
                                         </AlertDialogContent>
                                     </AlertDialog>
                                     <EditMessageDialog
+                                        onSuccess={() => queryClient.invalidateQueries({queryKey: ["/api/v1/message"]})}
                                         availableTimes={availableTimes}
                                         message={message}
                                         onTimeSelect={onTimeSelect}
@@ -308,9 +313,9 @@ export function MessageCard({message, isSelected, onSelectionChange, availableTi
                                 <div className="prose prose-sm max-w-none">
                                     <p
                                         ref={textRef}
-                                        className={`text-sm leading-relaxed ${!isExpanded ? "line-clamp-3" : ""}`}
+                                        className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${!isExpanded ? translated ? "line-clamp-7" : "line-clamp-3" : ""}`}
                                     >
-                                        {message.textMessage}
+                                        {preview}
                                     </p>
                                     {isClamped && (
                                         <button
@@ -324,6 +329,17 @@ export function MessageCard({message, isSelected, onSelectionChange, availableTi
                                 </div>
                             )}
 
+                            {message.translationStatus === "Pending" && (
+                                <p className="text-xs text-muted-foreground">Перевод готовится…</p>
+                            )}
+                            {(message.translationStatus === "Failed" || message.translationStatus === "TooLong") && (
+                                <p className="text-sm text-amber-700 dark:text-amber-400">
+                                    {message.translationStatus === "TooLong"
+                                        ? "Текст с переводом длиннее 4096 символов. "
+                                        : "Не удалось получить перевод. "}
+                                    {message.isSent ? "Опубликован оригинал." : "Без правки будет опубликован оригинал."}
+                                </p>
+                            )}
                             {message.files && message.files.length > 0 && (
                                 <MediaAlbum files={message.files}/>
                             )}

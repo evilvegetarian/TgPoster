@@ -7,6 +7,7 @@ using MassTransit;
 using Moq;
 using RepostSourceMode = Shared.Enums.RepostSourceMode;
 using Shared.Services;
+using Shared.Telegram;
 using Shouldly;
 using Telegram.Bot;
 using Telegram.Bot.Requests;
@@ -32,6 +33,7 @@ public sealed class BotInboxUpdateHandlerShould
 	private readonly Guid scheduleBId = Guid.NewGuid();
 	private readonly BotPollingTarget bot;
 	private readonly Mock<IBotInboxStorage> storage = new();
+	private readonly Mock<IPublishEndpoint> publisher = new();
 	private readonly Mock<ITelegramBotClient> botClient = new();
 	private readonly Mock<IBackgroundJobClient> jobs = new();
 	private readonly PendingBotPostStore pendingStore;
@@ -144,7 +146,7 @@ public sealed class BotInboxUpdateHandlerShould
 			new S3Options { AccessKey = "test", SecretKey = "test", ServiceUrl = "http://127.0.0.1:9000", BucketName = "test" },
 			NullLogger<RepostPoolBotModule>.Instance);
 		var inboxModule = new InboxBotModule(
-			storage.Object, timePostingService, pendingStore, ui, fakeTime, new Mock<IPublishEndpoint>().Object,
+			storage.Object, timePostingService, pendingStore, ui, fakeTime, publisher.Object,
 			repostPoolModule,
 			NullLogger<InboxBotModule>.Instance);
 		var postActionsModule = new PostActionsBotModule(
@@ -335,6 +337,22 @@ public sealed class BotInboxUpdateHandlerShould
 		var expectedDelete = BotCallbackCodec.Build("po", "del", BotCallbackCodec.EncodeGuid(createdId));
 		edit.ReplyMarkup!.InlineKeyboard.SelectMany(r => r).Select(b => b.CallbackData)
 			.ShouldContain(expectedDelete);
+	}
+
+	[Fact]
+	public async Task QueueTranslation_WhenBotPostUsesTranslationSchedule()
+	{
+		currentSettings = BotInboxSettingsDto.Default with { ActiveScheduleId = scheduleBId };
+		var id = Guid.NewGuid();
+		storage.Setup(s => s.CreateMessageAsync(scheduleBId, "Hello", It.IsAny<DateTimeOffset>(),
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>())).ReturnsAsync(id);
+		storage.Setup(s => s.NeedsTranslationAsync(botId, id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Hello", 77), CancellationToken.None);
+
+		publisher.Verify(x => x.Publish(It.Is<TranslateMessageContract>(m => m.MessageId == id),
+			It.IsAny<CancellationToken>()), Times.Once);
+		publisher.VerifyNoOtherCalls();
 	}
 
 	[Fact]

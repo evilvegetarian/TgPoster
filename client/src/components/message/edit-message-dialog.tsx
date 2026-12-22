@@ -21,6 +21,7 @@ const formSchema = z.object({
     scheduleId: z.string().min(1, "Необходимо расписание"),
     timePosting: z.string({required_error: "Выберите дату"}),
     textMessage: z.string().max(4096).nullable().optional(),
+    translatedText: z.string(),
     oldFiles: z.array(z.string()),
     newFiles: z.array(z.instanceof(File)),
     crossPostEnabled: z.boolean(),
@@ -41,11 +42,17 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
     const [open, setOpen] = useState(false); // 1. Контролируемый диалог
     const [aiTopic, setAiTopic] = useState("");
     const textReadOnly = message.isSent && !message.canEditPublishedText;
+    const savedTranslation = message.isSent && message.translationStatus !== "Ready" ? "" : message.translatedText ?? "";
+    const languageName = message.translationLanguage
+        ? new Intl.DisplayNames("ru", {type: "language"}).of(message.translationLanguage)
+        : undefined;
 
     const form = useForm<EditMessageFormValues>({
         resolver: zodResolver(formSchema),
+        resetOptions: {keepDirtyValues: true},
         values: {
             textMessage: message?.textMessage ?? "",
+            translatedText: savedTranslation,
             timePosting: utcToLocalString(message?.timePosting, timeZone),
             scheduleId: message?.scheduleId,
             oldFiles: message.files?.map(x => x.id) ?? [],
@@ -129,6 +136,8 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
     };
 
     const currentTextValue = form.watch('textMessage')?.trim() ?? "";
+    const originalChanged = form.formState.dirtyFields.textMessage;
+    const translationChanged = form.formState.dirtyFields.translatedText;
 
     const onSubmit = (values: EditMessageFormValues) => {
         updateMutate({
@@ -137,6 +146,8 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
                 ScheduleId: values.scheduleId,
                 TimePosting: localDateTimeToUtcIso(values.timePosting, timeZone),
                 TextMessage: values.textMessage || undefined,
+                TranslatedText: currentTextValue && message.translationLanguage && translationChanged
+                    ? values.translatedText.trim() : undefined,
                 OldFiles: values.oldFiles,
                 NewFiles: values.newFiles,
                 CrossPostEnabled: values.crossPostEnabled,
@@ -216,6 +227,32 @@ export function EditMessageDialog({message, availableTimes, onTimeSelect, onSucc
                                 )}
                             />
                         </div>
+
+                        {languageName && currentTextValue && (
+                            <FormField
+                                control={form.control}
+                                name="translatedText"
+                                render={({field}) => (
+                                    <FormItem>
+                                        <FormLabel>Перевод на {languageName.toLowerCase()}</FormLabel>
+                                        <FormControl>
+                                            <Textarea className="min-h-[100px] resize-y" {...field}
+                                                      placeholder={message.translationStatus === "Pending"
+                                                          ? "Перевод готовится…" : "Введите перевод"}
+                                                      readOnly={textReadOnly}/>
+                                        </FormControl>
+                                        <p className="text-sm text-muted-foreground">
+                                            {message.isSent
+                                                ? "После публикации оба текста редактируются вручную."
+                                                : originalChanged && !translationChanged
+                                                    ? "После сохранения перевод обновится автоматически."
+                                                    : "Можно исправить перевод вручную или очистить поле, чтобы убрать его."}
+                                        </p>
+                                        <FormMessage/>
+                                    </FormItem>
+                                )}
+                            />
+                        )}
 
                         <Controller
                             control={form.control}

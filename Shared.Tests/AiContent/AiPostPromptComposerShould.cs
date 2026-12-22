@@ -8,6 +8,46 @@ namespace Shared.Tests.AiContent;
 public sealed class AiPostPromptComposerShould
 {
 	[Fact]
+	public void PreserveLinksTagsMentionsAndEmoji_WhenTranslatingPost()
+	{
+		const string text = "<b>Hello</b> @name #news 😀 https://example.com";
+
+		var messages = AiPostPromptComposer.BuildTranslationMessages(text, "ru");
+		var translation = AiPostPromptComposer.ReadTranslation(text,
+			"⟦0⟧Привет⟦1⟧ ⟦2⟧ ⟦3⟧ ⟦4⟧ ⟦5⟧");
+
+		messages[0].Content.ToString()!.ShouldContain("«ru»");
+		messages[1].Content.ShouldBe("⟦0⟧Hello⟦1⟧ ⟦2⟧ ⟦3⟧ ⟦4⟧ ⟦5⟧");
+		translation.ShouldBe("<b>Привет</b> @name #news 😀 https://example.com");
+	}
+
+	[Fact]
+	public void EscapeModelOutput_WhenTranslationContainsNewTags()
+	{
+		AiPostPromptComposer.ReadTranslation("Hello", "<b>Привет</b> & мир")
+			.ShouldBe("&lt;b&gt;Привет&lt;/b&gt; &amp; мир");
+	}
+
+	[Theory]
+	[InlineData("[SAME_LANGUAGE]")]
+	[InlineData("Hello ⟦0⟧")]
+	[InlineData("Hello @name")]
+	public void SkipDuplicateTranslation_WhenAlreadyInTargetLanguage(string content)
+	{
+		AiPostPromptComposer.ReadTranslation("Hello @name", content).ShouldBeNull();
+	}
+
+	[Theory]
+	[InlineData("Привет")]
+	[InlineData("⟦1⟧Привет⟦0⟧")]
+	[InlineData("⟦0⟧Привет⟦0⟧")]
+	[InlineData("")]
+	public void RejectTranslation_WhenModelCorruptsFormatting(string content)
+	{
+		Should.Throw<InvalidDataException>(() => AiPostPromptComposer.ReadTranslation("<i>Hello</i>", content));
+	}
+
+	[Fact]
 	public void BuildTextPostFromTopic_WhenNoMediaAndNoExistingText()
 	{
 		var profile = new AiPromptProfile("Ироничный канал про .NET", "Пиши живо и кратко", "Подпись к фото", "Подпись к видео");

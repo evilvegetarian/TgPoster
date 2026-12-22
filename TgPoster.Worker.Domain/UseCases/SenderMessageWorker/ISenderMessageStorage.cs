@@ -1,3 +1,5 @@
+using Shared.Enums;
+
 namespace TgPoster.Worker.Domain.UseCases.SenderMessageWorker;
 
 public interface ISenderMessageStorage
@@ -19,6 +21,7 @@ public interface ISenderMessageStorage
 		int firstId,
 		int[] allIds,
 		int? textMessageId,
+		MessageTranslationStatus? translationStatus,
 		CancellationToken ct
 	);
 

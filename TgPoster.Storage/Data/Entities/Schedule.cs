@@ -48,6 +48,16 @@ public sealed class Schedule : BaseEntity
 	public bool SignatureEnabled { get; set; }
 
 	/// <summary>
+	/// Код языка автоперевода, null выключает перевод
+	/// </summary>
+	public string? TranslationLanguage { get; set; }
+
+	/// <summary>
+	/// Разделитель между оригиналом и переводом, пустая строка оставляет только отступ
+	/// </summary>
+	public string TranslationSeparator { get; set; } = PostSignatureComposer.DefaultTranslationSeparator;
+
+	/// <summary>
 	///     Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)
 	/// </summary>
 	public int TimeJitterMinutes { get; set; }

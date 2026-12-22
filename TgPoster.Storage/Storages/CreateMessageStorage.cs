@@ -16,6 +16,10 @@ internal sealed class CreateMessageStorage(PosterContext context, GuidFactory gu
 		return context.Schedules.AnyAsync(x => x.UserId == userId && x.Id == scheduleId, ct);
 	}
 
+	public Task<bool> NeedsTranslationAsync(Guid messageId, Guid userId, CancellationToken ct) =>
+		context.Messages.AnyAsync(m => m.Id == messageId && m.Schedule.UserId == userId
+			&& m.TranslationStatus == MessageTranslationStatus.Pending, ct);
+
 	public Task<TelegramBotDto?> GetTelegramBotAsync(Guid scheduleId, Guid userId, CancellationToken ct)
 	{
 		return context.Schedules
@@ -39,6 +43,8 @@ internal sealed class CreateMessageStorage(PosterContext context, GuidFactory gu
 	)
 	{
 		var messageId = guidFactory.New();
+		var translation = await context.Schedules.Where(s => s.Id == scheduleId)
+			.Select(s => new { s.TranslationLanguage, s.TranslationSeparator }).FirstAsync(ct);
 
 		var message = new Message
 		{
@@ -46,10 +52,13 @@ internal sealed class CreateMessageStorage(PosterContext context, GuidFactory gu
 			ScheduleId = scheduleId,
 			TimePosting = time,
 			TextMessage = text,
+			TranslationLanguage = translation.TranslationLanguage,
+			TranslationSeparator = translation.TranslationLanguage is null ? null : translation.TranslationSeparator,
 			IsTextMessage = text.IsTextMessage(),
 			CrossPostEnabled = crossPostEnabled,
 			CrossPostFormat = crossPostFormat
 		};
+		message.ResetTranslation();
 		var messageFiles = files.SelectMany((file, index) => file.ToEntity(messageId, index)).ToList();
 		await context.Messages.AddAsync(message, ct);
 		await context.MessageFiles.AddRangeAsync(messageFiles, ct);

@@ -26,6 +26,7 @@ public sealed class ProcessMessageContentShould : IDisposable
 	private const string Token = "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11";
 	private readonly Guid sourceId = Guid.NewGuid();
 	private readonly Mock<IProcessMessageConsumerStorage> storage = new();
+	private readonly Mock<IPublishEndpoint> publisher = new();
 	private readonly Mock<ITelegramMessageService> telegram = new();
 	private readonly TelegramBotManager manager = new();
 	private readonly BotHandler handler = new();
@@ -66,11 +67,37 @@ public sealed class ProcessMessageContentShould : IDisposable
 			});
 		sut = new(new VideoService(), crypto.Object, new TelegramOptions { SecretKey = "key", TelegramSessionId = Guid.Empty },
 			new TelegramExecuteServices(NullLogger<TelegramExecuteServices>.Instance), new TimePostingService(),
-			storage.Object, telegram.Object, manager, new Mock<IPublishEndpoint>().Object,
+			storage.Object, telegram.Object, manager, publisher.Object,
 			NullLogger<ProcessMessageConsumer>.Instance);
 	}
 
 	public void Dispose() { manager.Dispose(); handler.Dispose(); }
+
+	[Fact]
+	public async Task TranslateCaptionOnce_WhenOnlyFirstAlbumItemContainsText()
+	{
+		var id = Guid.NewGuid();
+		storage.Setup(x => x.GetChannelParsingParametersAsync(sourceId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new ParametersDto
+			{
+				ChannelName = parameters.ChannelName, Token = parameters.Token, ChatId = parameters.ChatId,
+				ScheduleId = parameters.ScheduleId, TelegramBotId = parameters.TelegramBotId,
+				TelegramSessionId = parameters.TelegramSessionId, UseAi = false, DeleteMedia = true,
+				TranslationLanguage = "ru", TranslationSeparator = "• • •"
+			});
+		storage.Setup(x => x.CreateMessageAsync(It.Is<MessageDto>(m => m.Text == "Caption"
+			&& m.TranslationLanguage == "ru" && m.TranslationSeparator == "• • •"), It.IsAny<CancellationToken>()))
+			.ReturnsAsync(id);
+		SetupMessage(10, "Caption", TelegramMediaType.Photo);
+		SetupMessage(11, "", TelegramMediaType.Photo);
+
+		await sut.Consume(Context(new MessageCommand { Id = 10, IsPhoto = true },
+			new MessageCommand { Id = 11, IsPhoto = true }));
+
+		publisher.Verify(x => x.Publish(It.Is<TranslateMessageContract>(m => m.MessageId == id),
+			It.IsAny<CancellationToken>()), Times.Once);
+		publisher.VerifyNoOtherCalls();
+	}
 
 	[Fact]
 	public async Task SaveTextWithSourceIdentityAndNextPostingSlot()

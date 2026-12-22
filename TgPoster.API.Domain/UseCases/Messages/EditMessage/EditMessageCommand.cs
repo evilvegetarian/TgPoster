@@ -12,4 +12,5 @@ public sealed record EditMessageCommand(
 	List<Guid> Files,
 	List<IFormFile> NewFiles,
 	bool? CrossPostEnabled = null,
-	MessageCrossPostFormat? CrossPostFormat = null) : IRequest;
+	MessageCrossPostFormat? CrossPostFormat = null,
+	string? TranslatedText = null) : IRequest;

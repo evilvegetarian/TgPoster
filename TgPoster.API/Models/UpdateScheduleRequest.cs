@@ -39,6 +39,18 @@ public sealed class UpdateScheduleRequest
 	public bool? SignatureEnabled { get; init; }
 
 	/// <summary>
+	/// Двухбуквенный код языка, пустая строка выключает перевод
+	/// </summary>
+	[RegularExpression("^([a-z]{2})?$")]
+	public string? TranslationLanguage { get; init; }
+
+	/// <summary>
+	/// Разделитель без HTML, пустая строка оставляет только отступ
+	/// </summary>
+	[MaxLength(100)]
+	public string? TranslationSeparator { get; init; }
+
+	/// <summary>
 	///     Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)
 	/// </summary>
 	[Range(0, TimePostingService.MaxTimeJitterMinutes)]

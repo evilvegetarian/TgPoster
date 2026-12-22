@@ -283,9 +283,11 @@ internal sealed class RepostMessageConsumer(
 		else
 		{
 			var limit = repostData.HasMediaFiles ? TelegramLimits.CaptionLength : TelegramLimits.MessageLength;
-			var baseText = dest.RemoveSignature
-				? repostData.TextMessage
-				: PostSignatureComposer.Compose(repostData.TextMessage, repostData.ScheduleSignature, limit);
+			var signature = dest.RemoveSignature ? null : repostData.ScheduleSignature;
+			var baseText = repostData.TranslatedText is null
+				? PostSignatureComposer.Compose(repostData.TextMessage, signature, limit)
+				: PostSignatureComposer.ComposeTranslated(repostData.TextMessage, repostData.TranslatedText,
+					repostData.TranslationSeparator, signature);
 			cleanedHtml = TelegramHtmlLinkCleaner.Clean(baseText, dest.RemoveLinks);
 		}
 

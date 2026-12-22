@@ -1080,6 +1080,21 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Property<DateTimeOffset>("TimePosting")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("TranslatedText")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TranslationLanguage")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("TranslationSeparator")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("TranslationStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<DateTimeOffset?>("Updated")
                         .HasColumnType("timestamp with time zone");
 
@@ -2145,6 +2160,17 @@ namespace TgPoster.Storage.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasDefaultValue("UTC");
+
+                    b.Property<string>("TranslationLanguage")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("TranslationSeparator")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasDefaultValue("────────────");
 
                     b.Property<DateTimeOffset?>("Updated")
                         .HasColumnType("timestamp with time zone");

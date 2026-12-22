@@ -516,6 +516,9 @@ formData.append(`TimePosting`, putApiV1MessageIdBody.TimePosting)
 if(putApiV1MessageIdBody.TextMessage !== undefined) {
  formData.append(`TextMessage`, putApiV1MessageIdBody.TextMessage)
  }
+if(putApiV1MessageIdBody.TranslatedText !== undefined) {
+ formData.append(`TranslatedText`, putApiV1MessageIdBody.TranslatedText)
+ }
 if(putApiV1MessageIdBody.OldFiles !== undefined) {
  putApiV1MessageIdBody.OldFiles.forEach(value => formData.append(`OldFiles`, value));
  }

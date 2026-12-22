@@ -1416,6 +1416,13 @@ export interface MessageResponse {
   id: string;
   /** @nullable */
   textMessage?: string | null;
+  /** @nullable */
+  translationLanguage?: string | null;
+  /** @nullable */
+  translationSeparator?: string | null;
+  /** @nullable */
+  translatedText?: string | null;
+  translationStatus?: MessageTranslationStatus;
   timePosting: string;
   scheduleId: string;
   needApprove: boolean;
@@ -1490,6 +1497,18 @@ export interface MessageStatusEnumViewModel {
   /** Имя элемента Enum (для отображения пользователю). */
   name: string;
 }
+
+export type MessageTranslationStatus = typeof MessageTranslationStatus[keyof typeof MessageTranslationStatus];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const MessageTranslationStatus = {
+  Pending: 'Pending',
+  Ready: 'Ready',
+  Skipped: 'Skipped',
+  Failed: 'Failed',
+  TooLong: 'TooLong',
+} as const;
 
 export interface OpenRouterSettingResponse {
   model: string;
@@ -2105,6 +2124,9 @@ export interface ScheduleResponse {
   /** @nullable */
   signatureFooter?: string | null;
   signatureEnabled: boolean;
+  /** @nullable */
+  translationLanguage?: string | null;
+  translationSeparator: string;
   timeJitterMinutes: number;
   timeZoneId: string;
   reactionMode: ScheduleReactionMode;
@@ -2739,6 +2761,18 @@ export interface UpdateScheduleRequest {
    */
   signatureEnabled?: boolean | null;
   /**
+   * Двухбуквенный код языка, пустая строка выключает перевод
+   * @nullable
+   * @pattern ^([a-z]{2})?$
+   */
+  translationLanguage?: string | null;
+  /**
+   * Разделитель без HTML, пустая строка оставляет только отступ
+   * @maxLength 100
+   * @nullable
+   */
+  translationSeparator?: string | null;
+  /**
    * Случайный разброс времени публикации в минутах (±N минут вокруг слота, 0 — выключен)
    * @minimum 0
    * @maximum 60
@@ -3086,6 +3120,8 @@ export type PutApiV1MessageIdBody = {
   TimePosting: string;
   /** Текстовое сообщение */
   TextMessage?: string;
+  /** Ручная правка перевода, пустая строка удаляет перевод */
+  TranslatedText?: string;
   /** Старые файлы сообщения */
   OldFiles?: string[];
   /** Новые файлы сообщения */

@@ -506,7 +506,7 @@ public sealed class ForeignUserAccessStorageShould(StorageTestFixture fixture) :
 		var token = await sut.GetApiTokenAsync(schedule.TelegramBotId, foreignUserId, Ct);
 		var channel = await sut.GetChannelNameAsync(schedule.Id, foreignUserId, Ct);
 		await sut.UpdateScheduleAsync(schedule.Id, foreignUserId, "Чужое имя", null, null, null, null, null, null,
-			null, null, Ct);
+			null, null, null, null, Ct);
 
 		token.ShouldBeNull();
 		channel.ShouldBeNull();

@@ -202,6 +202,8 @@ public interface IBotInboxStorage
 		CancellationToken ct
 	);
 
+	Task<bool> NeedsTranslationAsync(Guid botId, Guid messageId, CancellationToken ct);
+
 	/// <summary>
 	///     Создаёт подтверждённый пост в расписании
 	/// </summary>

@@ -34,6 +34,14 @@ internal sealed class RepostMessageConsumerStorage(PosterContext context, GuidFa
 					.Where(m => m.Id == messageId)
 					.Select(m => m.TextMessage)
 					.FirstOrDefault(),
+				TranslatedText = rs.Schedule.Messages
+					.Where(m => m.Id == messageId && m.TranslationStatus == MessageTranslationStatus.Ready)
+					.Select(m => m.TranslatedText)
+					.FirstOrDefault(),
+				TranslationSeparator = rs.Schedule.Messages
+					.Where(m => m.Id == messageId)
+					.Select(m => m.TranslationSeparator)
+					.FirstOrDefault(),
 				ScheduleSignature = rs.Schedule.SignatureEnabled ? rs.Schedule.SignatureFooter : null,
 				HasMediaFiles = rs.Schedule.Messages
 					.Where(m => m.Id == messageId)

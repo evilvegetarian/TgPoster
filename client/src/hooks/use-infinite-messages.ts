@@ -19,5 +19,7 @@ export function useInfiniteMessages(params: InfiniteMessagesParams) {
         getNextPageParam: (lastPage) =>
             lastPage.hasNextPage ? (lastPage.currentPage ?? 0) + 1 : undefined,
         enabled: !!params.ScheduleId,
+        refetchInterval: query => query.state.data?.pages.some(page =>
+            page.data?.some(message => message.translationStatus === "Pending")) ? 5000 : false,
     })
 }

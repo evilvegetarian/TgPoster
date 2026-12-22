@@ -6,6 +6,10 @@ public sealed record MessageResponse
 {
 	public required Guid Id { get; init; }
 	public string? TextMessage { get; init; }
+	public string? TranslationLanguage { get; init; }
+	public string? TranslationSeparator { get; init; }
+	public string? TranslatedText { get; init; }
+	public MessageTranslationStatus? TranslationStatus { get; init; }
 	public required DateTimeOffset TimePosting { get; init; }
 	public required Guid ScheduleId { get; init; }
 	public required bool NeedApprove { get; init; }

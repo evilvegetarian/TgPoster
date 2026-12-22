@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Security.Cryptography;
 using Shared.CrossPosting;
+using Shared.Enums;
 using Shared.Telegram;
 using Shared.Utilities;
 using Shared.YouTube;
@@ -123,14 +124,33 @@ public class SenderMessageWorker(
 
 		IReadOnlyList<int> postMessageIds;
 		int? separateTextMessageId = null;
+		var translationStatus = message.TranslationStatus;
+		string? translatedPost = null;
+		if (translationStatus is not null)
+		{
+			if (translationStatus == MessageTranslationStatus.Pending)
+				translationStatus = MessageTranslationStatus.Failed;
+
+			var translation = translationStatus == MessageTranslationStatus.Ready ? message.TranslatedText : null;
+			translatedPost = PostSignatureComposer.ComposeTranslated(message.Message, translation,
+				message.TranslationSeparator, message.Signature);
+			if (PostSignatureComposer.TextLength(translatedPost) > TelegramLimits.MessageLength)
+			{
+				if (translation is not null)
+					translationStatus = MessageTranslationStatus.TooLong;
+				translatedPost = PostSignatureComposer.Compose(message.Message, message.Signature, int.MaxValue);
+				if (PostSignatureComposer.TextLength(translatedPost) > TelegramLimits.MessageLength)
+					translatedPost = message.Message;
+			}
+		}
 
 		if (medias.Any())
 		{
-			// Длинный текст поста и без подписи уходит отдельным сообщением, поэтому лимит выбирается
-			// по самому тексту: подпись не должна превращать такой пост в обрезанный caption
-			var isCaptionTooLong = (message.Message?.Length ?? 0) > TelegramLimits.CaptionLength;
+			var isCaptionTooLong = translatedPost is null
+				? (message.Message?.Length ?? 0) > TelegramLimits.CaptionLength
+				: PostSignatureComposer.TextLength(translatedPost) > TelegramLimits.CaptionLength;
 			var limit = isCaptionTooLong ? TelegramLimits.MessageLength : TelegramLimits.CaptionLength;
-			var captionText = PostSignatureComposer.Compose(message.Message, message.Signature, limit);
+			var captionText = translatedPost ?? PostSignatureComposer.Compose(message.Message, message.Signature, limit);
 
 			if (!string.IsNullOrWhiteSpace(captionText) && !isCaptionTooLong)
 			{
@@ -162,7 +182,7 @@ public class SenderMessageWorker(
 		}
 		else
 		{
-			var text = PostSignatureComposer.Compose(message.Message, message.Signature,
+			var text = translatedPost ?? PostSignatureComposer.Compose(message.Message, message.Signature,
 				TelegramLimits.MessageLength);
 			var result = await telegramExecuteServices.SendTextAsync(bot, chatId, text, ct, ParseMode.Html);
 			if (!result.IsSuccess)
@@ -178,7 +198,7 @@ public class SenderMessageWorker(
 		if (sentIds is not null)
 		{
 			await storage.SaveTelegramMessageIdsAsync(messageId, sentIds.FirstId, sentIds.AllIds,
-				sentIds.TextMessageId, ct);
+				sentIds.TextMessageId, translationStatus, ct);
 
 			var reactionEmoji = TelegramReactionCatalog.PickReaction(detail.ReactionMode, detail.ReactionEmojis);
 			if (reactionEmoji is not null)

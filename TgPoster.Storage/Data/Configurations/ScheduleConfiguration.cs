@@ -43,6 +43,11 @@ internal class ScheduleConfiguration : BaseEntityConfiguration<Schedule>
 		builder.Property(x => x.SignatureEnabled)
 			.HasDefaultValue(false);
 
+		builder.Property(x => x.TranslationLanguage).HasMaxLength(2);
+		builder.Property(x => x.TranslationSeparator)
+			.HasMaxLength(100)
+			.HasDefaultValue(PostSignatureComposer.DefaultTranslationSeparator);
+
 		builder.Property(x => x.TimeJitterMinutes)
 			.HasDefaultValue(0);
 

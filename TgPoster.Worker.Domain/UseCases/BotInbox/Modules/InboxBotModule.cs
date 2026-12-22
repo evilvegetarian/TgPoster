@@ -285,7 +285,17 @@ internal sealed class InboxBotModule(
 			return saveResult with { AiCaptionQueued = true };
 		}
 
+		if (saveResult.Status == SavePostStatus.Success && saveResult.MessageId is { } id
+		    && !string.IsNullOrWhiteSpace(formattedText))
+			await QueueTranslationAsync(botId, id, ct);
+
 		return saveResult;
+	}
+
+	internal async Task QueueTranslationAsync(Guid botId, Guid messageId, CancellationToken ct)
+	{
+		if (await storage.NeedsTranslationAsync(botId, messageId, ct))
+			await publishEndpoint.Publish(new TranslateMessageContract(messageId), ct);
 	}
 
 	/// <summary>

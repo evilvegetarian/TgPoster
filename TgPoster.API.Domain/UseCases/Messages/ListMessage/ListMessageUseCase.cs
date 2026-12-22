@@ -29,6 +29,10 @@ internal sealed class ListMessageUseCase(
 		{
 			Id = m.Id,
 			TextMessage = m.TextMessage,
+			TranslationLanguage = m.TranslationLanguage,
+			TranslationSeparator = m.TranslationSeparator,
+			TranslatedText = m.TranslatedText,
+			TranslationStatus = m.DisplayTranslationStatus,
 			ScheduleId = m.ScheduleId,
 			TimePosting = m.TimePosting,
 			NeedApprove = !m.IsVerified,

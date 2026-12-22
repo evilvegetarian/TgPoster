@@ -21,6 +21,22 @@ public sealed class Message : BaseEntity
 	public string? TextMessage { get; set; }
 
 	/// <summary>
+	/// Язык и разделитель фиксируются при добавлении поста в очередь
+	/// </summary>
+	public string? TranslationLanguage { get; set; }
+	public string? TranslationSeparator { get; set; }
+	public string? TranslatedText { get; set; }
+	public MessageTranslationStatus? TranslationStatus { get; set; }
+
+	public void ResetTranslation()
+	{
+		TranslatedText = null;
+		TranslationStatus = TranslationLanguage is not null && !string.IsNullOrWhiteSpace(TextMessage)
+			? MessageTranslationStatus.Pending
+			: null;
+	}
+
+	/// <summary>
 	///     Если в TextMessage больше 1024 символов, в нем не могут быть файлы,
 	///     Если меньше или равно 1024 то, текст становится caption к первому файлу.
 	/// </summary>

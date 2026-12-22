@@ -13,6 +13,10 @@ internal class MessageConfiguration : BaseEntityConfiguration<Message>
 		builder.Property(x => x.TextMessage)
 			.HasMaxLength(4096);
 
+		builder.Property(x => x.TranslationLanguage).HasMaxLength(2);
+		builder.Property(x => x.TranslationSeparator).HasMaxLength(100);
+		builder.Property(x => x.TranslationStatus).HasConversion<string>().HasMaxLength(32);
+
 		// Дефолт true нужен, чтобы ручные и уже существующие посты считались подтверждёнными,
 		// а sentinel true — иначе EF не отправит false в INSERT и база подставит свой дефолт
 		builder.Property(x => x.IsVerified)

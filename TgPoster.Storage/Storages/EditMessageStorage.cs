@@ -22,6 +22,10 @@ internal sealed class EditMessageStorage(PosterContext context) : IEditMessageSt
 				TimePosting = m.TimePosting,
 				IsPublished = m.Status == MessageStatus.Send,
 				Text = m.TextMessage,
+				TranslationLanguage = m.TranslationLanguage,
+				TranslationSeparator = m.TranslationSeparator,
+				TranslatedText = m.TranslatedText,
+				TranslationStatus = m.TranslationStatus,
 				Signature = m.Schedule.SignatureEnabled ? m.Schedule.SignatureFooter : null,
 				FileIds = m.MessageFiles
 					.Where(f => f.ParentFileId == null)
@@ -47,7 +51,27 @@ internal sealed class EditMessageStorage(PosterContext context) : IEditMessageSt
 		if (message!.Status == MessageStatus.InHandle && message.TimePosting != messageDto.TimePosting)
 			message.Status = MessageStatus.Register;
 
-		message.TextMessage = messageDto.Text;
+		var changed = message.TextMessage?.ReplaceLineEndings("\n") != messageDto.Text?.ReplaceLineEndings("\n");
+		if (changed)
+			message.TextMessage = messageDto.Text;
+
+		if (message.TranslationLanguage is not null)
+		{
+			if (messageDto.TranslatedText is { } translation)
+			{
+				message.TranslatedText = translation.Length == 0 ? null : translation;
+				context.Entry(message).Property(m => m.TranslatedText).IsModified = true;
+				message.TranslationStatus = translation.Length == 0
+					? MessageTranslationStatus.Skipped
+					: MessageTranslationStatus.Ready;
+			}
+			else if (changed && (message.Status != MessageStatus.Send || string.IsNullOrWhiteSpace(messageDto.Text)))
+			{
+				message.ResetTranslation();
+				context.Entry(message).Property(m => m.TranslatedText).IsModified = true;
+				context.Entry(message).Property(m => m.TranslationStatus).IsModified = true;
+			}
+		}
 		message.TimePosting = messageDto.TimePosting;
 		message.ScheduleId = messageDto.ScheduleId;
 

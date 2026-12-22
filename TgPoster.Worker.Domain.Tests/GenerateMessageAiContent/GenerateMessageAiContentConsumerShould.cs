@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Security.Cryptography;
 using Shared.AiContent;
+using Shared.Enums;
 using Shared.OpenRouter;
 using Shared.OpenRouter.Models.Request;
 using Shared.OpenRouter.Models.Response;
@@ -40,6 +41,67 @@ public sealed class GenerateMessageAiContentConsumerShould : IDisposable
 	}
 
 	public void Dispose() => botManager.Dispose();
+
+	[Theory]
+	[InlineData("Привет", MessageTranslationStatus.Ready, "Привет")]
+	[InlineData("[SAME_LANGUAGE]", MessageTranslationStatus.Skipped, null)]
+	[InlineData("", MessageTranslationStatus.Failed, null)]
+	public async Task TranslateWithoutRewritingOrLoadingMedia_WhenOnlyTranslationRequested(
+		string result, MessageTranslationStatus status, string? expected)
+	{
+		var source = new PendingTranslation(messageId, Guid.NewGuid(), "Hello", "ru", "model", "enc-or");
+		storage.Setup(x => x.GetPendingTranslationAsync(messageId, It.IsAny<CancellationToken>())).ReturnsAsync(source);
+		openRouter.Setup(x => x.SendMessageRawAsync("plain-or", "model",
+			It.Is<List<ChatMessage>>(items => items[1].Content.Equals("Hello")), It.IsAny<CancellationToken>()))
+			.ReturnsAsync(CreateResponse(result));
+		var context = new Mock<ConsumeContext<TranslateMessageContract>>();
+		context.SetupGet(x => x.Message).Returns(new TranslateMessageContract(messageId));
+
+		await sut.Consume(context.Object);
+
+		storage.Verify(x => x.SaveTranslationIfUnchangedAsync(source, expected, status, It.IsAny<CancellationToken>()),
+			Times.Once);
+		storage.Verify(x => x.GetMessageContextAsync(messageId, It.IsAny<CancellationToken>()), Times.Never);
+		crypto.Verify(x => x.Decrypt("tg-secret", It.IsAny<string>()), Times.Never);
+	}
+
+	[Fact]
+	public async Task TranslateSavedText_WhenOriginalWasRewrittenByAi()
+	{
+		var ctx = CreateContext(true, "model", AiPromptProfile.Empty, true) with { TranslationLanguage = "en" };
+		var source = new PendingTranslation(messageId, Guid.NewGuid(), "Готовый текст", "en", "model", "enc-or");
+		var sequence = new MockSequence();
+		storage.Setup(x => x.GetMessageContextAsync(messageId, It.IsAny<CancellationToken>())).ReturnsAsync(ctx);
+		storage.InSequence(sequence).Setup(x => x.SaveGeneratedTextIfUnchangedAsync(messageId, ctx.TextMessage,
+			source.Text, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+		storage.InSequence(sequence).Setup(x => x.GetPendingTranslationAsync(messageId, It.IsAny<CancellationToken>()))
+			.ReturnsAsync(source);
+		openRouter.SetupSequence(x => x.SendMessageRawAsync("plain-or", "model",
+				It.IsAny<List<ChatMessage>>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync(CreateResponse(source.Text))
+			.ReturnsAsync(CreateResponse("Final text"));
+
+		await sut.Consume(CreateConsumeContext());
+
+		storage.Verify(x => x.SaveTranslationIfUnchangedAsync(source, "Final text", MessageTranslationStatus.Ready,
+			It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	[Fact]
+	public async Task SaveFailureWithoutChangingOriginal_WhenTranslationTimesOut()
+	{
+		var source = new PendingTranslation(messageId, Guid.NewGuid(), "Hello", "ru", "model", "enc-or");
+		storage.Setup(x => x.GetPendingTranslationAsync(messageId, It.IsAny<CancellationToken>())).ReturnsAsync(source);
+		openRouter.Setup(x => x.SendMessageRawAsync("plain-or", "model",
+			It.IsAny<List<ChatMessage>>(), It.IsAny<CancellationToken>())).ThrowsAsync(new TaskCanceledException());
+		var context = new Mock<ConsumeContext<TranslateMessageContract>>();
+		context.SetupGet(x => x.Message).Returns(new TranslateMessageContract(messageId));
+
+		await sut.Consume(context.Object);
+
+		storage.Verify(x => x.SaveTranslationIfUnchangedAsync(source, null, MessageTranslationStatus.Failed,
+			It.IsAny<CancellationToken>()), Times.Once);
+	}
 
 	[Fact]
 	public async Task SaveGeneratedText_WhenContextIsPendingAndOpenRouterSucceeds()

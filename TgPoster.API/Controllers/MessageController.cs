@@ -138,7 +138,8 @@ public class MessageController(ISender sender) : ControllerBase
 				request.OldFiles,
 				request.NewFiles,
 				request.CrossPostEnabled,
-				request.CrossPostFormat),
+				request.CrossPostFormat,
+				request.TranslatedText),
 			ct);
 		return NoContent();
 	}

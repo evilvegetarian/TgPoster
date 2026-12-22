@@ -7,6 +7,7 @@ namespace TgPoster.API.Domain.UseCases.Messages.CreateMessage;
 public interface ICreateMessageStorage
 {
 	Task<bool> ExistScheduleAsync(Guid userId, Guid scheduleId, CancellationToken ct);
+	Task<bool> NeedsTranslationAsync(Guid messageId, Guid userId, CancellationToken ct);
 	Task<TelegramBotDto?> GetTelegramBotAsync(Guid scheduleId, Guid userId, CancellationToken ct);
 
 	Task<Guid> CreateMessagesAsync(

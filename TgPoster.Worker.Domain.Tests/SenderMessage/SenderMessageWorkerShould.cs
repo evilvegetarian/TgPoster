@@ -105,7 +105,7 @@ public sealed class SenderMessageWorkerShould : IDisposable
 		await Should.NotThrowAsync(() => sut.SendMessageAsync(post.Id));
 
 		storage.Verify(x => x.SaveTelegramMessageIdsAsync(post.Id, 10,
-			It.Is<int[]>(ids => ids.SequenceEqual(new[] { 10, 11 })), 10, stopping.Token), Times.Once);
+			It.Is<int[]>(ids => ids.SequenceEqual(new[] { 10, 11 })), 10, null, stopping.Token), Times.Once);
 		storage.Verify(x => x.UpdateYouTubeTokensAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string?>(),
 			It.IsAny<CancellationToken>()), Times.Never);
 	}
@@ -229,8 +229,65 @@ public sealed class SenderMessageWorkerShould : IDisposable
 		telegram.Verify(x => x.SendTextAsync(It.IsAny<ITelegramBotClient>(), 100,
 			"Актуальный текст\n\nПодпись", stopping.Token, ParseMode.Html), Times.Once);
 		storage.Verify(x => x.SaveTelegramMessageIdsAsync(post.Id, 42,
-			It.Is<int[]>(ids => ids.SequenceEqual(new[] { 42 })), 42, stopping.Token), Times.Once);
+			It.Is<int[]>(ids => ids.SequenceEqual(new[] { 42 })), 42, null, stopping.Token), Times.Once);
 		storage.Verify(x => x.UpdateSendStatusMessageAsync(It.IsAny<Guid>()), Times.Never);
+	}
+
+	[Theory]
+	[InlineData(1024)]
+	[InlineData(1025)]
+	[InlineData(4096)]
+	[InlineData(4097)]
+	public async Task ChooseCaptionOrSeparateText_WhenTranslationAndSignatureAffectLength(int length)
+	{
+		post.Message = "<b>Hello</b>";
+		post.Signature = "Подпись";
+		post.TranslationSeparator = "";
+		post.TranslationStatus = MessageTranslationStatus.Ready;
+		post.TranslatedText = new string('я', length - "Hello\n\n\n\nПодпись".Length);
+		post.File = [new FileDto { TgFileId = "photo-1", ContentType = "image/jpeg" }];
+		var expected = length > 4096
+			? "<b>Hello</b>\n\nПодпись"
+			: "<b>Hello</b>\n\n" + post.TranslatedText + "\n\nПодпись";
+		var separate = length is > 1024 and <= 4096;
+		var status = length > 4096 ? MessageTranslationStatus.TooLong : MessageTranslationStatus.Ready;
+
+		await sut.SendMessageAsync(post.Id);
+
+		telegram.Verify(x => x.SendMediaGroupAsync(It.IsAny<ITelegramBotClient>(), 100,
+			It.Is<IEnumerable<IAlbumInputMedia>>(items =>
+				((InputMediaPhoto)items.First()).Caption == (separate ? null : expected)), stopping.Token), Times.Once);
+		telegram.Verify(x => x.SendTextAsync(It.IsAny<ITelegramBotClient>(), 100, expected, stopping.Token,
+			ParseMode.Html), separate ? Times.Once() : Times.Never());
+		storage.Verify(x => x.SaveTelegramMessageIdsAsync(post.Id, 10, It.IsAny<int[]>(), separate ? 42 : 10,
+			status, stopping.Token), Times.Once);
+	}
+
+	[Fact]
+	public async Task PreserveOriginal_WhenTranslationDoesNotFitWithSignature()
+	{
+		post.Message = new string('a', 4096);
+		post.TranslatedText = "Перевод";
+		post.TranslationStatus = MessageTranslationStatus.Ready;
+		post.Signature = "Подпись";
+
+		await sut.SendMessageAsync(post.Id);
+
+		telegram.Verify(x => x.SendTextAsync(It.IsAny<ITelegramBotClient>(), 100, post.Message,
+			stopping.Token, ParseMode.Html), Times.Once);
+	}
+
+	[Fact]
+	public async Task SendOriginalOnTime_WhenTranslationIsStillPending()
+	{
+		post.TranslationStatus = MessageTranslationStatus.Pending;
+
+		await sut.SendMessageAsync(post.Id);
+
+		telegram.Verify(x => x.SendTextAsync(It.IsAny<ITelegramBotClient>(), 100, "Актуальный текст",
+			stopping.Token, ParseMode.Html), Times.Once);
+		storage.Verify(x => x.SaveTelegramMessageIdsAsync(post.Id, 42, It.IsAny<int[]>(), 42,
+			MessageTranslationStatus.Failed, stopping.Token), Times.Once);
 	}
 
 	[Fact]
@@ -245,7 +302,7 @@ public sealed class SenderMessageWorkerShould : IDisposable
 		telegram.Verify(x => x.SendMediaGroupAsync(It.IsAny<ITelegramBotClient>(), 100,
 			It.Is<IEnumerable<IAlbumInputMedia>>(items => items.Count() == 2), stopping.Token), Times.Once);
 		storage.Verify(x => x.SaveTelegramMessageIdsAsync(post.Id, 10,
-			It.Is<int[]>(ids => ids.SequenceEqual(new[] { 10, 11, 42 })), 42, stopping.Token), Times.Once);
+			It.Is<int[]>(ids => ids.SequenceEqual(new[] { 10, 11, 42 })), 42, null, stopping.Token), Times.Once);
 	}
 
 	[Theory]
@@ -263,7 +320,7 @@ public sealed class SenderMessageWorkerShould : IDisposable
 		alerts.Verify(x => x.NotifyAsync(post.ScheduleId, problem,
 			It.Is<string>(text => text.Contains("403: Forbidden")), null, stopping.Token), Times.Once);
 		storage.Verify(x => x.SaveTelegramMessageIdsAsync(It.IsAny<Guid>(), It.IsAny<int>(),
-			It.IsAny<int[]>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<int[]>(), It.IsAny<int?>(), null, It.IsAny<CancellationToken>()), Times.Never);
 		publisher.Verify(x => x.Publish(It.IsAny<RepostMessageCommand>(), It.IsAny<CancellationToken>()), Times.Never);
 	}
 
@@ -283,7 +340,7 @@ public sealed class SenderMessageWorkerShould : IDisposable
 			.ReturnsAsync([active, empty]);
 		var saved = false;
 		storage.Setup(x => x.SaveTelegramMessageIdsAsync(post.Id, 42, It.IsAny<int[]>(), 42,
-				It.IsAny<CancellationToken>()))
+				null, It.IsAny<CancellationToken>()))
 			.Callback(() => saved = true).Returns(Task.CompletedTask);
 		publisher.Setup(x => x.Publish(It.IsAny<RepostMessageCommand>(), It.IsAny<CancellationToken>()))
 			.Callback(() => saved.ShouldBeTrue()).Returns(Task.CompletedTask);
@@ -329,7 +386,7 @@ public sealed class SenderMessageWorkerShould : IDisposable
 		await Should.ThrowAsync<OperationCanceledException>(() => sut.SendMessageAsync(post.Id));
 
 		storage.Verify(x => x.SaveTelegramMessageIdsAsync(It.IsAny<Guid>(), It.IsAny<int>(),
-			It.IsAny<int[]>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<int[]>(), It.IsAny<int?>(), null, It.IsAny<CancellationToken>()), Times.Never);
 		storage.Verify(x => x.UpdateErrorStatusMessageAsync(It.IsAny<Guid>(), It.IsAny<string>(),
 			It.IsAny<CancellationToken>()), Times.Never);
 		publisher.Verify(x => x.Publish(It.IsAny<RepostMessageCommand>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -370,7 +427,7 @@ public sealed class SenderMessageWorkerShould : IDisposable
 			.ReturnsAsync(new MessageDetail { Api = "encrypted", ChannelId = 100, MessageDto = [post] })
 			.ReturnsAsync((MessageDetail?)null);
 		storage.Setup(x => x.SaveTelegramMessageIdsAsync(post.Id, 42, It.IsAny<int[]>(), 42,
-				It.IsAny<CancellationToken>()))
+				null, It.IsAny<CancellationToken>()))
 			.ThrowsAsync(new InvalidOperationException("storage unavailable"));
 
 		await Should.ThrowAsync<InvalidOperationException>(() => sut.SendMessageAsync(post.Id));
@@ -402,7 +459,7 @@ public sealed class SenderMessageWorkerShould : IDisposable
 		telegram.Verify(x => x.SendTextAsync(It.IsAny<ITelegramBotClient>(), 100, It.IsAny<string>(),
 			It.IsAny<CancellationToken>(), ParseMode.Html), Times.Once);
 		storage.Verify(x => x.SaveTelegramMessageIdsAsync(post.Id, 42, It.IsAny<int[]>(), 42,
-			It.IsAny<CancellationToken>()), Times.Once);
+			null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]

@@ -72,7 +72,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		updateStorage.Verify(x => x.UpdateScheduleAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(),
 			It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<bool?>(), It.IsAny<int?>(),
 			It.IsAny<string?>(), It.IsAny<ScheduleReactionMode?>(), It.IsAny<string[]?>(),
-			It.IsAny<CancellationToken>()), Times.Never);
+			null, null, It.IsAny<CancellationToken>()), Times.Never);
 	}
 
 	[Fact]
@@ -87,7 +87,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await sut.Handle(command, CancellationToken.None);
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, command.Name, command.YouTubeAccountId,
-			null, null, null, null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
+			null, null, null, null, null, null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Theory]
@@ -102,7 +102,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await sut.Handle(command, CancellationToken.None);
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, null, null,
-			null, null, null, jitterMinutes, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
+			null, null, null, jitterMinutes, null, null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Theory]
@@ -129,7 +129,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await sut.Handle(command, CancellationToken.None);
 
 		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, null, null,
-			null, null, null, null, expectedCanonical, null, null, It.IsAny<CancellationToken>()), Times.Once);
+			null, null, null, null, expectedCanonical, null, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -141,6 +141,22 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 		await Should.ThrowAsync<InvalidTimeZoneException>(() => sut.Handle(command, CancellationToken.None));
 
 		updateStorage.VerifyNoOtherCalls();
+	}
+
+	[Theory]
+	[InlineData("en", "  ◇ ◆ ◇  ", "◇ ◆ ◇")]
+	[InlineData("ru", "", "")]
+	[InlineData("", null, null)]
+	public async Task SaveTranslationSettings_WhenScheduleUpdated(string language, string? input, string? separator)
+	{
+		var command = new UpdateScheduleCommand(Guid.NewGuid(), null, null, null, null, null,
+			TranslationLanguage: language, TranslationSeparator: input);
+		var sut = new UpdateScheduleUseCase(updateStorage.Object, identity.Object, options, aes.Object, botManager);
+
+		await sut.Handle(command, CancellationToken.None);
+
+		updateStorage.Verify(x => x.UpdateScheduleAsync(command.Id, userId, null, null, null, null, null, null,
+			null, null, null, language, separator, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -157,7 +173,7 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 			command.Id, userId, null, null, null, null, null, null, null,
 			ScheduleReactionMode.Selected,
 			It.Is<string[]>(arr => arr.SequenceEqual(new[] { "❤", "👍", "⚡" })),
-			It.IsAny<CancellationToken>()), Times.Once);
+			null, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[Fact]
@@ -201,6 +217,6 @@ public sealed class ScheduleYouTubeAccountOwnershipShould : IDisposable
 			id, userId, null, null, null, null, null, null, null,
 			ScheduleReactionMode.Off,
 			It.Is<string[]>(arr => arr.Length == 0),
-			It.IsAny<CancellationToken>()), Times.Once);
+			null, null, It.IsAny<CancellationToken>()), Times.Once);
 	}
 }

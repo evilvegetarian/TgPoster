@@ -57,6 +57,8 @@ internal sealed class CreateMessagesFromFilesUseCaseStorage(PosterContext contex
 	)
 	{
 		List<Guid> createdIds = [];
+		var translation = await context.Schedules.Where(s => s.Id == scheduleId)
+			.Select(s => new { s.TranslationLanguage, s.TranslationSeparator }).FirstAsync(ct);
 		for (var i = 0; i < files.Count; i++)
 		{
 			var messageId = guidFactory.New();
@@ -67,6 +69,8 @@ internal sealed class CreateMessagesFromFilesUseCaseStorage(PosterContext contex
 			{
 				Id = messageId,
 				ScheduleId = scheduleId,
+				TranslationLanguage = translation.TranslationLanguage,
+				TranslationSeparator = translation.TranslationLanguage is null ? null : translation.TranslationSeparator,
 				Status = MessageStatus.Register,
 				TimePosting = postingTime[i],
 				IsTextMessage = false,

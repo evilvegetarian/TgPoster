@@ -1,5 +1,6 @@
 using Moq;
 using Security.IdentityServices;
+using Shared.Enums;
 using Shouldly;
 using TgPoster.API.Domain.ConfigModels;
 using TgPoster.API.Domain.Services;
@@ -32,6 +33,27 @@ public sealed class GetMessageUseCaseShould
 		var clock = new FixedTimeProvider(Now);
 		sut = new GetMessageUseCase(storage.Object, identity.Object, s3Options, clock,
 			new FileAccessTokenService(new TelegramOptions { SecretKey = "test-signing-key" }, clock));
+	}
+
+	[Fact]
+	public async Task WarnBeforeSendingWithoutDroppingTranslation_WhenSignaturePushesTextOverLimit()
+	{
+		var post = Published(Now.AddHours(1));
+		post.IsSent = false;
+		post.TextMessage = new string('a', 2047);
+		post.TranslatedText = new string('б', 2047);
+		post.TranslationSeparator = "";
+		post.TranslationLanguage = "ru";
+		post.TranslationStatus = MessageTranslationStatus.Ready;
+		post.Signature = "Канал";
+		SetupMessage(post);
+
+		var result = await sut.Handle(new GetMessageQuery(messageId), CancellationToken.None);
+
+		result.TranslationStatus.ShouldBe(MessageTranslationStatus.TooLong);
+		result.TranslatedText.ShouldBe(post.TranslatedText);
+		result.TranslationSeparator.ShouldBe("");
+		result.TranslationLanguage.ShouldBe("ru");
 	}
 
 	[Fact]

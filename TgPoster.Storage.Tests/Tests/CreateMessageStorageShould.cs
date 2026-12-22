@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shared.Enums;
 using Shouldly;
 using TgPoster.API.Domain.Services;
 using TgPoster.Storage.Data;
@@ -11,6 +12,60 @@ public class CreateMessageStorageShould(StorageTestFixture fixture) : IClassFixt
 {
 	private readonly PosterContext context = fixture.GetDbContext();
 	private readonly CreateMessageStorage sut = new(fixture.GetDbContext(), new GuidFactory());
+
+	[Fact]
+	public async Task PreserveTranslationSettings_WhenScheduleChangesAfterCreation()
+	{
+		var schedule = await new ScheduleBuilder(context).CreateAsync();
+		var ct = CancellationToken.None;
+		var time = DateTimeOffset.UtcNow.AddHours(1);
+		var first = await sut.CreateMessagesAsync(schedule.Id, "One", time, [], true, null, ct);
+		schedule.TranslationLanguage = "ru";
+		schedule.TranslationSeparator = "";
+		await context.SaveChangesAsync(ct);
+		var second = await sut.CreateMessagesAsync(schedule.Id, "Two", time.AddHours(1), [], true, null, ct);
+
+		schedule.TranslationLanguage = "de";
+		schedule.TranslationSeparator = "• • •";
+		await context.SaveChangesAsync(ct);
+
+		(await sut.NeedsTranslationAsync(first, schedule.UserId, ct)).ShouldBeFalse();
+		(await sut.NeedsTranslationAsync(second, schedule.UserId, ct)).ShouldBeTrue();
+		(await sut.NeedsTranslationAsync(second, Guid.NewGuid(), ct)).ShouldBeFalse();
+		var stored = await context.Messages.AsNoTracking().SingleAsync(m => m.Id == second, ct);
+		stored.TranslationLanguage.ShouldBe("ru");
+		stored.TranslationSeparator.ShouldBe("");
+		stored.TranslationStatus.ShouldBe(MessageTranslationStatus.Pending);
+	}
+
+	[Theory]
+	[InlineData("Hello", MessageTranslationStatus.Pending, "Привет")]
+	[InlineData("Goodbye", MessageTranslationStatus.Pending, null)]
+	[InlineData("Hello", MessageTranslationStatus.Ready, "Вручную")]
+	public async Task SaveOnlyCurrentTranslation_WhenBackgroundTaskCompletes(
+		string currentText, MessageTranslationStatus status, string? expected)
+	{
+		var schedule = await new ScheduleBuilder(context).CreateAsync();
+		schedule.TranslationLanguage = "ru";
+		await context.SaveChangesAsync();
+		var ct = CancellationToken.None;
+		var id = await sut.CreateMessagesAsync(schedule.Id, "Hello", DateTimeOffset.UtcNow.AddHours(1), [], true, null, ct);
+		await using var workerContext = fixture.GetDbContext();
+		var worker = new GenerateMessageAiContentConsumerStorage(workerContext);
+		var source = await worker.GetPendingTranslationAsync(id, ct);
+		source.ShouldNotBeNull();
+		var message = await context.Messages.SingleAsync(m => m.Id == id, ct);
+		message.TextMessage = currentText;
+		message.TranslationStatus = status;
+		message.TranslatedText = status == MessageTranslationStatus.Ready ? "Вручную" : null;
+		await context.SaveChangesAsync(ct);
+
+		await worker.SaveTranslationIfUnchangedAsync(source, "Привет", MessageTranslationStatus.Ready, ct);
+
+		await context.Entry(message).ReloadAsync(ct);
+		message.TextMessage.ShouldBe(currentText);
+		message.TranslatedText.ShouldBe(expected);
+	}
 
 	[Fact]
 	public async Task ExistScheduleAsync_WithExistingSchedule_ShouldReturnTrue()
