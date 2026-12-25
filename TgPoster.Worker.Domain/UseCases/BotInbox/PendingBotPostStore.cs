@@ -37,13 +37,9 @@ internal sealed class PendingBotPostStore(TimeProvider timeProvider)
 	}
 
 	/// <summary>
-	///     Атомарно извлекает пост по идентификатору, если он принадлежит боту и не просрочен
+	/// Атомарно извлекает пост по идентификатору, если он принадлежит боту, чату и не просрочен
 	/// </summary>
-	/// <param name="botId"></param>
-	/// <param name="id"></param>
-	/// <param name="post"></param>
-	/// <returns></returns>
-	public bool TryTake(Guid botId, string id, out PendingBotPost? post)
+	public bool TryTake(Guid botId, long chatId, string id, out PendingBotPost? post)
 	{
 		post = null;
 		if (!posts.TryGetValue(id, out var existing))
@@ -51,7 +47,7 @@ internal sealed class PendingBotPostStore(TimeProvider timeProvider)
 			return false;
 		}
 
-		if (existing.BotId != botId)
+		if (existing.BotId != botId || existing.ChatId != chatId)
 		{
 			return false;
 		}
@@ -68,6 +64,20 @@ internal sealed class PendingBotPostStore(TimeProvider timeProvider)
 
 		post = removed;
 		return true;
+	}
+
+	/// <summary>
+	/// Удаляет все ожидающие выбора расписания черновики для указанного чата
+	/// </summary>
+	public void ClearForChat(Guid botId, long chatId)
+	{
+		foreach (var (key, value) in posts)
+		{
+			if (value.BotId == botId && value.ChatId == chatId)
+			{
+				posts.TryRemove(key, out _);
+			}
+		}
 	}
 
 	private void CleanupExpired(DateTimeOffset now)

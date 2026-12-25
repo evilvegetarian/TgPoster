@@ -13,6 +13,11 @@ public sealed class TelegramBot : BaseEntity
 	public required string Name { get; set; }
 
 	/// <summary>
+	/// Актуальный @username телеграм бота без символа @ для формирования инвайт-ссылок
+	/// </summary>
+	public string? Username { get; set; }
+
+	/// <summary>
 	///     Чат с самим собой, нужен для сохранения файлов.
 	/// </summary>
 	public required long ChatId { get; set; }
@@ -33,7 +38,12 @@ public sealed class TelegramBot : BaseEntity
 	public ICollection<Schedule> Schedules { get; set; } = [];
 
 	/// <summary>
-	///     Настройки приёма постов через бота
+	/// Настройки приёма постов через бота по чатам участников
 	/// </summary>
-	public TelegramBotInboxSettings? InboxSettings { get; set; }
+	public ICollection<TelegramBotInboxSettings> InboxSettings { get; set; } = [];
+
+	/// <summary>
+	/// Приглашённые участники бота и их права доступа
+	/// </summary>
+	public ICollection<TelegramBotMember> Members { get; set; } = [];
 }

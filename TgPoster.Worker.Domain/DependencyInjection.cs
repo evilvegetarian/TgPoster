@@ -115,6 +115,7 @@ public static class DependencyInjection
 		services.AddScoped<ScheduleReactionsBotModule>();
 		services.AddScoped<QueuePostsBotModule>();
 		services.AddScoped<RepostPoolBotModule>();
+		services.AddScoped<BotMembersModule>();
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<HomeBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<InboxBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<PostActionsBotModule>());
@@ -125,6 +126,7 @@ public static class DependencyInjection
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<ScheduleReactionsBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<QueuePostsBotModule>());
 		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<RepostPoolBotModule>());
+		services.AddScoped<IBotCallbackModule>(sp => sp.GetRequiredService<BotMembersModule>());
 		services.AddScoped<IBotInputHandler, DayTimesInputHandler>();
 		services.AddScoped<IBotInputHandler, JitterInputHandler>();
 		services.AddScoped<IBotInputHandler, TimeZoneInputHandler>();
@@ -132,6 +134,9 @@ public static class DependencyInjection
 		services.AddScoped<IBotInputHandler>(sp => sp.GetRequiredService<RepostPoolBotModule>());
 		services.AddScoped<IBotInputHandler, PostTextInputHandler>();
 		services.AddScoped<IBotInputHandler, PostTimeInputHandler>();
+		services.AddScoped<IBotInputHandler, MemberInviteNameInputHandler>();
+		services.AddScoped<IBotInputHandler, MemberTelegramIdInputHandler>();
+		services.AddScoped<IBotInputHandler, MemberRenameInputHandler>();
 		services.AddScoped<IBotMediaInputHandler, PostMediaInputHandler>();
 		services.AddScoped<IBotMediaInputHandler>(sp => sp.GetRequiredService<RepostPoolBotModule>());
 		services.AddScoped<BotInboxUpdateHandler>();

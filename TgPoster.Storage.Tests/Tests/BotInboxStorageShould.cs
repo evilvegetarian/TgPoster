@@ -22,34 +22,87 @@ public sealed class BotInboxStorageShould : IClassFixture<StorageTestFixture>
 	}
 
 	[Fact]
-	public async Task GetAndUpsertSettings_WhenCalledForBot()
+	public async Task GetAndUpsertSettings_IsolatedPerChatIdForSameBot()
 	{
 		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
-		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).CreateAsync(ct);
+		var scheduleA = await new ScheduleBuilder(context).WithTelegramBot(bot).CreateAsync(ct);
+		var scheduleB = await new ScheduleBuilder(context).WithTelegramBot(bot).CreateAsync(ct);
+		var memberChatId = bot.ChatId + 99;
 
-		var initial = await sut.GetSettingsAsync(bot.Id, ct);
+		var initial = await sut.GetSettingsAsync(bot.Id, bot.ChatId, ct);
 		initial.ShouldBe(BotInboxSettingsDto.Default);
 
-		var updated = new BotInboxSettingsDto(
-			schedule.Id,
+		var ownerSettings = new BotInboxSettingsDto(
+			scheduleA.Id,
 			RemoveText: false,
 			RemoveLinks: true,
 			RemoveMentions: true,
 			RemoveHashtags: false,
 			RemoveMedia: false,
 			StripFormatting: true);
-		await sut.SaveSettingsAsync(bot.Id, updated, ct);
+		await sut.SaveSettingsAsync(bot.Id, bot.ChatId, ownerSettings, ct);
 
-		var stored = await sut.GetSettingsAsync(bot.Id, ct);
-		stored.ShouldBe(updated);
+		var memberSettings = new BotInboxSettingsDto(
+			scheduleB.Id,
+			RemoveText: true,
+			RemoveLinks: false,
+			RemoveMentions: false,
+			RemoveHashtags: true,
+			RemoveMedia: false,
+			StripFormatting: false);
+		await sut.SaveSettingsAsync(bot.Id, memberChatId, memberSettings, ct);
+
+		(await sut.GetSettingsAsync(bot.Id, bot.ChatId, ct)).ShouldBe(ownerSettings);
+		(await sut.GetSettingsAsync(bot.Id, memberChatId, ct)).ShouldBe(memberSettings);
 
 		var reset = BotInboxSettingsDto.Default with { ActiveScheduleId = null };
-		await sut.SaveSettingsAsync(bot.Id, reset, ct);
+		await sut.SaveSettingsAsync(bot.Id, bot.ChatId, reset, ct);
 
-		var afterReset = await sut.GetSettingsAsync(bot.Id, ct);
-		afterReset.ShouldBe(reset);
+		(await sut.GetSettingsAsync(bot.Id, bot.ChatId, ct)).ShouldBe(reset);
+		(await sut.GetSettingsAsync(bot.Id, memberChatId, ct)).ShouldBe(memberSettings);
 		var rowCount = await context.TelegramBotInboxSettings.CountAsync(x => x.TelegramBotId == bot.Id, ct);
-		rowCount.ShouldBe(1);
+		rowCount.ShouldBe(2);
+	}
+
+	[Fact]
+	public async Task RedeemInviteAndResolveActorLifecycle_InStorage()
+	{
+		var bot = await new TelegramBotBuilder(context).CreateAsync(ct);
+		var schedule = await new ScheduleBuilder(context).WithTelegramBot(bot).CreateAsync(ct);
+		var now = DateTimeOffset.UtcNow;
+
+		var created = await sut.CreateBotMemberAsync(bot.Id, "Аня", null, "tok_valid_123", now.AddDays(7), ct);
+		created.IsSuccess.ShouldBeTrue();
+		var memberId = created.MemberId!.Value;
+		var msId = await sut.GrantBotMemberScheduleAsync(bot.Id, memberId, schedule.Id,
+			Shared.Telegram.BotSchedulePermissions.Contributor, ct);
+		msId.ShouldNotBeNull();
+
+		var memberChatId = bot.ChatId + 500;
+		var redeemed = await sut.RedeemInviteAsync(bot.Id, "tok_valid_123", memberChatId, "anya_tg", "Аня", now, ct);
+		redeemed.Status.ShouldBe(BotInviteRedeemStatus.Success);
+		redeemed.Actor.ShouldNotBeNull();
+		redeemed.Actor.HasSchedulePermission(schedule.Id, p => p.CanAddPosts && p.RequireModeration).ShouldBeTrue();
+
+		// Повторное использование того же токена должно отклоняться
+		var reused = await sut.RedeemInviteAsync(bot.Id, "tok_valid_123", memberChatId + 1, "other", "Other", now, ct);
+		reused.Status.ShouldBe(BotInviteRedeemStatus.NotFound);
+
+		// Активный участник резолвится и обновляет профиль
+		var resolved = await sut.ResolveChatActorAsync(bot.Id, memberChatId, "anya_new", "Анна", ct);
+		resolved.Status.ShouldBe(BotChatAuthStatus.ActiveMember);
+		(await sut.IsAuthorizedChatAsync(bot.Id, memberChatId, ct)).ShouldBeTrue();
+
+		// Приостановка переводит в SuspendedMember
+		await sut.SetBotMemberActiveAsync(bot.Id, memberId, false, ct);
+		var suspended = await sut.ResolveChatActorAsync(bot.Id, memberChatId, null, null, ct);
+		suspended.Status.ShouldBe(BotChatAuthStatus.SuspendedMember);
+		(await sut.IsAuthorizedChatAsync(bot.Id, memberChatId, ct)).ShouldBeFalse();
+
+		// Просроченный инвайт отклоняется
+		await sut.CreateBotMemberAsync(bot.Id, "Просрочка", null, "tok_expired", now.AddMinutes(-1), ct);
+		var expired = await sut.RedeemInviteAsync(bot.Id, "tok_expired", memberChatId + 2, null, null, now, ct);
+		expired.Status.ShouldBe(BotInviteRedeemStatus.Expired);
 	}
 
 	[Fact]

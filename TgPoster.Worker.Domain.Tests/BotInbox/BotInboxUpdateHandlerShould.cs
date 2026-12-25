@@ -98,14 +98,17 @@ public sealed class BotInboxUpdateHandlerShould
 		storage.Setup(s => s.GetScheduleQueueStatsAsync(botId, It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
 			.ReturnsAsync((Guid _, Guid id, DateTimeOffset _, CancellationToken _) =>
 				queueStats.GetValueOrDefault(id, BotScheduleQueueStats.Empty(id)));
-		storage.Setup(s => s.GetSettingsAsync(botId, It.IsAny<CancellationToken>()))
+		storage.Setup(s => s.GetSettingsAsync(botId, It.IsAny<long>(), It.IsAny<CancellationToken>()))
 			.ReturnsAsync(() => currentSettings);
-		storage.Setup(s => s.SaveSettingsAsync(botId, It.IsAny<BotInboxSettingsDto>(), It.IsAny<CancellationToken>()))
-			.ReturnsAsync((Guid _, BotInboxSettingsDto dto, CancellationToken _) =>
+		storage.Setup(s => s.SaveSettingsAsync(botId, It.IsAny<long>(), It.IsAny<BotInboxSettingsDto>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync((Guid _, long _, BotInboxSettingsDto dto, CancellationToken _) =>
 			{
 				currentSettings = dto;
 				return dto;
 			});
+		storage.Setup(s => s.ResolveChatActorAsync(
+				botId, It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync(BotChatAuthResult.Unauthorized);
 		storage.Setup(s => s.GetScheduleTimeAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
 			.ReturnsAsync(() => scheduleTimes);
 		storage.Setup(s => s.GetOccupiedTimesAsync(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(),
@@ -155,22 +158,30 @@ public sealed class BotInboxUpdateHandlerShould
 		var gridModule = new ScheduleGridBotModule(storage.Object, stateStore, ui, fakeTime);
 		var queueModule = new ScheduleQueueBotModule(storage.Object, timePostingService, ui, fakeTime);
 		var signatureModule = new ScheduleSignatureBotModule(storage.Object, stateStore, ui);
+		var membersModule = new BotMembersModule(storage.Object, stateStore, feedStore, pendingStore, ui, fakeTime);
 
 		sut = new BotInboxUpdateHandler(
+			storage.Object,
 			stateStore,
 			feedStore,
+			pendingStore,
 			ui,
 			homeModule,
 			channelModule,
 			repostPoolModule,
 			inboxModule,
-			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule, repostPoolModule],
+			membersModule,
+			fakeTime,
+			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule, repostPoolModule, membersModule],
 			[
 				new DayTimesInputHandler(gridModule),
 				new JitterInputHandler(gridModule),
 				new TimeZoneInputHandler(gridModule),
 				signatureModule,
-				repostPoolModule
+				repostPoolModule,
+				new MemberInviteNameInputHandler(membersModule),
+				new MemberTelegramIdInputHandler(membersModule),
+				new MemberRenameInputHandler(membersModule)
 			],
 			[repostPoolModule]);
 	}
@@ -219,7 +230,7 @@ public sealed class BotInboxUpdateHandlerShould
 		editedMessages.ShouldBeEmpty();
 		storage.Verify(s => s.CreateMessageAsync(
 			It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
 	}
 
 	[Fact]
@@ -301,9 +312,9 @@ public sealed class BotInboxUpdateHandlerShould
 		string? savedText = null;
 		storage.Setup(s => s.CreateMessageAsync(
 				scheduleAId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
-			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken>(
-				(_, text, time, _, _) =>
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken, bool>(
+				(_, text, time, _, _, _) =>
 				{
 					savedText = text;
 					savedTime = time;
@@ -318,7 +329,7 @@ public sealed class BotInboxUpdateHandlerShould
 
 		storage.Verify(s => s.CreateMessageAsync(
 			It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
 		var prompt = sentMessages.ShouldHaveSingleItem();
 		prompt.ReplyParameters!.MessageId.ShouldBe(42);
 		var keyboard = prompt.ReplyMarkup.ShouldBeOfType<InlineKeyboardMarkup>();
@@ -345,7 +356,7 @@ public sealed class BotInboxUpdateHandlerShould
 		currentSettings = BotInboxSettingsDto.Default with { ActiveScheduleId = scheduleBId };
 		var id = Guid.NewGuid();
 		storage.Setup(s => s.CreateMessageAsync(scheduleBId, "Hello", It.IsAny<DateTimeOffset>(),
-			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>())).ReturnsAsync(id);
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>())).ReturnsAsync(id);
 		storage.Setup(s => s.NeedsTranslationAsync(botId, id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
 		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Hello", 77), CancellationToken.None);
@@ -367,9 +378,9 @@ public sealed class BotInboxUpdateHandlerShould
 		string? savedText = null;
 		storage.Setup(s => s.CreateMessageAsync(
 				scheduleBId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
-			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken>(
-				(_, text, _, _, _) => savedText = text)
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken, bool>(
+				(_, text, _, _, _, _) => savedText = text)
 			.ReturnsAsync(createdId);
 
 		var update = CreatePrivateTextUpdate("Новость https://t.me/source", 77);
@@ -395,9 +406,9 @@ public sealed class BotInboxUpdateHandlerShould
 		string? savedText = null;
 		storage.Setup(s => s.CreateMessageAsync(
 				scheduleAId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
-			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken>(
-				(_, text, _, media, _) =>
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken, bool>(
+				(_, text, _, media, _, _) =>
 				{
 					savedText = text;
 					savedMedia = media;
@@ -467,7 +478,7 @@ public sealed class BotInboxUpdateHandlerShould
 
 		storage.Verify(s => s.CreateMessageAsync(
 			It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
 		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("не осталось ни текста, ни медиа");
 	}
 
@@ -482,7 +493,7 @@ public sealed class BotInboxUpdateHandlerShould
 
 		storage.Verify(s => s.CreateMessageAsync(
 			It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
 		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("не настроены дни и время публикаций");
 	}
 
@@ -501,7 +512,7 @@ public sealed class BotInboxUpdateHandlerShould
 
 		storage.Verify(s => s.CreateMessageAsync(
 			It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
 		sentMessages.ShouldHaveSingleItem().Text.ShouldContain("не настроены дни и время публикаций");
 	}
 
@@ -522,9 +533,9 @@ public sealed class BotInboxUpdateHandlerShould
 		DateTimeOffset? savedTime = null;
 		storage.Setup(s => s.CreateMessageAsync(
 				scheduleAId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
-			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken>(
-				(_, _, time, _, _) => savedTime = time)
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken, bool>(
+				(_, _, time, _, _, _) => savedTime = time)
 			.ReturnsAsync(Guid.NewGuid());
 
 		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Дальний пост", 13),
@@ -552,9 +563,9 @@ public sealed class BotInboxUpdateHandlerShould
 		DateTimeOffset? savedTime = null;
 		storage.Setup(s => s.CreateMessageAsync(
 				scheduleAId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
-			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken>(
-				(_, _, time, _, _) => savedTime = time)
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+			.Callback<Guid, string?, DateTimeOffset, IReadOnlyList<BotInboxMediaItem>, CancellationToken, bool>(
+				(_, _, time, _, _, _) => savedTime = time)
 			.ReturnsAsync(Guid.NewGuid());
 
 		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Пост в дырку", 14),
@@ -601,7 +612,7 @@ public sealed class BotInboxUpdateHandlerShould
 		await sut.HandleUpdateAsync(botClient.Object, bot, CreateCallbackUpdate(cancelData), CancellationToken.None);
 
 		editedMessages.ShouldHaveSingleItem().Text.ShouldContain("отменено");
-		pendingStore.TryTake(botId, pendingId, out _).ShouldBeFalse();
+		pendingStore.TryTake(botId, OwnerChatId, pendingId, out _).ShouldBeFalse();
 	}
 
 	[Fact]
@@ -613,7 +624,7 @@ public sealed class BotInboxUpdateHandlerShould
 		var createdId = Guid.NewGuid();
 		storage.Setup(s => s.CreateMessageAsync(
 				scheduleAId, It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()))
+				It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
 			.ReturnsAsync(createdId);
 
 		await sut.HandleUpdateAsync(botClient.Object, bot, CreatePrivateTextUpdate("Пост в Asia/Yekaterinburg", 81),
@@ -747,7 +758,7 @@ public sealed class BotInboxUpdateHandlerShould
 
 		storage.Verify(s => s.CreateMessageAsync(
 			It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(),
-			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+			It.IsAny<IReadOnlyList<BotInboxMediaItem>>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
 		storage.Verify(s => s.CreateBotPromoItemAsync(
 			botId,
 			campaignId,

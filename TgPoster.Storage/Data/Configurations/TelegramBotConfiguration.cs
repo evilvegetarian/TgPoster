@@ -13,6 +13,9 @@ internal class TelegramBotConfiguration : BaseEntityConfiguration<TelegramBot>
 			.HasMaxLength(100)
 			.IsRequired();
 
+		builder.Property(x => x.Username)
+			.HasMaxLength(100);
+
 		builder.Property(x => x.ApiTelegram)
 			.HasMaxLength(500)
 			.IsRequired();

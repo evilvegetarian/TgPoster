@@ -45,10 +45,22 @@ internal sealed class RepostPoolBotModule(
 	public async Task SendCampaignsAsync(
 		ITelegramBotClient botClient,
 		BotPollingTarget bot,
+		BotActor actor,
 		long chatId,
 		CancellationToken ct
 	)
 	{
+		if (!actor.CanViewRepostPool)
+		{
+			await ui.SendHtmlAsync(
+				botClient,
+				chatId,
+				"⛔️ У вас нет доступа к разделу посева.",
+				new InlineKeyboardMarkup([BotNavigation.HomeRow()]),
+				ct: ct);
+			return;
+		}
+
 		var (text, markup) = await BuildCampaignListScreenAsync(bot.BotId, 0, ct);
 		await ui.SendHtmlAsync(botClient, chatId, text, markup, ct: ct);
 	}
@@ -138,6 +150,12 @@ internal sealed class RepostPoolBotModule(
 
 	public async Task HandleCallbackAsync(BotCallbackContext ctx, CancellationToken ct)
 	{
+		if (!ctx.Actor.CanViewRepostPool)
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет доступа к разделу посева", true, ct);
+			return;
+		}
+
 		switch (ctx.Data.Action)
 		{
 			case "list":
@@ -150,13 +168,19 @@ internal sealed class RepostPoolBotModule(
 			}
 			case "open" when ctx.Data.TryGetGuidArg(0, out var settingsId):
 			{
-				var (text, markup) = await BuildCampaignScreenAsync(ctx.Bot.BotId, settingsId, ct);
+				var (text, markup) = await BuildCampaignScreenAsync(ctx.Bot.BotId, ctx.Actor, settingsId, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
 				return;
 			}
 			case "tgl" when ctx.Data.TryGetGuidArg(0, out var settingsId):
 			{
+				if (!ctx.Actor.CanManageRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для управления кампанией", true, ct);
+					return;
+				}
+
 				var campaign = await storage.GetBotRepostCampaignAsync(ctx.Bot.BotId, settingsId, ct);
 				if (campaign is null)
 				{
@@ -165,7 +189,7 @@ internal sealed class RepostPoolBotModule(
 				}
 
 				await storage.SetBotRepostCampaignActiveAsync(ctx.Bot.BotId, settingsId, !campaign.IsActive, ct);
-				var (text, markup) = await BuildCampaignScreenAsync(ctx.Bot.BotId, settingsId, ct);
+				var (text, markup) = await BuildCampaignScreenAsync(ctx.Bot.BotId, ctx.Actor, settingsId, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(
 					ctx.BotClient,
@@ -176,6 +200,12 @@ internal sealed class RepostPoolBotModule(
 			}
 			case "rep" when ctx.Data.TryGetGuidArg(0, out var settingsId):
 			{
+				if (!ctx.Actor.CanManageRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для управления кампанией", true, ct);
+					return;
+				}
+
 				var (text, markup) = await BuildRepeatModeScreenAsync(ctx.Bot.BotId, settingsId, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
@@ -185,6 +215,12 @@ internal sealed class RepostPoolBotModule(
 				&& ctx.Data.TryGetIntArg(1, out var modeValue)
 				&& Enum.IsDefined(typeof(RepostPoolRepeatMode), modeValue):
 			{
+				if (!ctx.Actor.CanManageRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для управления кампанией", true, ct);
+					return;
+				}
+
 				var mode = (RepostPoolRepeatMode)modeValue;
 				int? cooldownDays = ctx.Data.TryGetIntArg(2, out var days) ? days : null;
 				var updated = await storage.SetBotRepostRepeatModeAsync(ctx.Bot.BotId, settingsId, mode, cooldownDays, ct);
@@ -194,7 +230,7 @@ internal sealed class RepostPoolBotModule(
 					return;
 				}
 
-				var (text, markup) = await BuildCampaignScreenAsync(ctx.Bot.BotId, settingsId, ct);
+				var (text, markup) = await BuildCampaignScreenAsync(ctx.Bot.BotId, ctx.Actor, settingsId, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(
 					ctx.BotClient,
@@ -205,6 +241,12 @@ internal sealed class RepostPoolBotModule(
 			}
 			case "add" when ctx.Data.TryGetGuidArg(0, out var settingsId):
 			{
+				if (!ctx.Actor.CanContributeRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для добавления медиа", true, ct);
+					return;
+				}
+
 				var returnData = BotNavigation.RepostPoolOpen(settingsId);
 				var prompt = "📎 Отправьте фото, видео, альбом или текст для добавления в пул медиа кампании.\n\n<i>Применятся текущие фильтры раздела «📥 Приём».</i>";
 				await ui.EditHtmlAsync(
@@ -228,20 +270,26 @@ internal sealed class RepostPoolBotModule(
 			case "items" when ctx.Data.TryGetGuidArg(0, out var settingsId):
 			{
 				var page = ctx.Data.TryGetIntArg(1, out var p) ? p : 0;
-				var (text, markup) = await BuildItemsListScreenAsync(ctx.Bot.BotId, settingsId, page, ct);
+				var (text, markup) = await BuildItemsListScreenAsync(ctx.Bot.BotId, ctx.Actor, settingsId, page, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
 				return;
 			}
 			case "view" when ctx.Data.TryGetGuidArg(0, out var promoItemId):
 			{
-				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, promoItemId, ct);
+				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, ctx.Actor, promoItemId, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
 				return;
 			}
 			case "itgl" when ctx.Data.TryGetGuidArg(0, out var promoItemId):
 			{
+				if (!ctx.Actor.CanManageRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для управления креативами", true, ct);
+					return;
+				}
+
 				var item = await storage.GetBotPromoItemAsync(ctx.Bot.BotId, promoItemId, ct);
 				if (item is null)
 				{
@@ -251,7 +299,7 @@ internal sealed class RepostPoolBotModule(
 
 				var nextActive = !item.IsActive;
 				await storage.SetBotPromoItemActiveAsync(ctx.Bot.BotId, promoItemId, nextActive, ct);
-				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, promoItemId, ct);
+				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, ctx.Actor, promoItemId, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(
 					ctx.BotClient,
@@ -264,6 +312,12 @@ internal sealed class RepostPoolBotModule(
 			}
 			case "irst" when ctx.Data.TryGetGuidArg(0, out var promoItemId):
 			{
+				if (!ctx.Actor.CanManageRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для управления креативами", true, ct);
+					return;
+				}
+
 				var ok = await storage.ResetBotPromoItemHistoryAsync(ctx.Bot.BotId, promoItemId, ct);
 				if (!ok)
 				{
@@ -271,13 +325,19 @@ internal sealed class RepostPoolBotModule(
 					return;
 				}
 
-				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, promoItemId, ct);
+				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, ctx.Actor, promoItemId, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "История повторов сброшена", ct: ct);
 				return;
 			}
 			case "cap" when ctx.Data.TryGetGuidArg(0, out var promoItemId):
 			{
+				if (!ctx.Actor.CanContributeRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для добавления подписей", true, ct);
+					return;
+				}
+
 				var returnData = BotNavigation.RepostPoolItemView(promoItemId);
 				await ui.EditHtmlAsync(
 					ctx.BotClient,
@@ -299,8 +359,14 @@ internal sealed class RepostPoolBotModule(
 			}
 			case "clrcap" when ctx.Data.TryGetGuidArg(0, out var promoItemId):
 			{
+				if (!ctx.Actor.CanManageRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для управления креативами", true, ct);
+					return;
+				}
+
 				var cleared = await storage.ClearBotPromoItemCaptionsAsync(ctx.Bot.BotId, promoItemId, ct);
-				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, promoItemId, ct);
+				var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, ctx.Actor, promoItemId, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(
 					ctx.BotClient,
@@ -312,6 +378,12 @@ internal sealed class RepostPoolBotModule(
 			}
 			case "del" when ctx.Data.TryGetGuidArg(0, out var promoItemId):
 			{
+				if (!ctx.Actor.CanManageRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для удаления креатива", true, ct);
+					return;
+				}
+
 				var confirmData = BotCallbackCodec.Build(
 					BotNavigation.RepostPoolRoute,
 					"delok",
@@ -333,6 +405,12 @@ internal sealed class RepostPoolBotModule(
 			}
 			case "delok" when ctx.Data.TryGetGuidArg(0, out var promoItemId):
 			{
+				if (!ctx.Actor.CanManageRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для удаления креатива", true, ct);
+					return;
+				}
+
 				var item = await storage.GetBotPromoItemAsync(ctx.Bot.BotId, promoItemId, ct);
 				if (item is null)
 				{
@@ -349,7 +427,7 @@ internal sealed class RepostPoolBotModule(
 					}
 				}
 
-				var (text, markup) = await BuildItemsListScreenAsync(ctx.Bot.BotId, item.RepostSettingsId, 0, ct);
+				var (text, markup) = await BuildItemsListScreenAsync(ctx.Bot.BotId, ctx.Actor, item.RepostSettingsId, 0, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Креатив удалён", ct: ct);
 				return;
@@ -370,9 +448,16 @@ internal sealed class RepostPoolBotModule(
 
 		var ordered = ctx.Messages.OrderBy(m => m.MessageId).ToList();
 		var first = ordered[0];
+		if (!ctx.Actor.CanContributeRepostPool)
+		{
+			stateStore.Clear(ctx.Bot.BotId, first.Chat.Id);
+			await ui.SendHtmlAsync(ctx.BotClient, first.Chat.Id, "⛔️ Недостаточно прав для добавления медиа.", ct: ct);
+			return;
+		}
+
 		var (rawText, entities) = ExtractTextAndEntities(ordered);
 		var media = InboxBotModule.ExtractMedia(ordered);
-		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, first.Chat.Id, ct);
 
 		stateStore.Clear(ctx.Bot.BotId, first.Chat.Id);
 		if (ctx.State.PromptMessageId is { } promptId)
@@ -402,6 +487,13 @@ internal sealed class RepostPoolBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.CanContributeRepostPool)
+		{
+			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			await ui.SendHtmlAsync(ctx.BotClient, ctx.Message.Chat.Id, "⛔️ Недостаточно прав для добавления подписей.", ct: ct);
+			return;
+		}
+
 		var caption = ctx.Message.Text?.Trim();
 		if (string.IsNullOrWhiteSpace(caption))
 		{
@@ -427,7 +519,7 @@ internal sealed class RepostPoolBotModule(
 			return;
 		}
 
-		var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, promoItemId, ct);
+		var (text, markup) = await BuildPromoItemScreenAsync(ctx.Bot.BotId, ctx.Actor, promoItemId, ct);
 		await ui.SendHtmlAsync(ctx.BotClient, ctx.Message.Chat.Id, text, markup, ct: ct);
 	}
 
@@ -495,6 +587,7 @@ internal sealed class RepostPoolBotModule(
 
 	private async Task<(string Text, InlineKeyboardMarkup Markup)> BuildCampaignScreenAsync(
 		Guid botId,
+		BotActor actor,
 		Guid settingsId,
 		CancellationToken ct
 	)
@@ -518,27 +611,33 @@ internal sealed class RepostPoolBotModule(
 		sb.Append("Медиатека: <b>").Append(c.ActivePromoItemsCount).Append('/').Append(c.PromoItemsCount).AppendLine("</b>");
 		sb.Append("Повторы: <b>").Append(FormatRepeatMode(c.PoolRepeatMode, c.PoolRepeatCooldownDays)).AppendLine("</b>");
 
-		List<InlineKeyboardButton[]> rows =
-		[
-			[
-				InlineKeyboardButton.WithCallbackData(
-					"➕ Добавить медиа",
-					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "add", BotCallbackCodec.EncodeGuid(c.Id))),
-				InlineKeyboardButton.WithCallbackData(
-					$"🗂 Медиатека ({c.PromoItemsCount})",
-					BotNavigation.RepostPoolItems(c.Id))
-			],
-			[
+		List<InlineKeyboardButton[]> rows = [];
+		List<InlineKeyboardButton> topRow = [];
+		if (actor.CanContributeRepostPool)
+		{
+			topRow.Add(InlineKeyboardButton.WithCallbackData(
+				"➕ Добавить медиа",
+				BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "add", BotCallbackCodec.EncodeGuid(c.Id))));
+		}
+
+		topRow.Add(InlineKeyboardButton.WithCallbackData(
+			$"🗂 Медиатека ({c.PromoItemsCount})",
+			BotNavigation.RepostPoolItems(c.Id)));
+		rows.Add([.. topRow]);
+
+		if (actor.CanManageRepostPool)
+		{
+			rows.Add([
 				InlineKeyboardButton.WithCallbackData(
 					"🔁 Повторы",
 					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "rep", BotCallbackCodec.EncodeGuid(c.Id))),
 				InlineKeyboardButton.WithCallbackData(
 					c.IsActive ? "⏸ Пауза" : "▶️ Включить",
 					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "tgl", BotCallbackCodec.EncodeGuid(c.Id)))
-			],
-			BotNavigation.NavRow("⬅️ Кампании", BotNavigation.RepostPoolList())
-		];
+			]);
+		}
 
+		rows.Add(BotNavigation.NavRow("⬅️ Кампании", BotNavigation.RepostPoolList()));
 		return (sb.ToString(), new InlineKeyboardMarkup(rows));
 	}
 
@@ -597,6 +696,7 @@ internal sealed class RepostPoolBotModule(
 
 	private async Task<(string Text, InlineKeyboardMarkup Markup)> BuildItemsListScreenAsync(
 		Guid botId,
+		BotActor actor,
 		Guid settingsId,
 		int page,
 		CancellationToken ct
@@ -605,17 +705,23 @@ internal sealed class RepostPoolBotModule(
 		var result = await storage.GetBotPromoItemsAsync(botId, settingsId, page, PageSize, ct);
 		if (result.TotalCount == 0)
 		{
+			List<InlineKeyboardButton[]> emptyRows = [];
+			if (actor.CanContributeRepostPool)
+			{
+				emptyRows.Add([
+					InlineKeyboardButton.WithCallbackData(
+						"➕ Добавить медиа",
+						BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "add",
+							BotCallbackCodec.EncodeGuid(settingsId)))
+				]);
+			}
+
+			emptyRows.Add(BotNavigation.NavRow("⬅️ Кампания", BotNavigation.RepostPoolOpen(settingsId)));
 			return (
-				"🗂 <b>Медиатека кампании</b>\n\nКреативов пока нет. Нажмите «➕ Добавить медиа».",
-				new InlineKeyboardMarkup([
-					[
-						InlineKeyboardButton.WithCallbackData(
-							"➕ Добавить медиа",
-							BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "add",
-								BotCallbackCodec.EncodeGuid(settingsId)))
-					],
-					BotNavigation.NavRow("⬅️ Кампания", BotNavigation.RepostPoolOpen(settingsId))
-				]));
+				actor.CanContributeRepostPool
+					? "🗂 <b>Медиатека кампании</b>\n\nКреативов пока нет. Нажмите «➕ Добавить медиа»."
+					: "🗂 <b>Медиатека кампании</b>\n\nКреативов пока нет.",
+				new InlineKeyboardMarkup(emptyRows));
 		}
 
 		List<InlineKeyboardButton[]> rows = [];
@@ -659,6 +765,7 @@ internal sealed class RepostPoolBotModule(
 
 	private async Task<(string Text, InlineKeyboardMarkup Markup)> BuildPromoItemScreenAsync(
 		Guid botId,
+		BotActor actor,
 		Guid promoItemId,
 		CancellationToken ct
 	)
@@ -696,33 +803,46 @@ internal sealed class RepostPoolBotModule(
 		}
 
 		var encoded = BotCallbackCodec.EncodeGuid(item.Id);
-		List<InlineKeyboardButton[]> rows =
-		[
-			[
-				InlineKeyboardButton.WithCallbackData(
-					"➕ Вариант подписи",
-					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "cap", encoded)),
-				InlineKeyboardButton.WithCallbackData(
-					"🧹 Очистить подписи",
-					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "clrcap", encoded))
-			],
-			[
+		List<InlineKeyboardButton[]> rows = [];
+		List<InlineKeyboardButton> captionRow = [];
+		if (actor.CanContributeRepostPool)
+		{
+			captionRow.Add(InlineKeyboardButton.WithCallbackData(
+				"➕ Вариант подписи",
+				BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "cap", encoded)));
+		}
+
+		if (actor.CanManageRepostPool)
+		{
+			captionRow.Add(InlineKeyboardButton.WithCallbackData(
+				"🧹 Очистить подписи",
+				BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "clrcap", encoded)));
+		}
+
+		if (captionRow.Count > 0)
+		{
+			rows.Add([.. captionRow]);
+		}
+
+		if (actor.CanManageRepostPool)
+		{
+			rows.Add([
 				InlineKeyboardButton.WithCallbackData(
 					item.IsActive ? "⏸ На паузу" : item.IsExhausted ? "▶️ Включить заново" : "▶️ Включить",
 					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "itgl", encoded)),
 				InlineKeyboardButton.WithCallbackData(
 					"🗑 Удалить",
 					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "del", encoded))
-			]
-		];
-
-		if (item.SentCount > 0)
-		{
-			rows.Add([
-				InlineKeyboardButton.WithCallbackData(
-					"🔄 Сбросить повторы",
-					BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "irst", encoded))
 			]);
+
+			if (item.SentCount > 0)
+			{
+				rows.Add([
+					InlineKeyboardButton.WithCallbackData(
+						"🔄 Сбросить повторы",
+						BotCallbackCodec.Build(BotNavigation.RepostPoolRoute, "irst", encoded))
+				]);
+			}
 		}
 
 		rows.Add(BotNavigation.NavRow("⬅️ Медиатека", BotNavigation.RepostPoolItems(item.RepostSettingsId)));

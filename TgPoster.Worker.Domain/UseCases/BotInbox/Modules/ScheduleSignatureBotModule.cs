@@ -22,6 +22,19 @@ internal sealed class ScheduleSignatureBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.CanViewSchedule(scheduleId))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет доступа к этому каналу", true, ct);
+			return;
+		}
+
+		if (ctx.Data.Action != "open"
+		    && !ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageChannelSettings))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для настройки подписи", true, ct);
+			return;
+		}
+
 		switch (ctx.Data.Action)
 		{
 			case "open":
@@ -50,6 +63,18 @@ internal sealed class ScheduleSignatureBotModule(
 		if (ctx.State.ScheduleId is not { } scheduleId)
 		{
 			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			return;
+		}
+
+		if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageChannelSettings))
+		{
+			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			if (ctx.State.PromptMessageId is { } deniedPromptId)
+			{
+				await ui.ClearMarkupAsync(ctx.BotClient, ctx.Message.Chat.Id, deniedPromptId, ct);
+			}
+
+			await ui.SendHtmlAsync(ctx.BotClient, ctx.Message.Chat.Id, "⛔️ Недостаточно прав для настройки подписи.", ct: ct);
 			return;
 		}
 
@@ -113,12 +138,13 @@ internal sealed class ScheduleSignatureBotModule(
 			return;
 		}
 
+		var canManage = ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageChannelSettings);
 		await ui.EditHtmlAsync(
 			ctx.BotClient,
 			ctx.ChatId,
 			ctx.MessageId,
 			BuildSignatureMenuText(details),
-			BuildSignatureMenuKeyboard(details),
+			BuildSignatureMenuKeyboard(details, canManage),
 			ct);
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, toast, ct: ct);
 	}
@@ -267,24 +293,25 @@ internal sealed class ScheduleSignatureBotModule(
 		       + $"Текст (HTML):\n{bodyHtml}";
 	}
 
-	private static InlineKeyboardMarkup BuildSignatureMenuKeyboard(BotScheduleDetails details)
+	private static InlineKeyboardMarkup BuildSignatureMenuKeyboard(BotScheduleDetails details, bool canManage = true)
 	{
 		var encodedId = BotCallbackCodec.EncodeGuid(details.Id);
 		var toggleText = details.SignatureEnabled ? "⬜️ Выключить подпись" : "✅ Включить подпись";
 
-		List<InlineKeyboardButton[]> rows =
-		[
-			[InlineKeyboardButton.WithCallbackData(toggleText, BotCallbackCodec.Build(BotNavigation.SignatureRoute, "tgl", encodedId))],
-			[InlineKeyboardButton.WithCallbackData("✏️ Изменить текст", BotCallbackCodec.Build(BotNavigation.SignatureRoute, "edit", encodedId))]
-		];
-
-		if (!string.IsNullOrWhiteSpace(details.SignatureFooter))
+		List<InlineKeyboardButton[]> rows = [];
+		if (canManage)
 		{
-			rows.Add([
-				InlineKeyboardButton.WithCallbackData(
-					"🗑 Очистить подпись",
-					BotCallbackCodec.Build(BotNavigation.SignatureRoute, "clr_ask", encodedId))
-			]);
+			rows.Add([InlineKeyboardButton.WithCallbackData(toggleText, BotCallbackCodec.Build(BotNavigation.SignatureRoute, "tgl", encodedId))]);
+			rows.Add([InlineKeyboardButton.WithCallbackData("✏️ Изменить текст", BotCallbackCodec.Build(BotNavigation.SignatureRoute, "edit", encodedId))]);
+
+			if (!string.IsNullOrWhiteSpace(details.SignatureFooter))
+			{
+				rows.Add([
+					InlineKeyboardButton.WithCallbackData(
+						"🗑 Очистить подпись",
+						BotCallbackCodec.Build(BotNavigation.SignatureRoute, "clr_ask", encodedId))
+				]);
+			}
 		}
 
 		rows.Add(BotNavigation.NavRow("⬅️ Канал", BotNavigation.ChannelOpen(details.Id)));

@@ -101,15 +101,20 @@ public sealed class QueuePostsBotModuleShould
 		var reactionsModule = new ScheduleReactionsBotModule(storage.Object, ui);
 		var postsModule = new QueuePostsBotModule(
 			storage.Object, inboxModule, stateStore, feedStore, jobs.Object, ui, fakeTime);
+		var membersModule = new BotMembersModule(storage.Object, stateStore, feedStore, pendingStore, ui, fakeTime);
 
 		sut = new BotInboxUpdateHandler(
+			storage.Object,
 			stateStore,
 			feedStore,
+			pendingStore,
 			ui,
 			homeModule,
 			channelModule,
 			repostPoolModule,
 			inboxModule,
+			membersModule,
+			fakeTime,
 			[
 				homeModule,
 				inboxModule,
@@ -120,7 +125,8 @@ public sealed class QueuePostsBotModuleShould
 				signatureModule,
 				reactionsModule,
 				postsModule,
-				repostPoolModule
+				repostPoolModule,
+				membersModule
 			],
 			[
 				new DayTimesInputHandler(gridModule),
@@ -129,7 +135,10 @@ public sealed class QueuePostsBotModuleShould
 				signatureModule,
 				new PostTextInputHandler(postsModule),
 				new PostTimeInputHandler(postsModule),
-				repostPoolModule
+				repostPoolModule,
+				new MemberInviteNameInputHandler(membersModule),
+				new MemberTelegramIdInputHandler(membersModule),
+				new MemberRenameInputHandler(membersModule)
 			],
 			[
 				new PostMediaInputHandler(postsModule),

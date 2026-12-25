@@ -25,6 +25,19 @@ internal sealed class ScheduleReactionsBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.CanViewSchedule(scheduleId))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет доступа к этому каналу", true, ct);
+			return;
+		}
+
+		if (ctx.Data.Action != "open"
+		    && !ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageChannelSettings))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для настройки реакций", true, ct);
+			return;
+		}
+
 		switch (ctx.Data.Action)
 		{
 			case "open":
@@ -225,12 +238,13 @@ internal sealed class ScheduleReactionsBotModule(
 		CancellationToken ct
 	)
 	{
+		var canManage = ctx.Actor.HasSchedulePermission(details.Id, p => p.CanManageChannelSettings);
 		await ui.EditHtmlAsync(
 			ctx.BotClient,
 			ctx.ChatId,
 			ctx.MessageId,
 			BuildMenuText(details),
-			BuildMenuKeyboard(details),
+			BuildMenuKeyboard(details, canManage),
 			ct);
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, toast, ct: ct);
 	}
@@ -282,7 +296,7 @@ internal sealed class ScheduleReactionsBotModule(
 		return sb.ToString();
 	}
 
-	private static InlineKeyboardMarkup BuildMenuKeyboard(BotScheduleDetails details)
+	private static InlineKeyboardMarkup BuildMenuKeyboard(BotScheduleDetails details, bool canManage = true)
 	{
 		var encodedId = BotCallbackCodec.EncodeGuid(details.Id);
 		var emojis = details.ReactionEmojis ?? [];
@@ -290,9 +304,10 @@ internal sealed class ScheduleReactionsBotModule(
 		string ModeLabel(ScheduleReactionMode mode, string label) =>
 			details.ReactionMode == mode ? $"✅ {label}" : label;
 
-		List<InlineKeyboardButton[]> rows =
-		[
-			[
+		List<InlineKeyboardButton[]> rows = [];
+		if (canManage)
+		{
+			rows.Add([
 				InlineKeyboardButton.WithCallbackData(
 					ModeLabel(ScheduleReactionMode.Off, "Выкл"),
 					BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "mode", encodedId, "off")),
@@ -302,21 +317,21 @@ internal sealed class ScheduleReactionsBotModule(
 				InlineKeyboardButton.WithCallbackData(
 					ModeLabel(ScheduleReactionMode.Random, "Случайная"),
 					BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "mode", encodedId, "rnd"))
-			],
-			[
+			]);
+			rows.Add([
 				InlineKeyboardButton.WithCallbackData(
 					$"😊 Выбрать реакции ({emojis.Count})",
 					BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "pick", encodedId, "0"))
-			]
-		];
-
-		if (emojis.Count > 0)
-		{
-			rows.Add([
-				InlineKeyboardButton.WithCallbackData(
-					"🗑 Очистить выбранные",
-					BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "clr", encodedId))
 			]);
+
+			if (emojis.Count > 0)
+			{
+				rows.Add([
+					InlineKeyboardButton.WithCallbackData(
+						"🗑 Очистить выбранные",
+						BotCallbackCodec.Build(BotNavigation.ReactionsRoute, "clr", encodedId))
+				]);
+			}
 		}
 
 		rows.Add(BotNavigation.NavRow("⬅️ Канал", BotNavigation.ChannelOpen(details.Id)));

@@ -4,7 +4,13 @@ using Telegram.Bot.Types;
 
 namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
-public sealed record BotPollingTarget(Guid BotId, string EncryptedToken, long OwnerChatId, string Name);
+public sealed record BotPollingTarget(
+	Guid BotId,
+	string EncryptedToken,
+	long OwnerChatId,
+	string Name,
+	string? Username = null
+);
 
 public sealed record BotInboxScheduleItem(
 	Guid Id,

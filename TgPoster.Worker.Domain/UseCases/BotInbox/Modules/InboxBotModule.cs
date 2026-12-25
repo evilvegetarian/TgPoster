@@ -37,63 +37,85 @@ internal sealed class InboxBotModule(
 	public async Task SendInboxAsync(
 		ITelegramBotClient botClient,
 		BotPollingTarget bot,
+		BotActor actor,
 		long chatId,
 		CancellationToken ct
 	)
 	{
-		var (text, markup) = await BuildInboxScreenAsync(bot.BotId, ct);
+		if (!actor.HasAnyAddPostPermission)
+		{
+			await ui.SendHtmlAsync(
+				botClient,
+				chatId,
+				"⛔️ У вас нет прав на добавление постов.",
+				new InlineKeyboardMarkup([BotNavigation.HomeRow()]),
+				ct: ct);
+			return;
+		}
+
+		var (text, markup) = await BuildInboxScreenAsync(bot.BotId, actor, ct);
 		await ui.SendHtmlAsync(botClient, chatId, text, markup, ct: ct);
 	}
 
 	/// <summary>
-	///     Отправляет экран выбора канала для автоматического приёма постов
+	/// Отправляет экран выбора канала для автоматического приёма постов
 	/// </summary>
-	/// <param name="botClient"></param>
-	/// <param name="bot"></param>
-	/// <param name="chatId"></param>
-	/// <param name="ct"></param>
-	/// <returns></returns>
 	public async Task SendTargetSelectAsync(
 		ITelegramBotClient botClient,
 		BotPollingTarget bot,
+		BotActor actor,
 		long chatId,
 		CancellationToken ct
 	)
 	{
-		var (text, markup) = await BuildTargetSelectScreenAsync(bot.BotId, page: 0, ct);
+		if (!actor.HasAnyAddPostPermission)
+		{
+			await ui.SendHtmlAsync(
+				botClient,
+				chatId,
+				"⛔️ У вас нет прав на добавление постов.",
+				new InlineKeyboardMarkup([BotNavigation.HomeRow()]),
+				ct: ct);
+			return;
+		}
+
+		var (text, markup) = await BuildTargetSelectScreenAsync(bot.BotId, actor, page: 0, ct);
 		await ui.SendHtmlAsync(botClient, chatId, text, markup, ct: ct);
 	}
 
 	/// <summary>
-	///     Отправляет экран настройки фильтров обработки входящих постов
+	/// Отправляет экран настройки фильтров обработки входящих постов
 	/// </summary>
-	/// <param name="botClient"></param>
-	/// <param name="bot"></param>
-	/// <param name="chatId"></param>
-	/// <param name="ct"></param>
-	/// <returns></returns>
 	public async Task SendFiltersAsync(
 		ITelegramBotClient botClient,
 		BotPollingTarget bot,
+		BotActor actor,
 		long chatId,
 		CancellationToken ct
 	)
 	{
-		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		if (!actor.HasAnyAddPostPermission)
+		{
+			await ui.SendHtmlAsync(
+				botClient,
+				chatId,
+				"⛔️ У вас нет прав на добавление постов.",
+				new InlineKeyboardMarkup([BotNavigation.HomeRow()]),
+				ct: ct);
+			return;
+		}
+
+		var settings = await storage.GetSettingsAsync(bot.BotId, chatId, ct);
 		await ui.SendHtmlAsync(botClient, chatId, BuildFiltersText(settings), BuildFiltersKeyboard(settings), ct: ct);
 	}
 
 	/// <summary>
-	///     Обрабатывает входящий пост или медиа-альбом от владельца бота
+	/// Обрабатывает входящий пост или медиа-альбом от владельца или участника бота
 	/// </summary>
-	/// <param name="botClient"></param>
-	/// <param name="bot"></param>
-	/// <param name="messages"></param>
-	/// <param name="ct"></param>
-	/// <returns></returns>
 	public async Task HandlePostGroupAsync(
 		ITelegramBotClient botClient,
 		BotPollingTarget bot,
+		BotActor actor,
 		IReadOnlyList<Message> messages,
 		CancellationToken ct
 	)
@@ -105,6 +127,17 @@ internal sealed class InboxBotModule(
 
 		var ordered = messages.OrderBy(m => m.MessageId).ToList();
 		var firstMessage = ordered[0];
+
+		if (!actor.HasAnyAddPostPermission)
+		{
+			await ui.SendHtmlAsync(
+				botClient,
+				firstMessage.Chat.Id,
+				"⛔️ У вас нет прав на добавление постов.",
+				replyToMessageId: firstMessage.MessageId,
+				ct: ct);
+			return;
+		}
 
 		var (rawText, entities) = ExtractTextAndEntities(ordered);
 		var media = ExtractMedia(ordered);
@@ -120,20 +153,26 @@ internal sealed class InboxBotModule(
 			return;
 		}
 
-		var schedules = await storage.GetActiveSchedulesAsync(bot.BotId, ct);
-		var campaigns = await storage.GetBotRepostCampaignsAsync(bot.BotId, ct);
+		var schedules = (await storage.GetActiveSchedulesAsync(bot.BotId, ct))
+			.Where(s => actor.HasSchedulePermission(s.Id, p => p.CanAddPosts))
+			.ToList();
+		var campaigns = actor.CanContributeRepostPool
+			? await storage.GetBotRepostCampaignsAsync(bot.BotId, ct)
+			: [];
 		if (schedules.Count == 0 && campaigns.Count == 0)
 		{
 			await ui.SendHtmlAsync(
 				botClient,
 				firstMessage.Chat.Id,
-				"⚠️ У этого бота нет активных расписаний и кампаний посева.",
+				actor.IsOwner
+					? "⚠️ У этого бота нет активных расписаний и кампаний посева."
+					: "⚠️ Нет доступных активных каналов для добавления постов.",
 				replyToMessageId: firstMessage.MessageId,
 				ct: ct);
 			return;
 		}
 
-		var settings = await storage.GetSettingsAsync(bot.BotId, ct);
+		var settings = await storage.GetSettingsAsync(bot.BotId, actor.ChatId, ct);
 
 		if (settings.ActiveRepostSettingsId is { } activeRepostId)
 		{
@@ -161,7 +200,11 @@ internal sealed class InboxBotModule(
 				return;
 			}
 
-			settings = await storage.SaveSettingsAsync(bot.BotId, settings with { ActiveRepostSettingsId = null }, ct);
+			settings = await storage.SaveSettingsAsync(
+				bot.BotId,
+				actor.ChatId,
+				settings with { ActiveRepostSettingsId = null },
+				ct);
 		}
 
 		if (settings.ActiveScheduleId is { } activeScheduleId)
@@ -169,6 +212,7 @@ internal sealed class InboxBotModule(
 			var activeSchedule = schedules.FirstOrDefault(s => s.Id == activeScheduleId);
 			if (activeSchedule is not null)
 			{
+				var perms = actor.GetSchedulePermissions(activeSchedule.Id)!;
 				var result = await SavePostToScheduleAsync(
 					bot.BotId,
 					activeSchedule.Id,
@@ -176,9 +220,10 @@ internal sealed class InboxBotModule(
 					entities,
 					media,
 					settings,
-					ct);
+					ct,
+					isVerified: !perms.RequireModeration);
 
-				var (replyText, replyMarkup) = FormatSaveResultMessage(result, settings);
+				var (replyText, replyMarkup) = FormatSaveResultMessage(result, settings, perms);
 				await ui.SendHtmlAsync(
 					botClient,
 					firstMessage.Chat.Id,
@@ -189,8 +234,12 @@ internal sealed class InboxBotModule(
 				return;
 			}
 
-			// Выбранное ранее расписание удалено или на паузе — сбрасываем и спрашиваем заново
-			settings = await storage.SaveSettingsAsync(bot.BotId, settings with { ActiveScheduleId = null }, ct);
+			// Выбранное ранее расписание удалено, на паузе или право отозвано — сбрасываем и спрашиваем заново
+			settings = await storage.SaveSettingsAsync(
+				bot.BotId,
+				actor.ChatId,
+				settings with { ActiveScheduleId = null },
+				ct);
 		}
 
 		var pending = pendingStore.Add(
@@ -214,16 +263,8 @@ internal sealed class InboxBotModule(
 	}
 
 	/// <summary>
-	///     Сохраняет пост в ближайший свободный слот расписания с учётом фильтров обработки
+	/// Сохраняет пост в ближайший свободный слот расписания с учётом фильтров обработки
 	/// </summary>
-	/// <param name="botId"></param>
-	/// <param name="scheduleId"></param>
-	/// <param name="rawText"></param>
-	/// <param name="entities"></param>
-	/// <param name="media"></param>
-	/// <param name="settings"></param>
-	/// <param name="ct"></param>
-	/// <returns></returns>
 	public async Task<SavePostResult> SavePostToScheduleAsync(
 		Guid botId,
 		Guid scheduleId,
@@ -231,7 +272,8 @@ internal sealed class InboxBotModule(
 		IReadOnlyList<MessageEntity>? entities,
 		IReadOnlyList<BotInboxMediaItem> media,
 		BotInboxSettingsDto settings,
-		CancellationToken ct
+		CancellationToken ct,
+		bool isVerified = true
 	)
 	{
 		var formattedText = TelegramMessageTextFormatter.Format(rawText, entities, settings);
@@ -269,9 +311,14 @@ internal sealed class InboxBotModule(
 				return SavePostResult.NoFreeSlots(schedule.Name);
 			}
 
-			var messageId = await storage.CreateMessageAsync(scheduleId, formattedText, slot.Value, filteredMedia,
-				innerCt);
-			return SavePostResult.Success(messageId, slot.Value, schedule.Name, schedule.TimeZoneId);
+			var messageId = await storage.CreateMessageAsync(
+				scheduleId,
+				formattedText,
+				slot.Value,
+				filteredMedia,
+				innerCt,
+				isVerified);
+			return SavePostResult.Success(messageId, slot.Value, schedule.Name, schedule.TimeZoneId, !isVerified);
 		}, ct);
 
 		// Публикуем событие после коммита транзакции, чтобы консьюмер гарантированно увидел сообщение в БД
@@ -299,16 +346,15 @@ internal sealed class InboxBotModule(
 	}
 
 	/// <summary>
-	///     Форматирует HTML-сообщение и кнопки результата добавления поста в очередь
+	/// Форматирует HTML-сообщение и кнопки результата добавления поста в очередь с учётом прав
 	/// </summary>
-	/// <param name="result"></param>
-	/// <param name="settings"></param>
-	/// <returns></returns>
 	public static (string Text, InlineKeyboardMarkup? Markup) FormatSaveResultMessage(
 		SavePostResult result,
-		BotInboxSettingsDto settings
+		BotInboxSettingsDto settings,
+		Shared.Telegram.BotSchedulePermissions? permissions = null
 	)
 	{
+		var perms = permissions ?? Shared.Telegram.BotSchedulePermissions.Manager;
 		switch (result.Status)
 		{
 			case SavePostStatus.Success:
@@ -316,9 +362,19 @@ internal sealed class InboxBotModule(
 				var timeStr = BotScheduleTimeHelper.FormatLocalDateTime(
 					result.TimePosting!.Value, result.TimeZoneId);
 				var sb = new StringBuilder();
-				sb.Append("✅ Пост добавлен в <b>")
-					.Append(BotUiClient.Html(result.ScheduleName))
-					.AppendLine("</b>");
+				if (result.IsAwaitingModeration)
+				{
+					sb.Append("🕒 Пост отправлен на модерацию в <b>")
+						.Append(BotUiClient.Html(result.ScheduleName))
+						.AppendLine("</b>");
+				}
+				else
+				{
+					sb.Append("✅ Пост добавлен в <b>")
+						.Append(BotUiClient.Html(result.ScheduleName))
+						.AppendLine("</b>");
+				}
+
 				sb.Append("🕒 ").Append(BotUiClient.Html(timeStr));
 
 				var filtersSummary = BuildActiveFiltersSummary(settings);
@@ -333,22 +389,36 @@ internal sealed class InboxBotModule(
 				}
 
 				var encodedMsgId = BotCallbackCodec.EncodeGuid(result.MessageId!.Value);
-				var keyboard = new InlineKeyboardMarkup([
-					[
-						InlineKeyboardButton.WithCallbackData(
-							"⚡ Опубликовать сейчас",
-							BotCallbackCodec.Build(BotNavigation.PostRoute, "now", encodedMsgId)),
-						InlineKeyboardButton.WithCallbackData(
-							"🗑 Удалить",
-							BotCallbackCodec.Build(BotNavigation.PostRoute, "del", encodedMsgId))
-					],
-					[
-						InlineKeyboardButton.WithCallbackData(
-							"✏️ Редактировать",
-							BotNavigation.PostCard(result.MessageId!.Value))
-					]
+				List<InlineKeyboardButton[]> rows = [];
+				List<InlineKeyboardButton> topRow = [];
+				if (!result.IsAwaitingModeration && perms.CanPublishNow)
+				{
+					topRow.Add(InlineKeyboardButton.WithCallbackData(
+						"⚡ Опубликовать сейчас",
+						BotCallbackCodec.Build(BotNavigation.PostRoute, "now", encodedMsgId)));
+				}
+
+				if (perms.CanDeletePosts)
+				{
+					topRow.Add(InlineKeyboardButton.WithCallbackData(
+						"🗑 Удалить",
+						BotCallbackCodec.Build(BotNavigation.PostRoute, "del", encodedMsgId)));
+				}
+
+				if (topRow.Count > 0)
+				{
+					rows.Add([.. topRow]);
+				}
+
+				var canOpenEdit = perms.CanEditPostContent || perms.CanEditPostTime || perms.CanApprovePosts || perms.CanDeletePosts;
+				var catCode = result.IsAwaitingModeration ? "m" : "p";
+				rows.Add([
+					InlineKeyboardButton.WithCallbackData(
+						canOpenEdit ? "✏️ Редактировать" : "👁 Открыть пост",
+						BotNavigation.PostCard(result.MessageId!.Value, catCode))
 				]);
-				return (sb.ToString(), keyboard);
+
+				return (sb.ToString(), new InlineKeyboardMarkup(rows));
 			}
 			case SavePostStatus.EmptyAfterFilters:
 				return ("⚠️ Пост не добавлен: после применения фильтров обработки не осталось ни текста, ни медиа.",
@@ -368,11 +438,17 @@ internal sealed class InboxBotModule(
 
 	public async Task HandleCallbackAsync(BotCallbackContext ctx, CancellationToken ct)
 	{
+		if (!ctx.Actor.HasAnyAddPostPermission)
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ У вас нет прав на добавление постов", true, ct);
+			return;
+		}
+
 		switch (ctx.Data.Action)
 		{
 			case "open":
 			{
-				var (text, markup) = await BuildInboxScreenAsync(ctx.Bot.BotId, ct);
+				var (text, markup) = await BuildInboxScreenAsync(ctx.Bot.BotId, ctx.Actor, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
 				return;
@@ -380,36 +456,59 @@ internal sealed class InboxBotModule(
 			case "target":
 			{
 				var page = ctx.Data.TryGetIntArg(0, out var p) ? p : 0;
-				var (text, markup) = await BuildTargetSelectScreenAsync(ctx.Bot.BotId, page, ct);
+				var (text, markup) = await BuildTargetSelectScreenAsync(ctx.Bot.BotId, ctx.Actor, page, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
 				return;
 			}
 			case "set" when ctx.Data.TryGetGuidArg(0, out var scheduleId):
 			{
+				if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanAddPosts))
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет прав на добавление в этот канал", true, ct);
+					return;
+				}
+
 				await HandleSelectTargetAsync(ctx, scheduleId, ct);
 				return;
 			}
 			case "setpool" when ctx.Data.TryGetGuidArg(0, out var repostSettingsId):
 			{
+				if (!ctx.Actor.CanContributeRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет прав на добавление в посев", true, ct);
+					return;
+				}
+
 				await HandleSelectPoolTargetAsync(ctx, repostSettingsId, ct);
 				return;
 			}
 			case "pickpool" when ctx.Data.Arg(0) is { } pendingId
 			                       && ctx.Data.TryGetGuidArg(1, out var repostSettingsId):
 			{
+				if (!ctx.Actor.CanContributeRepostPool)
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет прав на добавление в посев", true, ct);
+					return;
+				}
+
 				await HandlePickPoolForPendingAsync(ctx, pendingId, repostSettingsId, ct);
 				return;
 			}
 			case "ask":
 			{
-				var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+				var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 				var updated = await storage.SaveSettingsAsync(
 					ctx.Bot.BotId,
+					ctx.ChatId,
 					settings with { ActiveScheduleId = null, ActiveRepostSettingsId = null },
 					ct);
-				var schedules = await storage.GetActiveSchedulesAsync(ctx.Bot.BotId, ct);
-				var campaigns = await storage.GetBotRepostCampaignsAsync(ctx.Bot.BotId, ct);
+				var schedules = (await storage.GetActiveSchedulesAsync(ctx.Bot.BotId, ct))
+					.Where(s => ctx.Actor.HasSchedulePermission(s.Id, p => p.CanAddPosts))
+					.ToList();
+				var campaigns = ctx.Actor.CanContributeRepostPool
+					? await storage.GetBotRepostCampaignsAsync(ctx.Bot.BotId, ct)
+					: [];
 				var (text, markup) = BuildTargetSelectScreen(schedules, campaigns, updated, page: 0);
 
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
@@ -418,7 +517,7 @@ internal sealed class InboxBotModule(
 			}
 			case "filters":
 			{
-				var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+				var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 				await ui.EditHtmlAsync(
 					ctx.BotClient,
 					ctx.ChatId,
@@ -436,13 +535,13 @@ internal sealed class InboxBotModule(
 			}
 			case "rst":
 			{
-				var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+				var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 				var reset = BotInboxSettingsDto.Default with
 				{
 					ActiveScheduleId = settings.ActiveScheduleId,
 					ActiveRepostSettingsId = settings.ActiveRepostSettingsId
 				};
-				var saved = await storage.SaveSettingsAsync(ctx.Bot.BotId, reset, ct);
+				var saved = await storage.SaveSettingsAsync(ctx.Bot.BotId, ctx.ChatId, reset, ct);
 				await ui.EditHtmlAsync(
 					ctx.BotClient,
 					ctx.ChatId,
@@ -534,15 +633,23 @@ internal sealed class InboxBotModule(
 	private async Task HandleSelectTargetAsync(BotCallbackContext ctx, Guid selectedScheduleId, CancellationToken ct)
 	{
 		var schedule = await storage.GetActiveScheduleAsync(ctx.Bot.BotId, selectedScheduleId, ct);
-		var schedules = await storage.GetActiveSchedulesAsync(ctx.Bot.BotId, ct);
-		var campaigns = await storage.GetBotRepostCampaignsAsync(ctx.Bot.BotId, ct);
-		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+		var schedules = (await storage.GetActiveSchedulesAsync(ctx.Bot.BotId, ct))
+			.Where(s => ctx.Actor.HasSchedulePermission(s.Id, p => p.CanAddPosts))
+			.ToList();
+		var campaigns = ctx.Actor.CanContributeRepostPool
+			? await storage.GetBotRepostCampaignsAsync(ctx.Bot.BotId, ct)
+			: [];
+		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 
 		if (schedule is null)
 		{
 			if (settings.ActiveScheduleId == selectedScheduleId)
 			{
-				settings = await storage.SaveSettingsAsync(ctx.Bot.BotId, settings with { ActiveScheduleId = null }, ct);
+				settings = await storage.SaveSettingsAsync(
+					ctx.Bot.BotId,
+					ctx.ChatId,
+					settings with { ActiveScheduleId = null },
+					ct);
 			}
 
 			var (errorText, errorMarkup) = BuildTargetSelectScreen(schedules, campaigns, settings, page: 0);
@@ -553,6 +660,7 @@ internal sealed class InboxBotModule(
 
 		var updated = await storage.SaveSettingsAsync(
 			ctx.Bot.BotId,
+			ctx.ChatId,
 			settings with { ActiveScheduleId = schedule.Id, ActiveRepostSettingsId = null },
 			ct);
 
@@ -565,15 +673,21 @@ internal sealed class InboxBotModule(
 	private async Task HandleSelectPoolTargetAsync(BotCallbackContext ctx, Guid repostSettingsId, CancellationToken ct)
 	{
 		var campaign = await storage.GetBotRepostCampaignAsync(ctx.Bot.BotId, repostSettingsId, ct);
-		var schedules = await storage.GetActiveSchedulesAsync(ctx.Bot.BotId, ct);
+		var schedules = (await storage.GetActiveSchedulesAsync(ctx.Bot.BotId, ct))
+			.Where(s => ctx.Actor.HasSchedulePermission(s.Id, p => p.CanAddPosts))
+			.ToList();
 		var campaigns = await storage.GetBotRepostCampaignsAsync(ctx.Bot.BotId, ct);
-		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 
 		if (campaign is null)
 		{
 			if (settings.ActiveRepostSettingsId == repostSettingsId)
 			{
-				settings = await storage.SaveSettingsAsync(ctx.Bot.BotId, settings with { ActiveRepostSettingsId = null }, ct);
+				settings = await storage.SaveSettingsAsync(
+					ctx.Bot.BotId,
+					ctx.ChatId,
+					settings with { ActiveRepostSettingsId = null },
+					ct);
 			}
 
 			var (errorText, errorMarkup) = BuildTargetSelectScreen(schedules, campaigns, settings, page: 0);
@@ -584,6 +698,7 @@ internal sealed class InboxBotModule(
 
 		var updated = await storage.SaveSettingsAsync(
 			ctx.Bot.BotId,
+			ctx.ChatId,
 			settings with { ActiveScheduleId = null, ActiveRepostSettingsId = campaign.Id },
 			ct);
 
@@ -599,13 +714,13 @@ internal sealed class InboxBotModule(
 		CancellationToken ct
 	)
 	{
-		if (!pendingStore.TryTake(ctx.Bot.BotId, pendingId, out var pending) || pending is null)
+		if (!pendingStore.TryTake(ctx.Bot.BotId, ctx.ChatId, pendingId, out var pending) || pending is null)
 		{
 			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Запрос устарел", true, ct);
 			return;
 		}
 
-		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 		var outcome = await repostPoolModule.SaveToPoolAsync(
 			ctx.BotClient,
 			ctx.Bot.BotId,
@@ -623,7 +738,7 @@ internal sealed class InboxBotModule(
 
 	private async Task HandleToggleFilterAsync(BotCallbackContext ctx, string? key, CancellationToken ct)
 	{
-		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 		var (updated, answerText) = key switch
 		{
 			"text" => (settings with { RemoveText = !settings.RemoveText },
@@ -647,7 +762,7 @@ internal sealed class InboxBotModule(
 			return;
 		}
 
-		var saved = await storage.SaveSettingsAsync(ctx.Bot.BotId, updated, ct);
+		var saved = await storage.SaveSettingsAsync(ctx.Bot.BotId, ctx.ChatId, updated, ct);
 		await ui.EditHtmlAsync(
 			ctx.BotClient,
 			ctx.ChatId,
@@ -658,11 +773,19 @@ internal sealed class InboxBotModule(
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, answerText, ct: ct);
 	}
 
-	private async Task<(string Text, InlineKeyboardMarkup Markup)> BuildInboxScreenAsync(Guid botId, CancellationToken ct)
+	private async Task<(string Text, InlineKeyboardMarkup Markup)> BuildInboxScreenAsync(
+		Guid botId,
+		BotActor actor,
+		CancellationToken ct
+	)
 	{
-		var schedules = await storage.GetActiveSchedulesAsync(botId, ct);
-		var campaigns = await storage.GetBotRepostCampaignsAsync(botId, ct);
-		var settings = await storage.GetSettingsAsync(botId, ct);
+		var schedules = (await storage.GetActiveSchedulesAsync(botId, ct))
+			.Where(s => actor.HasSchedulePermission(s.Id, p => p.CanAddPosts))
+			.ToList();
+		var campaigns = actor.CanContributeRepostPool
+			? await storage.GetBotRepostCampaignsAsync(botId, ct)
+			: [];
+		var settings = await storage.GetSettingsAsync(botId, actor.ChatId, ct);
 
 		var active = settings.ActiveScheduleId is { } id
 			? schedules.FirstOrDefault(s => s.Id == id)
@@ -691,7 +814,7 @@ internal sealed class InboxBotModule(
 		}
 		else if (schedules.Count == 0 && campaigns.Count == 0)
 		{
-			sb.AppendLine("⚠️ Нет активных расписаний и пулов посева для приёма.");
+			sb.AppendLine("⚠️ Нет доступных активных расписаний и пулов посева для приёма.");
 		}
 		else
 		{
@@ -719,13 +842,18 @@ internal sealed class InboxBotModule(
 
 	private async Task<(string Text, InlineKeyboardMarkup Markup)> BuildTargetSelectScreenAsync(
 		Guid botId,
+		BotActor actor,
 		int page,
 		CancellationToken ct
 	)
 	{
-		var schedules = await storage.GetActiveSchedulesAsync(botId, ct);
-		var campaigns = await storage.GetBotRepostCampaignsAsync(botId, ct);
-		var settings = await storage.GetSettingsAsync(botId, ct);
+		var schedules = (await storage.GetActiveSchedulesAsync(botId, ct))
+			.Where(s => actor.HasSchedulePermission(s.Id, p => p.CanAddPosts))
+			.ToList();
+		var campaigns = actor.CanContributeRepostPool
+			? await storage.GetBotRepostCampaignsAsync(botId, ct)
+			: [];
+		var settings = await storage.GetSettingsAsync(botId, actor.ChatId, ct);
 		return BuildTargetSelectScreen(schedules, campaigns, settings, page);
 	}
 
@@ -970,15 +1098,17 @@ internal sealed record SavePostResult(
 	DateTimeOffset? TimePosting,
 	string? ScheduleName,
 	string? TimeZoneId,
-	bool AiCaptionQueued = false
+	bool AiCaptionQueued = false,
+	bool IsAwaitingModeration = false
 )
 {
 	public static SavePostResult Success(
 		Guid messageId,
 		DateTimeOffset timePosting,
 		string scheduleName,
-		string timeZoneId
-	) => new(SavePostStatus.Success, messageId, timePosting, scheduleName, timeZoneId);
+		string timeZoneId,
+		bool isAwaitingModeration = false
+	) => new(SavePostStatus.Success, messageId, timePosting, scheduleName, timeZoneId, false, isAwaitingModeration);
 
 	public static SavePostResult EmptyAfterFilters() =>
 		new(SavePostStatus.EmptyAfterFilters, null, null, null, null);

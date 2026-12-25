@@ -8,6 +8,11 @@ public sealed class TelegramBotInboxSettings : BaseEntity
 	public required Guid TelegramBotId { get; set; }
 
 	/// <summary>
+	/// Идентификатор приватного Telegram-чата, которому принадлежат настройки приёма
+	/// </summary>
+	public required long ChatId { get; set; }
+
+	/// <summary>
 	/// Активное расписание по умолчанию для мгновенного добавления постов
 	/// </summary>
 	public Guid? ActiveScheduleId { get; set; }

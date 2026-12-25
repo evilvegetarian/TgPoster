@@ -78,10 +78,10 @@ public sealed class BotScheduleManagementShould
 		storage.Setup(s => s.GetScheduleQueueStatsAsync(botId, It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
 			.ReturnsAsync((Guid _, Guid id, DateTimeOffset _, CancellationToken _) =>
 				queueStats.GetValueOrDefault(id, BotScheduleQueueStats.Empty(id)));
-		storage.Setup(s => s.GetSettingsAsync(botId, It.IsAny<CancellationToken>()))
+		storage.Setup(s => s.GetSettingsAsync(botId, It.IsAny<long>(), It.IsAny<CancellationToken>()))
 			.ReturnsAsync(() => currentSettings);
-		storage.Setup(s => s.SaveSettingsAsync(botId, It.IsAny<BotInboxSettingsDto>(), It.IsAny<CancellationToken>()))
-			.ReturnsAsync((Guid _, BotInboxSettingsDto dto, CancellationToken _) =>
+		storage.Setup(s => s.SaveSettingsAsync(botId, It.IsAny<long>(), It.IsAny<BotInboxSettingsDto>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync((Guid _, long _, BotInboxSettingsDto dto, CancellationToken _) =>
 			{
 				currentSettings = dto;
 				return dto;
@@ -184,22 +184,30 @@ public sealed class BotScheduleManagementShould
 		var queueModule = new ScheduleQueueBotModule(storage.Object, timePostingService, ui, fakeTime);
 		var signatureModule = new ScheduleSignatureBotModule(storage.Object, stateStore, ui);
 		var reactionsModule = new ScheduleReactionsBotModule(storage.Object, ui);
+		var membersModule = new BotMembersModule(storage.Object, stateStore, feedStore, pendingStore, ui, fakeTime);
 
 		sut = new BotInboxUpdateHandler(
+			storage.Object,
 			stateStore,
 			feedStore,
+			pendingStore,
 			ui,
 			homeModule,
 			channelModule,
 			repostPoolModule,
 			inboxModule,
-			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule, reactionsModule, repostPoolModule],
+			membersModule,
+			fakeTime,
+			[homeModule, inboxModule, postActionsModule, channelModule, gridModule, queueModule, signatureModule, reactionsModule, repostPoolModule, membersModule],
 			[
 				new DayTimesInputHandler(gridModule),
 				new JitterInputHandler(gridModule),
 				new TimeZoneInputHandler(gridModule),
 				signatureModule,
-				repostPoolModule
+				repostPoolModule,
+				new MemberInviteNameInputHandler(membersModule),
+				new MemberTelegramIdInputHandler(membersModule),
+				new MemberRenameInputHandler(membersModule)
 			],
 			[repostPoolModule]);
 	}

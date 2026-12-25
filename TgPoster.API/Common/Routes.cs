@@ -45,6 +45,16 @@ internal static class Routes
 		internal const string Update = Root + "/{id:guid}";
 	}
 
+	internal static class TelegramBotMember
+	{
+		internal const string Root = Base + "/telegram-bot/{botId:guid}/members";
+		internal const string List = Root;
+		internal const string Create = Root;
+		internal const string Update = Root + "/{id:guid}";
+		internal const string Delete = Root + "/{id:guid}";
+		internal const string RegenerateInvite = Root + "/{id:guid}/regenerate-invite";
+	}
+
 	internal static class Message
 	{
 		internal const string Root = Base + "/message";

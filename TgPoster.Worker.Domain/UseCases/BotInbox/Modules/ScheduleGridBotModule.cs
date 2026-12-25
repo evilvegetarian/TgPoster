@@ -30,6 +30,19 @@ internal sealed class ScheduleGridBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.CanViewSchedule(scheduleId))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет доступа к этому каналу", true, ct);
+			return;
+		}
+
+		if (ctx.Data.Action != "open"
+		    && !ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageScheduleGrid))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для изменения расписания", true, ct);
+			return;
+		}
+
 		switch (ctx.Data.Action)
 		{
 			case "open":
@@ -95,6 +108,14 @@ internal sealed class ScheduleGridBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageScheduleGrid))
+		{
+			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			await ClearPromptMarkupAsync(ctx, ct);
+			await ui.SendHtmlAsync(ctx.BotClient, ctx.Message.Chat.Id, "⛔️ Недостаточно прав для изменения расписания.", ct: ct);
+			return;
+		}
+
 		if (!BotScheduleTimeHelper.TryParseDayTimes(ctx.Message.Text, out var parsedTimes, out var error))
 		{
 			await RePromptValidationErrorAsync(ctx, $"⚠️ {BotUiClient.Html(error)}", ct);
@@ -134,13 +155,17 @@ internal sealed class ScheduleGridBotModule(
 		var tz = BotScheduleTimeHelper.FormatTimeZoneLabel(details.TimeZoneId, now);
 		var gridHtml = BotUiClient.Html(BotScheduleTimeHelper.FormatScheduleGrid(localGrid));
 
-		var keyboard = new InlineKeyboardMarkup([
-			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", BotNavigation.QueueRecalc(scheduleId))],
-			[
-				InlineKeyboardButton.WithCallbackData("🕒 К сетке", BotNavigation.GridOpen(scheduleId)),
-				InlineKeyboardButton.WithCallbackData("📢 К каналу", BotNavigation.ChannelOpen(scheduleId))
-			]
+		List<InlineKeyboardButton[]> keyboardRows = [];
+		if (ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanEditPostTime))
+		{
+			keyboardRows.Add([InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", BotNavigation.QueueRecalc(scheduleId))]);
+		}
+
+		keyboardRows.Add([
+			InlineKeyboardButton.WithCallbackData("🕒 К сетке", BotNavigation.GridOpen(scheduleId)),
+			InlineKeyboardButton.WithCallbackData("📢 К каналу", BotNavigation.ChannelOpen(scheduleId))
 		]);
+		var keyboard = new InlineKeyboardMarkup(keyboardRows);
 
 		await ui.SendHtmlAsync(
 			ctx.BotClient,
@@ -165,6 +190,14 @@ internal sealed class ScheduleGridBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageScheduleGrid))
+		{
+			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			await ClearPromptMarkupAsync(ctx, ct);
+			await ui.SendHtmlAsync(ctx.BotClient, ctx.Message.Chat.Id, "⛔️ Недостаточно прав для изменения расписания.", ct: ct);
+			return;
+		}
+
 		if (!BotScheduleTimeHelper.TryParseTimeJitter(ctx.Message.Text, out var minutes, out var error))
 		{
 			await RePromptValidationErrorAsync(ctx, $"⚠️ {BotUiClient.Html(error)}", ct);
@@ -184,13 +217,17 @@ internal sealed class ScheduleGridBotModule(
 		await storage.UpdateScheduleTimeJitterAsync(ctx.Bot.BotId, scheduleId, minutes, ct);
 
 		var label = BotScheduleTimeHelper.FormatTimeJitter(minutes);
-		var keyboard = new InlineKeyboardMarkup([
-			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", BotNavigation.QueueRecalc(scheduleId))],
-			[
-				InlineKeyboardButton.WithCallbackData("🕒 К сетке", BotNavigation.GridOpen(scheduleId)),
-				InlineKeyboardButton.WithCallbackData("📢 К каналу", BotNavigation.ChannelOpen(scheduleId))
-			]
+		List<InlineKeyboardButton[]> keyboardRows = [];
+		if (ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanEditPostTime))
+		{
+			keyboardRows.Add([InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", BotNavigation.QueueRecalc(scheduleId))]);
+		}
+
+		keyboardRows.Add([
+			InlineKeyboardButton.WithCallbackData("🕒 К сетке", BotNavigation.GridOpen(scheduleId)),
+			InlineKeyboardButton.WithCallbackData("📢 К каналу", BotNavigation.ChannelOpen(scheduleId))
 		]);
+		var keyboard = new InlineKeyboardMarkup(keyboardRows);
 
 		await ui.SendHtmlAsync(
 			ctx.BotClient,
@@ -212,6 +249,14 @@ internal sealed class ScheduleGridBotModule(
 		if (ctx.State.ScheduleId is not { } scheduleId)
 		{
 			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			return;
+		}
+
+		if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageScheduleGrid))
+		{
+			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			await ClearPromptMarkupAsync(ctx, ct);
+			await ui.SendHtmlAsync(ctx.BotClient, ctx.Message.Chat.Id, "⛔️ Недостаточно прав для изменения расписания.", ct: ct);
 			return;
 		}
 
@@ -287,15 +332,19 @@ internal sealed class ScheduleGridBotModule(
 			.Append("</blockquote>");
 
 		var encodedId = BotCallbackCodec.EncodeGuid(scheduleId);
-		var keyboard = new InlineKeyboardMarkup([
-			[InlineKeyboardButton.WithCallbackData("📅 Настроить дни", BotCallbackCodec.Build(BotNavigation.GridRoute, "days", encodedId))],
-			[
+		List<InlineKeyboardButton[]> rows = [];
+		if (ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageScheduleGrid))
+		{
+			rows.Add([InlineKeyboardButton.WithCallbackData("📅 Настроить дни", BotCallbackCodec.Build(BotNavigation.GridRoute, "days", encodedId))]);
+			rows.Add([
 				InlineKeyboardButton.WithCallbackData($"🎲 Сдвиг: {jitter}", BotCallbackCodec.Build(BotNavigation.GridRoute, "jit", encodedId)),
 				InlineKeyboardButton.WithCallbackData("🌍 Часовой пояс", BotCallbackCodec.Build(BotNavigation.GridRoute, "tz", encodedId))
-			],
-			[InlineKeyboardButton.WithCallbackData("🗑 Очистить день…", BotCallbackCodec.Build(BotNavigation.GridRoute, "clr", encodedId))],
-			BotNavigation.NavRow("⬅️ Канал", BotNavigation.ChannelOpen(scheduleId))
-		]);
+			]);
+			rows.Add([InlineKeyboardButton.WithCallbackData("🗑 Очистить день…", BotCallbackCodec.Build(BotNavigation.GridRoute, "clr", encodedId))]);
+		}
+
+		rows.Add(BotNavigation.NavRow("⬅️ Канал", BotNavigation.ChannelOpen(scheduleId)));
+		var keyboard = new InlineKeyboardMarkup(rows);
 
 		await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, sb.ToString(), keyboard, ct);
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, toast, ct: ct);
@@ -546,7 +595,8 @@ internal sealed class ScheduleGridBotModule(
 
 		var encodedId = BotCallbackCodec.EncodeGuid(scheduleId);
 		var current = details.TimeJitterMinutes;
-		var keyboard = new InlineKeyboardMarkup([
+		List<InlineKeyboardButton[]> jitterRows =
+		[
 			[
 				JitterButton(encodedId, 0, "Выкл (0)", current),
 				JitterButton(encodedId, 5, "±5 мин", current),
@@ -557,10 +607,15 @@ internal sealed class ScheduleGridBotModule(
 				JitterButton(encodedId, 20, "±20 мин", current),
 				JitterButton(encodedId, 30, "±30 мин", current),
 				InlineKeyboardButton.WithCallbackData("✏️ Своё", BotCallbackCodec.Build(BotNavigation.GridRoute, "jc", encodedId))
-			],
-			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", BotNavigation.QueueRecalc(scheduleId))],
-			BotNavigation.NavRow("⬅️ Сетка", BotNavigation.GridOpen(scheduleId))
-		]);
+			]
+		];
+		if (ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanEditPostTime))
+		{
+			jitterRows.Add([InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время очереди", BotNavigation.QueueRecalc(scheduleId))]);
+		}
+
+		jitterRows.Add(BotNavigation.NavRow("⬅️ Сетка", BotNavigation.GridOpen(scheduleId)));
+		var keyboard = new InlineKeyboardMarkup(jitterRows);
 
 		await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, keyboard, ct);
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, toast, ct: ct);

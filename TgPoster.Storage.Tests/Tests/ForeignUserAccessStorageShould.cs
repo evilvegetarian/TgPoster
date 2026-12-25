@@ -528,6 +528,24 @@ public sealed class ForeignUserAccessStorageShould(StorageTestFixture fixture) :
 	}
 
 	[Fact]
+	public async Task TelegramBotMemberStorage_WithForeignUser_ShouldDenyBotAndScheduleAccess()
+	{
+		var bot = new TelegramBotBuilder(context).Create();
+		var schedule = new ScheduleBuilder(context).WithTelegramBot(bot).Create();
+		var sut = new TelegramBotMemberStorage(context, new GuidFactory());
+
+		var ownBot = await sut.GetBotOwnerInfoAsync(bot.Id, bot.OwnerId, Ct);
+		var foreignBot = await sut.GetBotOwnerInfoAsync(bot.Id, foreignUserId, Ct);
+		var ownSchedules = await sut.AllSchedulesBelongToBotAsync(bot.Id, bot.OwnerId, [schedule.Id], Ct);
+		var foreignSchedules = await sut.AllSchedulesBelongToBotAsync(bot.Id, foreignUserId, [schedule.Id], Ct);
+
+		ownBot.ShouldNotBeNull();
+		foreignBot.ShouldBeNull();
+		ownSchedules.ShouldBeTrue();
+		foreignSchedules.ShouldBeFalse();
+	}
+
+	[Fact]
 	public async Task RepostPromoItemStorage_WithForeignUser_ShouldDenyAccess()
 	{
 		var settings = await new RepostSettingsBuilder(context).CreateAsync(Ct);

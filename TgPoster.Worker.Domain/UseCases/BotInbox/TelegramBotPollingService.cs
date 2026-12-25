@@ -201,20 +201,30 @@ internal sealed class TelegramBotPollingService(
 	)
 	{
 		if (update.Message is { MediaGroupId: not null } groupMessage
-		    && groupMessage.Chat.Type == ChatType.Private
-		    && groupMessage.Chat.Id == target.OwnerChatId)
+		    && groupMessage.Chat.Type == ChatType.Private)
 		{
-			mediaGroupBuffer.Add(
-				target.BotId,
-				groupMessage,
-				async (messages, ct) =>
-				{
-					await using var scope = scopeFactory.CreateAsyncScope();
-					var handler = scope.ServiceProvider.GetRequiredService<BotInboxUpdateHandler>();
-					await handler.HandlePostGroupAsync(botClient, target, messages, ct);
-				},
-				botCt);
-			return;
+			var isAuthorized = groupMessage.Chat.Id == target.OwnerChatId;
+			if (!isAuthorized)
+			{
+				await using var authScope = scopeFactory.CreateAsyncScope();
+				var storage = authScope.ServiceProvider.GetRequiredService<IBotInboxStorage>();
+				isAuthorized = await storage.IsAuthorizedChatAsync(target.BotId, groupMessage.Chat.Id, botCt);
+			}
+
+			if (isAuthorized)
+			{
+				mediaGroupBuffer.Add(
+					target.BotId,
+					groupMessage,
+					async (messages, ct) =>
+					{
+						await using var scope = scopeFactory.CreateAsyncScope();
+						var handler = scope.ServiceProvider.GetRequiredService<BotInboxUpdateHandler>();
+						await handler.HandlePostGroupAsync(botClient, target, messages, ct);
+					},
+					botCt);
+				return;
+			}
 		}
 
 		try
@@ -242,6 +252,14 @@ internal sealed class TelegramBotPollingService(
 		try
 		{
 			await botClient.SetMyCommands(BotCommands, cancellationToken: ct);
+			var me = await botClient.GetMe(ct);
+			if (!string.IsNullOrWhiteSpace(me.Username)
+			    && !string.Equals(target.Username, me.Username, StringComparison.Ordinal))
+			{
+				await using var scope = scopeFactory.CreateAsyncScope();
+				var storage = scope.ServiceProvider.GetRequiredService<IBotInboxStorage>();
+				await storage.UpdateBotUsernameAsync(target.BotId, me.Username, ct);
+			}
 		}
 		catch (Exception ex) when (ex is not OperationCanceledException)
 		{
@@ -269,6 +287,7 @@ internal sealed class TelegramBotPollingService(
 	{
 		public bool Matches(BotPollingTarget otherTarget, string otherToken) =>
 			target.OwnerChatId == otherTarget.OwnerChatId
+			&& string.Equals(target.Username, otherTarget.Username, StringComparison.Ordinal)
 			&& string.Equals(decryptedToken, otherToken, StringComparison.Ordinal);
 
 		public async Task StopAsync()

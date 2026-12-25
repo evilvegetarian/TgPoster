@@ -1,4 +1,5 @@
 using Shared.Enums;
+using Shared.Telegram;
 
 namespace TgPoster.Worker.Domain.UseCases.BotInbox;
 
@@ -46,21 +47,19 @@ public interface IBotInboxStorage
 	Task<BotScheduleDetails?> GetScheduleDetailsAsync(Guid botId, Guid scheduleId, CancellationToken ct);
 
 	/// <summary>
-	///     Возвращает настройки приёма постов для бота
+	/// Возвращает настройки приёма постов для конкретного чата в боте
 	/// </summary>
-	/// <param name="botId"></param>
-	/// <param name="ct"></param>
-	/// <returns></returns>
-	Task<BotInboxSettingsDto> GetSettingsAsync(Guid botId, CancellationToken ct);
+	Task<BotInboxSettingsDto> GetSettingsAsync(Guid botId, long chatId, CancellationToken ct);
 
 	/// <summary>
-	///     Сохраняет настройки приёма постов для бота
+	/// Сохраняет настройки приёма постов для конкретного чата в боте
 	/// </summary>
-	/// <param name="botId"></param>
-	/// <param name="settings"></param>
-	/// <param name="ct"></param>
-	/// <returns></returns>
-	Task<BotInboxSettingsDto> SaveSettingsAsync(Guid botId, BotInboxSettingsDto settings, CancellationToken ct);
+	Task<BotInboxSettingsDto> SaveSettingsAsync(
+		Guid botId,
+		long chatId,
+		BotInboxSettingsDto settings,
+		CancellationToken ct
+	);
 
 	/// <summary>
 	///     Выполняет операцию под транзакционной блокировкой расписания для безопасного выделения слота
@@ -205,20 +204,15 @@ public interface IBotInboxStorage
 	Task<bool> NeedsTranslationAsync(Guid botId, Guid messageId, CancellationToken ct);
 
 	/// <summary>
-	///     Создаёт подтверждённый пост в расписании
+	/// Создаёт пост в расписании (подтверждённый или ожидающий модерации)
 	/// </summary>
-	/// <param name="scheduleId"></param>
-	/// <param name="text"></param>
-	/// <param name="timePosting"></param>
-	/// <param name="media"></param>
-	/// <param name="ct"></param>
-	/// <returns></returns>
 	Task<Guid> CreateMessageAsync(
 		Guid scheduleId,
 		string? text,
 		DateTimeOffset timePosting,
 		IReadOnlyList<BotInboxMediaItem> media,
-		CancellationToken ct
+		CancellationToken ct,
+		bool isVerified = true
 	);
 
 	/// <summary>
@@ -535,4 +529,138 @@ public interface IBotInboxStorage
 		int? cooldownDays,
 		CancellationToken ct
 	);
+
+	/// <summary>
+	/// Обновляет сохранённый @username бота в БД
+	/// </summary>
+	Task UpdateBotUsernameAsync(Guid botId, string username, CancellationToken ct);
+
+	/// <summary>
+	/// Проверяет, имеет ли приватный чат активный доступ к боту (владелец или активный участник)
+	/// </summary>
+	Task<bool> IsAuthorizedChatAsync(Guid botId, long chatId, CancellationToken ct);
+
+	/// <summary>
+	/// Разрешает приглашённого участника бота по Telegram chatId и обновляет его имя/username при изменении
+	/// </summary>
+	Task<BotChatAuthResult> ResolveChatActorAsync(
+		Guid botId,
+		long chatId,
+		string? telegramUsername,
+		string? telegramFirstName,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Активирует одноразовую ссылку-приглашение и привязывает Telegram chatId участника
+	/// </summary>
+	Task<BotInviteRedeemResult> RedeemInviteAsync(
+		Guid botId,
+		string inviteToken,
+		long chatId,
+		string? telegramUsername,
+		string? telegramFirstName,
+		DateTimeOffset now,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Возвращает количество участников бота
+	/// </summary>
+	Task<int> GetBotMembersCountAsync(Guid botId, CancellationToken ct);
+
+	/// <summary>
+	/// Возвращает список всех участников бота с их расписаниями и правами
+	/// </summary>
+	Task<List<BotMemberDetails>> GetBotMembersAsync(Guid botId, CancellationToken ct);
+
+	/// <summary>
+	/// Возвращает карточку участника бота с его расписаниями и правами
+	/// </summary>
+	Task<BotMemberDetails?> GetBotMemberAsync(Guid botId, Guid memberId, CancellationToken ct);
+
+	/// <summary>
+	/// Создаёт нового участника бота (по инвайт-токену или числовому Telegram ID)
+	/// </summary>
+	Task<BotCreateMemberOutcome> CreateBotMemberAsync(
+		Guid botId,
+		string displayName,
+		long? chatId,
+		string? inviteToken,
+		DateTimeOffset? inviteExpiresAt,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Обновляет отображаемое имя участника бота
+	/// </summary>
+	Task<bool> UpdateBotMemberDisplayNameAsync(Guid botId, Guid memberId, string displayName, CancellationToken ct);
+
+	/// <summary>
+	/// Приостанавливает или возобновляет доступ участника и возвращает его chatId (если привязан)
+	/// </summary>
+	Task<(bool Found, long? ChatId)> SetBotMemberActiveAsync(
+		Guid botId,
+		Guid memberId,
+		bool isActive,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Обновляет уровень доступа участника к разделу «Посев»
+	/// </summary>
+	Task<bool> SetBotMemberRepostPoolAccessAsync(
+		Guid botId,
+		Guid memberId,
+		BotRepostPoolAccess access,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Перевыпускает одноразовую инвайт-ссылку участника (с опциональным сбросом текущей привязки Telegram)
+	/// </summary>
+	Task<(bool Found, long? PreviousChatId)> RegenerateBotMemberInviteAsync(
+		Guid botId,
+		Guid memberId,
+		string inviteToken,
+		DateTimeOffset inviteExpiresAt,
+		bool resetBinding,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Удаляет участника бота и возвращает его chatId для сброса активной сессии
+	/// </summary>
+	Task<(bool Found, long? ChatId)> DeleteBotMemberAsync(Guid botId, Guid memberId, CancellationToken ct);
+
+	/// <summary>
+	/// Возвращает привязку прав участника к расписанию по идентификатору записи прав
+	/// </summary>
+	Task<BotMemberScheduleView?> GetBotMemberScheduleAsync(Guid botId, Guid memberScheduleId, CancellationToken ct);
+
+	/// <summary>
+	/// Открывает участнику доступ к расписанию с заданными правами (или возвращает существующую запись)
+	/// </summary>
+	Task<Guid?> GrantBotMemberScheduleAsync(
+		Guid botId,
+		Guid memberId,
+		Guid scheduleId,
+		BotSchedulePermissions permissions,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Обновляет права участника на конкретное расписание
+	/// </summary>
+	Task<bool> UpdateBotMemberSchedulePermissionsAsync(
+		Guid botId,
+		Guid memberScheduleId,
+		BotSchedulePermissions permissions,
+		CancellationToken ct
+	);
+
+	/// <summary>
+	/// Отзывает доступ участника к расписанию и возвращает идентификатор участника
+	/// </summary>
+	Task<Guid?> RevokeBotMemberScheduleAsync(Guid botId, Guid memberScheduleId, CancellationToken ct);
 }

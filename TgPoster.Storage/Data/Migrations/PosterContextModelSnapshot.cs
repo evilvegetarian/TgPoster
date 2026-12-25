@@ -2315,6 +2315,10 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Property<Guid?>("UpdatedById")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Username")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedById");
@@ -2339,6 +2343,9 @@ namespace TgPoster.Storage.Data.Migrations
 
                     b.Property<Guid?>("ActiveScheduleId")
                         .HasColumnType("uuid");
+
+                    b.Property<long>("ChatId")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTimeOffset?>("Created")
                         .HasColumnType("timestamp with time zone");
@@ -2389,12 +2396,167 @@ namespace TgPoster.Storage.Data.Migrations
 
                     b.HasIndex("DeletedById");
 
-                    b.HasIndex("TelegramBotId")
-                        .IsUnique();
+                    b.HasIndex("UpdatedById");
+
+                    b.HasIndex("TelegramBotId", "ChatId")
+                        .IsUnique()
+                        .HasFilter("\"Deleted\" IS NULL");
+
+                    b.ToTable("TelegramBotInboxSettings");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.TelegramBotMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("ChatId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Deleted")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("InviteExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InviteToken")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("RepostPoolAccess")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("TelegramBotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TelegramFirstName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("TelegramUsername")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("DeletedById");
+
+                    b.HasIndex("InviteToken")
+                        .IsUnique()
+                        .HasFilter("\"Deleted\" IS NULL AND \"InviteToken\" IS NOT NULL");
 
                     b.HasIndex("UpdatedById");
 
-                    b.ToTable("TelegramBotInboxSettings");
+                    b.HasIndex("TelegramBotId", "ChatId")
+                        .IsUnique()
+                        .HasFilter("\"Deleted\" IS NULL AND \"ChatId\" IS NOT NULL");
+
+                    b.ToTable("TelegramBotMembers");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.TelegramBotMemberSchedule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("CanAddPosts")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanApprovePosts")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanDeletePosts")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanEditPostContent")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanEditPostTime")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanManageChannelSettings")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanManageScheduleGrid")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanPublishNow")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Deleted")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("RequireModeration")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ScheduleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TelegramBotMemberId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("DeletedById");
+
+                    b.HasIndex("ScheduleId");
+
+                    b.HasIndex("UpdatedById");
+
+                    b.HasIndex("TelegramBotMemberId", "ScheduleId")
+                        .IsUnique()
+                        .HasFilter("\"Deleted\" IS NULL");
+
+                    b.ToTable("TelegramBotMemberSchedules");
                 });
 
             modelBuilder.Entity("TgPoster.Storage.Data.Entities.TelegramSession", b =>
@@ -3739,8 +3901,8 @@ namespace TgPoster.Storage.Data.Migrations
                         .HasForeignKey("DeletedById");
 
                     b.HasOne("TgPoster.Storage.Data.Entities.TelegramBot", "TelegramBot")
-                        .WithOne("InboxSettings")
-                        .HasForeignKey("TgPoster.Storage.Data.Entities.TelegramBotInboxSettings", "TelegramBotId")
+                        .WithMany("InboxSettings")
+                        .HasForeignKey("TelegramBotId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -3757,6 +3919,72 @@ namespace TgPoster.Storage.Data.Migrations
                     b.Navigation("DeletedBy");
 
                     b.Navigation("TelegramBot");
+
+                    b.Navigation("UpdatedBy");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.TelegramBotMember", b =>
+                {
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "DeletedBy")
+                        .WithMany()
+                        .HasForeignKey("DeletedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.TelegramBot", "TelegramBot")
+                        .WithMany("Members")
+                        .HasForeignKey("TelegramBotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "UpdatedBy")
+                        .WithMany()
+                        .HasForeignKey("UpdatedById");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("DeletedBy");
+
+                    b.Navigation("TelegramBot");
+
+                    b.Navigation("UpdatedBy");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.TelegramBotMemberSchedule", b =>
+                {
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "DeletedBy")
+                        .WithMany()
+                        .HasForeignKey("DeletedById");
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.Schedule", "Schedule")
+                        .WithMany()
+                        .HasForeignKey("ScheduleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.TelegramBotMember", "TelegramBotMember")
+                        .WithMany("Schedules")
+                        .HasForeignKey("TelegramBotMemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TgPoster.Storage.Data.Entities.User", "UpdatedBy")
+                        .WithMany()
+                        .HasForeignKey("UpdatedById");
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("DeletedBy");
+
+                    b.Navigation("Schedule");
+
+                    b.Navigation("TelegramBotMember");
 
                     b.Navigation("UpdatedBy");
                 });
@@ -4000,6 +4228,13 @@ namespace TgPoster.Storage.Data.Migrations
                 {
                     b.Navigation("InboxSettings");
 
+                    b.Navigation("Members");
+
+                    b.Navigation("Schedules");
+                });
+
+            modelBuilder.Entity("TgPoster.Storage.Data.Entities.TelegramBotMember", b =>
+                {
                     b.Navigation("Schedules");
                 });
 

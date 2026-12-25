@@ -13,7 +13,9 @@ internal sealed class ListTelegramBotStorage(PosterContext context) : IListTeleg
 			.Select(x => new TelegramBotResponse
 			{
 				Id = x.Id,
-				Name = x.Name
+				Name = x.Name,
+				Username = x.Username,
+				MembersCount = x.Members.Count
 			}).ToListAsync(ct);
 	}
 

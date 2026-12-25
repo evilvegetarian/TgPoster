@@ -119,6 +119,41 @@ export interface ApproveMessagesRequest {
   messagesIds?: string[];
 }
 
+export type BotMemberStatus = typeof BotMemberStatus[keyof typeof BotMemberStatus];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const BotMemberStatus = {
+  Active: 'Active',
+  Suspended: 'Suspended',
+  PendingInvite: 'PendingInvite',
+  InviteExpired: 'InviteExpired',
+} as const;
+
+export type BotRepostPoolAccess = typeof BotRepostPoolAccess[keyof typeof BotRepostPoolAccess];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const BotRepostPoolAccess = {
+  None: 'None',
+  View: 'View',
+  Contribute: 'Contribute',
+  Manage: 'Manage',
+} as const;
+
+export type BotScheduleRolePreset = typeof BotScheduleRolePreset[keyof typeof BotScheduleRolePreset];
+
+
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export const BotScheduleRolePreset = {
+  Viewer: 'Viewer',
+  Contributor: 'Contributor',
+  Author: 'Author',
+  Editor: 'Editor',
+  Manager: 'Manager',
+  Custom: 'Custom',
+} as const;
+
 export interface ChannelCleanupCandidateResponse {
   chatId: number;
   /** @minLength 1 */
@@ -683,6 +718,27 @@ export interface CreateScheduleRequest {
 
 export interface CreateScheduleResponse {
   id: string;
+}
+
+/**
+ * Запрос на добавление участника Telegram-бота
+ */
+export interface CreateTelegramBotMemberRequest {
+  /**
+   * Отображаемое имя или заметка об участнике
+   * @minLength 1
+   * @maxLength 100
+   */
+  displayName: string;
+  /**
+   * Числовой Telegram ID пользователя; null — создать одноразовую ссылку-приглашение
+   * @minimum 1
+   * @nullable
+   */
+  chatId?: number | null;
+  repostPoolAccess: BotRepostPoolAccess;
+  /** Набор расписаний и прав участника по каждому из них */
+  schedules: TelegramBotMemberScheduleRequest[];
 }
 
 /**
@@ -1795,6 +1851,14 @@ export interface RefreshTokenResponse {
   refreshTokenExpiration: string;
 }
 
+/**
+ * Запрос на перевыпуск одноразовой инвайт-ссылки участника
+ */
+export interface RegenerateTelegramBotMemberInviteRequest {
+  /** Сбросить текущую привязку Telegram-аккаунта перед выпуском новой ссылки */
+  resetTelegramBinding?: boolean;
+}
+
 export interface RepostDestinationDto {
   id: string;
   chatId: number;
@@ -2310,9 +2374,79 @@ export interface TelegramBotListResponse {
   items: TelegramBotResponse[];
 }
 
+export interface TelegramBotMemberListResponse {
+  items: TelegramBotMemberResponse[];
+}
+
+export interface TelegramBotMemberResponse {
+  id: string;
+  displayName: string;
+  status: BotMemberStatus;
+  isActive: boolean;
+  /** @nullable */
+  chatId?: number | null;
+  /** @nullable */
+  telegramUsername?: string | null;
+  /** @nullable */
+  telegramFirstName?: string | null;
+  /** @nullable */
+  inviteUrl?: string | null;
+  /** @nullable */
+  inviteExpiresAt?: string | null;
+  /** @nullable */
+  activatedAt?: string | null;
+  repostPoolAccess: BotRepostPoolAccess;
+  schedules: TelegramBotMemberScheduleResponse[];
+}
+
+/**
+ * Права участника бота для одного расписания
+ */
+export interface TelegramBotMemberScheduleRequest {
+  /** Идентификатор расписания */
+  scheduleId: string;
+  /** Разрешено добавлять новые посты */
+  canAddPosts?: boolean;
+  /** Новые посты участника отправляются только на модерацию */
+  requireModeration?: boolean;
+  /** Разрешено редактировать текст и медиа постов */
+  canEditPostContent?: boolean;
+  /** Разрешено менять время постов, пересчитывать и перемешивать очередь */
+  canEditPostTime?: boolean;
+  /** Разрешено удалять посты из очереди */
+  canDeletePosts?: boolean;
+  /** Разрешено одобрять посты на модерации */
+  canApprovePosts?: boolean;
+  /** Разрешено публиковать посты немедленно вне расписания */
+  canPublishNow?: boolean;
+  /** Разрешено изменять сетку расписания (дни, время, часовой пояс, сдвиг) */
+  canManageScheduleGrid?: boolean;
+  /** Разрешено менять статус паузы, подпись и реакции канала */
+  canManageChannelSettings?: boolean;
+}
+
+export interface TelegramBotMemberScheduleResponse {
+  scheduleId: string;
+  scheduleName: string;
+  channelName: string;
+  preset: BotScheduleRolePreset;
+  canAddPosts: boolean;
+  requireModeration: boolean;
+  canEditPostContent: boolean;
+  canEditPostTime: boolean;
+  canDeletePosts: boolean;
+  canApprovePosts: boolean;
+  canPublishNow: boolean;
+  canManageScheduleGrid: boolean;
+  canManageChannelSettings: boolean;
+}
+
 export interface TelegramBotResponse {
   id: string;
   name: string;
+  /** @nullable */
+  username?: string | null;
+  membersCount?: number;
 }
 
 export interface TelegramPersonalChannelResponse {
@@ -2791,6 +2925,23 @@ export interface UpdateScheduleRequest {
    * @nullable
    */
   reactionEmojis?: string[] | null;
+}
+
+/**
+ * Запрос на обновление участника Telegram-бота и его прав
+ */
+export interface UpdateTelegramBotMemberRequest {
+  /**
+   * Отображаемое имя или заметка об участнике
+   * @minLength 1
+   * @maxLength 100
+   */
+  displayName: string;
+  /** Признак активности доступа участника */
+  isActive: boolean;
+  repostPoolAccess: BotRepostPoolAccess;
+  /** Актуальный список расписаний и прав участника */
+  schedules: TelegramBotMemberScheduleRequest[];
 }
 
 /**

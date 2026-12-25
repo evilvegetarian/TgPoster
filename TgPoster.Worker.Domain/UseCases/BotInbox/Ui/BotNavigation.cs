@@ -20,6 +20,7 @@ internal static class BotNavigation
 	public const string ReactionsRoute = "rx";
 	public const string PostsRoute = "qp";
 	public const string RepostPoolRoute = "rp";
+	public const string MembersRoute = "mb";
 
 	public static string HomeOpen => BotCallbackCodec.Build(HomeRoute, "open");
 	public static string HomeRefresh => BotCallbackCodec.Build(HomeRoute, "refresh");
@@ -82,24 +83,46 @@ internal static class BotNavigation
 			page.ToString(CultureInfo.InvariantCulture));
 	public static string RepostPoolItemView(Guid promoItemId) =>
 		BotCallbackCodec.Build(RepostPoolRoute, "view", BotCallbackCodec.EncodeGuid(promoItemId));
+	public static string MembersList(int page = 0) =>
+		BotCallbackCodec.Build(MembersRoute, "list", page.ToString(CultureInfo.InvariantCulture));
+	public static string MemberOpen(Guid memberId) =>
+		BotCallbackCodec.Build(MembersRoute, "open", BotCallbackCodec.EncodeGuid(memberId));
+	public static string MemberSchedules(Guid memberId, int page = 0) =>
+		BotCallbackCodec.Build(
+			MembersRoute,
+			"schs",
+			BotCallbackCodec.EncodeGuid(memberId),
+			page.ToString(CultureInfo.InvariantCulture));
+	public static string MemberScheduleEdit(Guid memberScheduleId) =>
+		BotCallbackCodec.Build(MembersRoute, "ms", BotCallbackCodec.EncodeGuid(memberScheduleId));
 
 	/// <summary>
-	///     Создаёт компактную нижнюю Reply-клавиатуру для быстрого доступа к основным разделам
+	/// Создаёт компактную нижнюю Reply-клавиатуру с учётом прав текущего пользователя бота
 	/// </summary>
-	/// <returns></returns>
-	public static ReplyKeyboardMarkup BuildMainReplyKeyboard() =>
-		new([
-			[
-				new KeyboardButton(HomeButtonText),
-				new KeyboardButton(ChannelsButtonText),
-				new KeyboardButton(RepostPoolButtonText),
-				new KeyboardButton(InboxButtonText)
-			]
-		])
+	public static ReplyKeyboardMarkup BuildMainReplyKeyboard(BotActor actor)
+	{
+		List<KeyboardButton> buttons = [new(HomeButtonText)];
+		if (actor.HasAnyScheduleView)
+		{
+			buttons.Add(new(ChannelsButtonText));
+		}
+
+		if (actor.CanViewRepostPool)
+		{
+			buttons.Add(new(RepostPoolButtonText));
+		}
+
+		if (actor.HasAnyAddPostPermission)
+		{
+			buttons.Add(new(InboxButtonText));
+		}
+
+		return new([buttons.ToArray()])
 		{
 			ResizeKeyboard = true,
 			IsPersistent = true
 		};
+	}
 
 	/// <summary>
 	///     Формирует стандартный ряд навигации с кнопками возврата и главного меню

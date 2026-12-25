@@ -7,7 +7,8 @@ import type {TelegramBotResponse} from "@/api/endpoints/tgPosterAPI.schemas.ts";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/components/ui/card.tsx";
 import {Badge} from "@/components/ui/badge.tsx";
 import {Skeleton} from "@/components/ui/skeleton.tsx";
-import {AlertCircle, Bot, Loader2, MoreVertical, Trash2} from "lucide-react";
+import {AlertCircle, Bot, Loader2, MoreVertical, Trash2, Users} from "lucide-react";
+import {TelegramBotMembersDialog} from "@/components/telegram-bot/telegram-bot-members-dialog.tsx";
 import {Button} from "@/components/ui/button.tsx";
 import {
     DropdownMenu,
@@ -33,6 +34,7 @@ export function TelegramBotListComponent() {
     const {data: botsData, error, isLoading, refetch} = useGetApiV1TelegramBot();
     const data = botsData?.items;
     const [botToDelete, setBotToDelete] = useState<TelegramBotResponse | null>(null);
+    const [membersBot, setMembersBot] = useState<TelegramBotResponse | null>(null);
     const queryClient = useQueryClient();
 
     const {mutate: deleteBot, isPending: isDeleting} = useDeleteApiV1TelegramBotId({
@@ -147,15 +149,34 @@ export function TelegramBotListComponent() {
                                         </div>
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex items-center gap-2 flex-wrap">
                                             <h3 className="font-medium text-foreground truncate">
                                                 {bot.name}
                                             </h3>
+                                            {bot.username && bot.username !== bot.name && (
+                                                <span className="text-xs text-muted-foreground font-mono">
+                                                    @{bot.username}
+                                                </span>
+                                            )}
                                             <Badge variant="outline" className="text-xs">
                                                 Активен
                                             </Badge>
                                         </div>
                                     </div>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setMembersBot(bot)}
+                                        className="gap-1.5"
+                                    >
+                                        <Users className="h-4 w-4"/>
+                                        Участники
+                                        {(bot.membersCount ?? 0) > 0 && (
+                                            <Badge variant="secondary" className="ml-0.5 h-5 px-1.5 text-xs">
+                                                {bot.membersCount}
+                                            </Badge>
+                                        )}
+                                    </Button>
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
@@ -189,6 +210,16 @@ export function TelegramBotListComponent() {
                     )}
                 </CardContent>
             </Card>
+
+            <TelegramBotMembersDialog
+                bot={membersBot}
+                open={Boolean(membersBot)}
+                onOpenChange={(isOpen) => {
+                    if (!isOpen) {
+                        setMembersBot(null);
+                    }
+                }}
+            />
 
             <AlertDialog open={!!botToDelete} onOpenChange={() => !isDeleting && setBotToDelete(null)}>
                 <AlertDialogContent>

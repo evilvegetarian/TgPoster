@@ -21,7 +21,8 @@ internal sealed class CreateTelegramBotStorage(PosterContext context, GuidFactor
 			ApiTelegram = apiToken,
 			ChatId = chatId,
 			OwnerId = ownerId,
-			Name = name
+			Name = name,
+			Username = name.TrimStart('@')
 		};
 		await context.TelegramBots.AddAsync(bot, ct);
 		await context.SaveChangesAsync(ct);

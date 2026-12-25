@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Hangfire;
 using Shared.CrossPosting;
 using Shared.Enums;
+using Shared.Telegram;
 using Shared.Utilities;
 using Telegram.Bot;
 using Telegram.Bot.Types.ReplyMarkups;
@@ -124,6 +125,15 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		if (ctx.State.ScheduleId is not { } scheduleId
+		    || !ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanEditPostContent))
+		{
+			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			await ClearPromptMarkupAsync(ctx.BotClient, ctx.Message.Chat.Id, ctx.State.PromptMessageId, ct);
+			await ui.SendHtmlAsync(ctx.BotClient, ctx.Message.Chat.Id, "⛔️ Недостаточно прав для редактирования текста.", ct: ct);
+			return;
+		}
+
 		var formatted = TelegramMessageTextFormatter.Format(
 			ctx.Message.Text,
 			ctx.Message.Entities,
@@ -178,6 +188,15 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		if (ctx.State.ScheduleId is not { } scheduleId
+		    || !ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanEditPostContent))
+		{
+			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			await ClearPromptMarkupAsync(ctx.BotClient, ctx.Message.Chat.Id, ctx.State.PromptMessageId, ct);
+			await ui.SendHtmlAsync(ctx.BotClient, ctx.Message.Chat.Id, "⛔️ Недостаточно прав для редактирования текста.", ct: ct);
+			return;
+		}
+
 		var post = await storage.GetPostDetailsAsync(ctx.Bot.BotId, payload.MessageId, ct);
 		if (post is null || !post.IsEditable)
 		{
@@ -189,6 +208,14 @@ internal sealed partial class QueuePostsBotModule(
 				"⚠️ Пост уже отправлен, удалён или недоступен для редактирования.",
 				BuildPostResultKeyboard(payload, ctx.State.ScheduleId, openWithPreview: false),
 				ct: ct);
+			return;
+		}
+
+		if (!ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanEditPostTime))
+		{
+			stateStore.Clear(ctx.Bot.BotId, ctx.Message.Chat.Id);
+			await ClearPromptMarkupAsync(ctx.BotClient, ctx.Message.Chat.Id, ctx.State.PromptMessageId, ct);
+			await ui.SendHtmlAsync(ctx.BotClient, ctx.Message.Chat.Id, "⛔️ Недостаточно прав для изменения времени поста.", ct: ct);
 			return;
 		}
 
@@ -256,6 +283,15 @@ internal sealed partial class QueuePostsBotModule(
 		}
 
 		var chatId = ctx.MessageChatId();
+		if (ctx.State.ScheduleId is not { } scheduleId
+		    || !ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanEditPostContent))
+		{
+			stateStore.Clear(ctx.Bot.BotId, chatId);
+			await ClearPromptMarkupAsync(ctx.BotClient, chatId, ctx.State.PromptMessageId, ct);
+			await ui.SendHtmlAsync(ctx.BotClient, chatId, "⛔️ Недостаточно прав для изменения медиа.", ct: ct);
+			return;
+		}
+
 		var media = InboxBotModule.ExtractMedia(ctx.Messages);
 		if (media.Count == 0)
 		{
@@ -314,6 +350,12 @@ internal sealed partial class QueuePostsBotModule(
 		CancellationToken ct
 	)
 	{
+		if (!ctx.Actor.CanViewSchedule(scheduleId))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет доступа к этому каналу", true, ct);
+			return;
+		}
+
 		var details = await storage.GetScheduleDetailsAsync(ctx.Bot.BotId, scheduleId, ct);
 		if (details is null)
 		{
@@ -482,6 +524,13 @@ internal sealed partial class QueuePostsBotModule(
 		CancellationToken ct
 	)
 	{
+		var perms = ctx.Actor.GetSchedulePermissions(scheduleId);
+		if (perms is null)
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет доступа к этому каналу", true, ct);
+			return;
+		}
+
 		var details = await storage.GetScheduleDetailsAsync(ctx.Bot.BotId, scheduleId, ct);
 		if (details is null)
 		{
@@ -529,7 +578,7 @@ internal sealed partial class QueuePostsBotModule(
 		var currentIndex = pageData.Page;
 		var totalCount = pageData.TotalCount;
 		var (htmlText, fallbackHtmlText, keyboard) = BuildFeedCard(
-			post, stats, category, catCode, currentIndex, totalCount, previewFailed: false, noticeHtml);
+			post, stats, category, catCode, currentIndex, totalCount, previewFailed: false, noticeHtml, perms);
 
 		int newCardId;
 		IReadOnlyList<int> newCompanionIds = [];
@@ -552,12 +601,12 @@ internal sealed partial class QueuePostsBotModule(
 			{
 				(newCardId, newCompanionIds) = await SendSeparateFeedMediaAndCardAsync(
 					ctx, post, stats, category, catCode, currentIndex, totalCount,
-					htmlText, fallbackHtmlText, keyboard, noticeHtml, ct);
+					htmlText, fallbackHtmlText, keyboard, noticeHtml, perms, ct);
 			}
 			else
 			{
 				(htmlText, fallbackHtmlText, keyboard) = BuildFeedCard(
-					post, stats, category, catCode, currentIndex, totalCount, previewFailed: true, noticeHtml);
+					post, stats, category, catCode, currentIndex, totalCount, previewFailed: true, noticeHtml, perms);
 				var sent = await ui.SendHtmlWithFallbackAsync(
 					ctx.BotClient, ctx.ChatId, htmlText, fallbackHtmlText, keyboard, ct: ct);
 				newCardId = sent.MessageId;
@@ -567,7 +616,7 @@ internal sealed partial class QueuePostsBotModule(
 		{
 			(newCardId, newCompanionIds) = await SendSeparateFeedMediaAndCardAsync(
 				ctx, post, stats, category, catCode, currentIndex, totalCount,
-				htmlText, fallbackHtmlText, keyboard, noticeHtml, ct);
+				htmlText, fallbackHtmlText, keyboard, noticeHtml, perms, ct);
 		}
 
 		HashSet<int> newIds = [newCardId, .. newCompanionIds];
@@ -596,6 +645,7 @@ internal sealed partial class QueuePostsBotModule(
 		string fallbackHtmlText,
 		InlineKeyboardMarkup keyboard,
 		string? noticeHtml,
+		BotSchedulePermissions perms,
 		CancellationToken ct
 	)
 	{
@@ -603,7 +653,7 @@ internal sealed partial class QueuePostsBotModule(
 		if (!preview.IsSuccess)
 		{
 			(htmlText, fallbackHtmlText, keyboard) = BuildFeedCard(
-				post, stats, category, catCode, currentIndex, totalCount, previewFailed: true, noticeHtml);
+				post, stats, category, catCode, currentIndex, totalCount, previewFailed: true, noticeHtml, perms);
 		}
 
 		var sent = await ui.SendHtmlWithFallbackAsync(
@@ -641,6 +691,13 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		var perms = ctx.Actor.GetSchedulePermissions(post.ScheduleId);
+		if (perms is null)
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет доступа к этому каналу", true, ct);
+			return;
+		}
+
 		var previewFailed = false;
 		if (sendMediaPreview && post.Media.Count > 0)
 		{
@@ -649,7 +706,7 @@ internal sealed partial class QueuePostsBotModule(
 		}
 
 		await CleanupCompanionFeedMessagesAsync(ctx, ct);
-		var (htmlText, fallbackHtmlText, keyboard) = BuildPostCard(post, catCode, page, previewFailed, noticeHtml);
+		var (htmlText, fallbackHtmlText, keyboard) = BuildPostCard(post, catCode, page, previewFailed, perms, noticeHtml);
 
 		if (sendMediaPreview && post.Media.Count > 0)
 		{
@@ -677,6 +734,12 @@ internal sealed partial class QueuePostsBotModule(
 		if (post is null || !post.IsEditable)
 		{
 			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост нельзя редактировать", true, ct);
+			return;
+		}
+
+		if (!ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanEditPostContent))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для редактирования поста", true, ct);
 			return;
 		}
 
@@ -720,6 +783,12 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanEditPostContent))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для редактирования поста", true, ct);
+			return;
+		}
+
 		if (post.Media.Count == 0)
 		{
 			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id,
@@ -757,6 +826,19 @@ internal sealed partial class QueuePostsBotModule(
 		CancellationToken ct
 	)
 	{
+		var existing = await storage.GetPostDetailsAsync(ctx.Bot.BotId, messageId, ct);
+		if (existing is null)
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост не найден или уже удалён", true, ct);
+			return;
+		}
+
+		if (!ctx.Actor.HasSchedulePermission(existing.ScheduleId, p => p.CanEditPostContent))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для редактирования поста", true, ct);
+			return;
+		}
+
 		var cleared = await storage.UpdatePostTextAsync(ctx.Bot.BotId, messageId, null, ct);
 		if (!cleared)
 		{
@@ -793,6 +875,12 @@ internal sealed partial class QueuePostsBotModule(
 		if (post is null || !post.IsEditable)
 		{
 			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост нельзя редактировать", true, ct);
+			return;
+		}
+
+		if (!ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanEditPostTime))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для изменения времени поста", true, ct);
 			return;
 		}
 
@@ -843,6 +931,12 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanEditPostContent))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для изменения медиа", true, ct);
+			return;
+		}
+
 		var prompt = await ui.SendHtmlAsync(
 			ctx.BotClient,
 			ctx.ChatId,
@@ -883,6 +977,12 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanEditPostContent))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для изменения медиа", true, ct);
+			return;
+		}
+
 		if (string.IsNullOrWhiteSpace(post.TextMessage))
 		{
 			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id,
@@ -920,6 +1020,19 @@ internal sealed partial class QueuePostsBotModule(
 		CancellationToken ct
 	)
 	{
+		var existing = await storage.GetPostDetailsAsync(ctx.Bot.BotId, messageId, ct);
+		if (existing is null)
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост не найден или уже удалён", true, ct);
+			return;
+		}
+
+		if (!ctx.Actor.HasSchedulePermission(existing.ScheduleId, p => p.CanEditPostContent))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для изменения медиа", true, ct);
+			return;
+		}
+
 		var cleared = await storage.ReplacePostMediaAsync(ctx.Bot.BotId, messageId, [], ct);
 		if (!cleared)
 		{
@@ -958,6 +1071,12 @@ internal sealed partial class QueuePostsBotModule(
 		{
 			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id,
 				"Пост уже одобрен, отправлен или удалён", true, ct);
+			return;
+		}
+
+		if (!ctx.Actor.HasSchedulePermission(initial.ScheduleId, p => p.CanApprovePosts))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для одобрения модерации", true, ct);
 			return;
 		}
 
@@ -1056,6 +1175,12 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.HasSchedulePermission(initial.ScheduleId, p => p.CanEditPostTime))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для изменения времени поста", true, ct);
+			return;
+		}
+
 		var outcome = await storage.ExecuteInScheduleLockAsync(initial.ScheduleId, async innerCt =>
 		{
 			var post = await storage.GetPostDetailsAsync(ctx.Bot.BotId, messageId, innerCt);
@@ -1137,6 +1262,12 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanPublishNow))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для немедленной отправки", true, ct);
+			return;
+		}
+
 		if (!post.ScheduleIsActive)
 		{
 			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id,
@@ -1179,6 +1310,12 @@ internal sealed partial class QueuePostsBotModule(
 	)
 	{
 		var post = await storage.GetPostDetailsAsync(ctx.Bot.BotId, messageId, ct);
+		if (post is not null && !ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanPublishNow))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для немедленной отправки", true, ct);
+			return;
+		}
+
 		var prepared = await storage.PrepareMessageForImmediateSendAsync(
 			ctx.Bot.BotId,
 			messageId,
@@ -1232,6 +1369,12 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanDeletePosts))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для удаления постов", true, ct);
+			return;
+		}
+
 		var localTime = BotScheduleTimeHelper.FormatLocalDateTime(post.TimePosting, post.TimeZoneId);
 		var cancelCallback = isFeed
 			? BotNavigation.PostsFeed(post.ScheduleId, catCode, page)
@@ -1270,6 +1413,12 @@ internal sealed partial class QueuePostsBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.HasSchedulePermission(post.ScheduleId, p => p.CanDeletePosts))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для удаления постов", true, ct);
+			return;
+		}
+
 		var deleted = await storage.DeleteEditableMessageAsync(ctx.Bot.BotId, messageId, ct);
 		if (!deleted)
 		{
@@ -1292,6 +1441,7 @@ internal sealed partial class QueuePostsBotModule(
 		string catCode,
 		int page,
 		bool previewFailed,
+		BotSchedulePermissions perms,
 		string? noticeHtml = null
 	)
 	{
@@ -1301,7 +1451,7 @@ internal sealed partial class QueuePostsBotModule(
 		List<InlineKeyboardButton[]> rows = [];
 		if (post.IsEditable)
 		{
-			BuildEditableActionRows(rows, post, catCode, page, isFeed: false, previewFailed);
+			BuildEditableActionRows(rows, post, catCode, page, isFeed: false, previewFailed, perms);
 		}
 
 		rows.Add(BotNavigation.NavRow("⬅️ К списку", BotNavigation.PostsList(post.ScheduleId, catCode, page)));
@@ -1316,7 +1466,8 @@ internal sealed partial class QueuePostsBotModule(
 		int index,
 		int totalCount,
 		bool previewFailed,
-		string? noticeHtml
+		string? noticeHtml,
+		BotSchedulePermissions perms
 	)
 	{
 		var title = $"📄 <b>Пост {index + 1}/{totalCount} — {BotUiClient.Html(post.ScheduleName)}</b>";
@@ -1357,7 +1508,7 @@ internal sealed partial class QueuePostsBotModule(
 
 		if (post.IsEditable)
 		{
-			BuildEditableActionRows(rows, post, catCode, index, isFeed: true, previewFailed);
+			BuildEditableActionRows(rows, post, catCode, index, isFeed: true, previewFailed, perms);
 		}
 
 		rows.Add([
@@ -1537,48 +1688,54 @@ internal sealed partial class QueuePostsBotModule(
 		string catCode,
 		int page,
 		bool isFeed,
-		bool previewFailed
+		bool previewFailed,
+		BotSchedulePermissions perms
 	)
 	{
 		var hasText = !string.IsNullOrWhiteSpace(post.TextMessage);
 		var hasMedia = post.Media.Count > 0;
 
-		List<InlineKeyboardButton> textRow =
-		[
-			InlineKeyboardButton.WithCallbackData(
-				"✏️ Изменить текст",
-				PostCallback("et", post.Id, catCode, page, isFeed))
-		];
-		if (hasText && hasMedia)
+		if (perms.CanEditPostContent)
 		{
-			textRow.Add(InlineKeyboardButton.WithCallbackData(
-				"🧹 Очистить текст",
-				PostCallback("cta", post.Id, catCode, page, isFeed)));
+			List<InlineKeyboardButton> textRow =
+			[
+				InlineKeyboardButton.WithCallbackData(
+					"✏️ Изменить текст",
+					PostCallback("et", post.Id, catCode, page, isFeed))
+			];
+			if (hasText && hasMedia)
+			{
+				textRow.Add(InlineKeyboardButton.WithCallbackData(
+					"🧹 Очистить текст",
+					PostCallback("cta", post.Id, catCode, page, isFeed)));
+			}
+
+			rows.Add([.. textRow]);
+
+			List<InlineKeyboardButton> mediaRow =
+			[
+				InlineKeyboardButton.WithCallbackData(
+					"🖼 Заменить медиа",
+					PostCallback("ep", post.Id, catCode, page, isFeed))
+			];
+			if (hasMedia && hasText)
+			{
+				mediaRow.Add(InlineKeyboardButton.WithCallbackData(
+					"🗑 Убрать медиа",
+					PostCallback("cma", post.Id, catCode, page, isFeed)));
+			}
+
+			rows.Add([.. mediaRow]);
 		}
 
-		rows.Add([.. textRow]);
-
-		List<InlineKeyboardButton> mediaRow =
-		[
-			InlineKeyboardButton.WithCallbackData(
-				"🖼 Заменить медиа",
-				PostCallback("ep", post.Id, catCode, page, isFeed))
-		];
-		if (hasMedia && hasText)
+		List<InlineKeyboardButton> timeRow = [];
+		if (perms.CanEditPostTime)
 		{
-			mediaRow.Add(InlineKeyboardButton.WithCallbackData(
-				"🗑 Убрать медиа",
-				PostCallback("cma", post.Id, catCode, page, isFeed)));
-		}
-
-		rows.Add([.. mediaRow]);
-
-		List<InlineKeyboardButton> timeRow =
-		[
-			InlineKeyboardButton.WithCallbackData(
+			timeRow.Add(InlineKeyboardButton.WithCallbackData(
 				"🕒 Изменить время",
-				PostCallback("ed", post.Id, catCode, page, isFeed))
-		];
+				PostCallback("ed", post.Id, catCode, page, isFeed)));
+		}
+
 		if (!isFeed && hasMedia)
 		{
 			timeRow.Add(InlineKeyboardButton.WithCallbackData(
@@ -1592,57 +1749,92 @@ internal sealed partial class QueuePostsBotModule(
 				BotNavigation.PostsFeed(post.ScheduleId, catCode, page)));
 		}
 
-		rows.Add([.. timeRow]);
+		if (timeRow.Count > 0)
+		{
+			rows.Add([.. timeRow]);
+		}
 
 		switch (post.State)
 		{
 			case BotPostState.AwaitingApproval:
-				rows.Add([
-					InlineKeyboardButton.WithCallbackData(
+			{
+				List<InlineKeyboardButton> modRow = [];
+				if (perms.CanApprovePosts)
+				{
+					modRow.Add(InlineKeyboardButton.WithCallbackData(
 						"✅ Одобрить",
-						PostCallback("ap", post.Id, catCode, page, isFeed)),
-					InlineKeyboardButton.WithCallbackData(
+						PostCallback("ap", post.Id, catCode, page, isFeed)));
+				}
+
+				if (perms.CanDeletePosts)
+				{
+					modRow.Add(InlineKeyboardButton.WithCallbackData(
 						"🗑 Удалить",
-						PostCallback("da", post.Id, catCode, page, isFeed))
-				]);
+						PostCallback("da", post.Id, catCode, page, isFeed)));
+				}
+
+				if (modRow.Count > 0)
+				{
+					rows.Add([.. modRow]);
+				}
+
 				break;
+			}
 			case BotPostState.Error:
 			{
-				List<InlineKeyboardButton> retryRow =
-				[
-					InlineKeyboardButton.WithCallbackData(
+				List<InlineKeyboardButton> retryRow = [];
+				if (perms.CanEditPostTime)
+				{
+					retryRow.Add(InlineKeyboardButton.WithCallbackData(
 						"🔁 В ближайший слот",
-						PostCallback("rs", post.Id, catCode, page, isFeed))
-				];
-				if (post.ScheduleIsActive)
+						PostCallback("rs", post.Id, catCode, page, isFeed)));
+				}
+
+				if (post.ScheduleIsActive && perms.CanPublishNow)
 				{
 					retryRow.Add(InlineKeyboardButton.WithCallbackData(
 						"⚡ Отправить сейчас",
 						PostCallback("rn", post.Id, catCode, page, isFeed)));
 				}
 
-				rows.Add([.. retryRow]);
-				rows.Add([
-					InlineKeyboardButton.WithCallbackData(
-						"🗑 Удалить",
-						PostCallback("da", post.Id, catCode, page, isFeed))
-				]);
+				if (retryRow.Count > 0)
+				{
+					rows.Add([.. retryRow]);
+				}
+
+				if (perms.CanDeletePosts)
+				{
+					rows.Add([
+						InlineKeyboardButton.WithCallbackData(
+							"🗑 Удалить",
+							PostCallback("da", post.Id, catCode, page, isFeed))
+					]);
+				}
+
 				break;
 			}
 			default:
 			{
 				List<InlineKeyboardButton> actionRow = [];
-				if (post.State == BotPostState.Planned && post.ScheduleIsActive)
+				if (post.State == BotPostState.Planned && post.ScheduleIsActive && perms.CanPublishNow)
 				{
 					actionRow.Add(InlineKeyboardButton.WithCallbackData(
 						"⚡ Опубликовать сейчас",
 						PostCallback("sn", post.Id, catCode, page, isFeed)));
 				}
 
-				actionRow.Add(InlineKeyboardButton.WithCallbackData(
-					"🗑 Удалить",
-					PostCallback("da", post.Id, catCode, page, isFeed)));
-				rows.Add([.. actionRow]);
+				if (perms.CanDeletePosts)
+				{
+					actionRow.Add(InlineKeyboardButton.WithCallbackData(
+						"🗑 Удалить",
+						PostCallback("da", post.Id, catCode, page, isFeed)));
+				}
+
+				if (actionRow.Count > 0)
+				{
+					rows.Add([.. actionRow]);
+				}
+
 				break;
 			}
 		}

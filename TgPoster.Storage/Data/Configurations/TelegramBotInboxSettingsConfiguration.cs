@@ -10,12 +10,16 @@ internal sealed class TelegramBotInboxSettingsConfiguration : BaseEntityConfigur
 	{
 		base.Configure(builder);
 
-		builder.HasIndex(x => x.TelegramBotId)
-			.IsUnique();
+		builder.Property(x => x.ChatId)
+			.IsRequired();
+
+		builder.HasIndex(x => new { x.TelegramBotId, x.ChatId })
+			.IsUnique()
+			.HasFilter("\"Deleted\" IS NULL");
 
 		builder.HasOne(x => x.TelegramBot)
-			.WithOne(x => x.InboxSettings)
-			.HasForeignKey<TelegramBotInboxSettings>(x => x.TelegramBotId)
+			.WithMany(x => x.InboxSettings)
+			.HasForeignKey(x => x.TelegramBotId)
 			.OnDelete(DeleteBehavior.Cascade);
 
 		builder.HasOne(x => x.ActiveSchedule)

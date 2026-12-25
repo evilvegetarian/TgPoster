@@ -29,7 +29,7 @@ internal sealed class PostActionsBotModule(
 				var pendingId = ctx.Data.Arg(0);
 				if (!string.IsNullOrEmpty(pendingId))
 				{
-					pendingStore.TryTake(ctx.Bot.BotId, pendingId, out _);
+					pendingStore.TryTake(ctx.Bot.BotId, ctx.ChatId, pendingId, out _);
 				}
 
 				await ui.EditHtmlAsync(
@@ -43,6 +43,22 @@ internal sealed class PostActionsBotModule(
 			}
 			case "del" when ctx.Data.TryGetGuidArg(0, out var messageId):
 			{
+				if (!ctx.Actor.IsOwner)
+				{
+					var details = await storage.GetPostDetailsAsync(ctx.Bot.BotId, messageId, ct);
+					if (details is null)
+					{
+						await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост уже отправлен или удалён", true, ct);
+						return;
+					}
+
+					if (!ctx.Actor.HasSchedulePermission(details.ScheduleId, p => p.CanDeletePosts))
+					{
+						await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для удаления поста", true, ct);
+						return;
+					}
+				}
+
 				var deleted = await storage.DeletePendingMessageAsync(ctx.Bot.BotId, messageId, ct);
 				if (deleted)
 				{
@@ -63,6 +79,22 @@ internal sealed class PostActionsBotModule(
 			}
 			case "now" when ctx.Data.TryGetGuidArg(0, out var immediateMessageId):
 			{
+				if (!ctx.Actor.IsOwner)
+				{
+					var details = await storage.GetPostDetailsAsync(ctx.Bot.BotId, immediateMessageId, ct);
+					if (details is null)
+					{
+						await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Пост уже отправлен или удалён", true, ct);
+						return;
+					}
+
+					if (!ctx.Actor.HasSchedulePermission(details.ScheduleId, p => p.CanPublishNow))
+					{
+						await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для немедленной публикации", true, ct);
+						return;
+					}
+				}
+
 				var prepared = await storage.PrepareMessageForImmediateSendAsync(
 					ctx.Bot.BotId,
 					immediateMessageId,
@@ -106,7 +138,14 @@ internal sealed class PostActionsBotModule(
 			return;
 		}
 
-		if (!pendingStore.TryTake(ctx.Bot.BotId, pendingId, out var post) || post is null)
+		var perms = ctx.Actor.GetSchedulePermissions(scheduleId);
+		if (perms is null || !perms.CanAddPosts)
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для добавления в этот канал", true, ct);
+			return;
+		}
+
+		if (!pendingStore.TryTake(ctx.Bot.BotId, ctx.ChatId, pendingId, out var post) || post is null)
 		{
 			await ui.EditHtmlAsync(
 				ctx.BotClient,
@@ -118,7 +157,7 @@ internal sealed class PostActionsBotModule(
 			return;
 		}
 
-		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 		var result = await inboxModule.SavePostToScheduleAsync(
 			ctx.Bot.BotId,
 			scheduleId,
@@ -126,13 +165,14 @@ internal sealed class PostActionsBotModule(
 			post.Entities,
 			post.Media,
 			settings,
-			ct);
+			ct,
+			isVerified: !perms.RequireModeration);
 
-		var (text, markup) = InboxBotModule.FormatSaveResultMessage(result, settings);
+		var (text, markup) = InboxBotModule.FormatSaveResultMessage(result, settings, perms);
 		await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 
 		var alert = result.Status == SavePostStatus.Success
-			? "Пост добавлен"
+			? result.IsAwaitingModeration ? "Отправлено на модерацию" : "Пост добавлен"
 			: "Не удалось добавить пост";
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, alert, result.Status != SavePostStatus.Success, ct);
 	}

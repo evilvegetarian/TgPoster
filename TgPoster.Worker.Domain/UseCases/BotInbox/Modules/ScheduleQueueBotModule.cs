@@ -26,15 +26,33 @@ internal sealed class ScheduleQueueBotModule(
 			return;
 		}
 
+		if (!ctx.Actor.CanViewSchedule(scheduleId))
+		{
+			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет доступа к этому каналу", true, ct);
+			return;
+		}
+
 		switch (ctx.Data.Action)
 		{
 			case "open":
 				await ShowQueueMenuAsync(ctx, scheduleId, noticeHtml: null, toast: null, ct);
 				return;
 			case "recalc":
+				if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanEditPostTime))
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для изменения времени очереди", true, ct);
+					return;
+				}
+
 				await HandleRecalculateQueueAsync(ctx, scheduleId, ct);
 				return;
 			case "shuf":
+				if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanEditPostTime))
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для перемешивания очереди", true, ct);
+					return;
+				}
+
 				await HandleShuffleQueueAsync(ctx, scheduleId, ct);
 				return;
 			default:
@@ -122,14 +140,21 @@ internal sealed class ScheduleQueueBotModule(
 			: $"👀 Посты в очереди ({stats.PlannedCount})";
 
 		var encodedId = BotCallbackCodec.EncodeGuid(scheduleId);
-		var keyboard = new InlineKeyboardMarkup([
+		List<InlineKeyboardButton[]> rows =
+		[
 			[InlineKeyboardButton.WithCallbackData(postsButtonText, BotNavigation.PostsList(scheduleId, defaultCategory, 0))],
-			[InlineKeyboardButton.WithCallbackData("🖼 Лента с медиа", BotNavigation.PostsFeed(scheduleId, defaultCategory, 0))],
-			[InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время", BotCallbackCodec.Build(BotNavigation.QueueRoute, "recalc", encodedId))],
-			[InlineKeyboardButton.WithCallbackData("🔀 Перемешать очередь", BotCallbackCodec.Build(BotNavigation.QueueRoute, "shuf", encodedId))],
-			[InlineKeyboardButton.WithCallbackData("🔄 Обновить", BotNavigation.QueueOpen(scheduleId))],
-			BotNavigation.NavRow("⬅️ Канал", BotNavigation.ChannelOpen(scheduleId))
-		]);
+			[InlineKeyboardButton.WithCallbackData("🖼 Лента с медиа", BotNavigation.PostsFeed(scheduleId, defaultCategory, 0))]
+		];
+
+		if (ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanEditPostTime))
+		{
+			rows.Add([InlineKeyboardButton.WithCallbackData("🔄 Пересчитать время", BotCallbackCodec.Build(BotNavigation.QueueRoute, "recalc", encodedId))]);
+			rows.Add([InlineKeyboardButton.WithCallbackData("🔀 Перемешать очередь", BotCallbackCodec.Build(BotNavigation.QueueRoute, "shuf", encodedId))]);
+		}
+
+		rows.Add([InlineKeyboardButton.WithCallbackData("🔄 Обновить", BotNavigation.QueueOpen(scheduleId))]);
+		rows.Add(BotNavigation.NavRow("⬅️ Канал", BotNavigation.ChannelOpen(scheduleId)));
+		var keyboard = new InlineKeyboardMarkup(rows);
 
 		await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, sb.ToString(), keyboard, ct);
 		await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, toast, ct: ct);

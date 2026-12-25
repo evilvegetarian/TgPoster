@@ -28,17 +28,21 @@ internal sealed class ChannelBotModule(
 	public async Task SendChannelsEntryAsync(
 		ITelegramBotClient botClient,
 		BotPollingTarget bot,
+		BotActor actor,
 		long chatId,
 		CancellationToken ct
 	)
 	{
-		var schedules = await storage.GetAllBotSchedulesAsync(bot.BotId, ct);
+		var allSchedules = await storage.GetAllBotSchedulesAsync(bot.BotId, ct);
+		var schedules = allSchedules.Where(s => actor.CanViewSchedule(s.Id)).ToList();
 		if (schedules.Count == 0)
 		{
 			await ui.SendHtmlAsync(
 				botClient,
 				chatId,
-				"⚠️ У этого бота пока нет расписаний.",
+				actor.IsOwner
+					? "⚠️ У этого бота пока нет расписаний."
+					: "⚠️ Вам не выдан доступ ни к одному каналу.",
 				new InlineKeyboardMarkup([BotNavigation.HomeRow()]),
 				ct: ct);
 			return;
@@ -46,7 +50,7 @@ internal sealed class ChannelBotModule(
 
 		if (schedules.Count == 1)
 		{
-			var (cardText, cardMarkup) = await BuildChannelCardAsync(bot.BotId, schedules[0].Id, ct);
+			var (cardText, cardMarkup) = await BuildChannelCardAsync(bot.BotId, actor, schedules[0].Id, ct);
 			if (cardText is not null)
 			{
 				await ui.SendHtmlAsync(botClient, chatId, cardText, cardMarkup, ct: ct);
@@ -54,7 +58,7 @@ internal sealed class ChannelBotModule(
 			}
 		}
 
-		var (listText, listMarkup) = await BuildChannelsListAsync(bot.BotId, schedules, page: 0, ct);
+		var (listText, listMarkup) = await BuildChannelsListAsync(bot.BotId, actor, schedules, page: 0, ct);
 		await ui.SendHtmlAsync(botClient, chatId, listText, listMarkup, ct: ct);
 	}
 
@@ -65,14 +69,17 @@ internal sealed class ChannelBotModule(
 			case "list":
 			{
 				var page = ctx.Data.TryGetIntArg(0, out var p) ? p : 0;
-				var schedules = await storage.GetAllBotSchedulesAsync(ctx.Bot.BotId, ct);
+				var allSchedules = await storage.GetAllBotSchedulesAsync(ctx.Bot.BotId, ct);
+				var schedules = allSchedules.Where(s => ctx.Actor.CanViewSchedule(s.Id)).ToList();
 				if (schedules.Count == 0)
 				{
 					await ui.EditHtmlAsync(
 						ctx.BotClient,
 						ctx.ChatId,
 						ctx.MessageId,
-						"⚠️ У этого бота пока нет расписаний.",
+						ctx.Actor.IsOwner
+							? "⚠️ У этого бота пока нет расписаний."
+							: "⚠️ Вам не выдан доступ ни к одному каналу.",
 						new InlineKeyboardMarkup([BotNavigation.HomeRow()]),
 						ct);
 					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
@@ -81,7 +88,7 @@ internal sealed class ChannelBotModule(
 
 				if (schedules.Count == 1)
 				{
-					var (cardText, cardMarkup) = await BuildChannelCardAsync(ctx.Bot.BotId, schedules[0].Id, ct);
+					var (cardText, cardMarkup) = await BuildChannelCardAsync(ctx.Bot.BotId, ctx.Actor, schedules[0].Id, ct);
 					if (cardText is not null)
 					{
 						await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, cardText, cardMarkup, ct);
@@ -90,28 +97,52 @@ internal sealed class ChannelBotModule(
 					}
 				}
 
-				var (text, markup) = await BuildChannelsListAsync(ctx.Bot.BotId, schedules, page, ct);
+				var (text, markup) = await BuildChannelsListAsync(ctx.Bot.BotId, ctx.Actor, schedules, page, ct);
 				await ui.EditHtmlAsync(ctx.BotClient, ctx.ChatId, ctx.MessageId, text, markup, ct);
 				await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, ct: ct);
 				return;
 			}
 			case "open" when ctx.Data.TryGetGuidArg(0, out var scheduleId):
 			{
+				if (!ctx.Actor.CanViewSchedule(scheduleId))
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Нет доступа к этому каналу", true, ct);
+					return;
+				}
+
 				await RenderChannelCardAsync(ctx, scheduleId, toast: null, ct);
 				return;
 			}
 			case "inbox" when ctx.Data.TryGetGuidArg(0, out var scheduleId):
 			{
+				if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanAddPosts))
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для добавления постов", true, ct);
+					return;
+				}
+
 				await HandleToggleInboxTargetAsync(ctx, scheduleId, ct);
 				return;
 			}
 			case "pause" when ctx.Data.TryGetGuidArg(0, out var scheduleId):
 			{
+				if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageChannelSettings))
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для управления каналом", true, ct);
+					return;
+				}
+
 				await HandleSetActiveAsync(ctx, scheduleId, isActive: false, ct);
 				return;
 			}
 			case "resume" when ctx.Data.TryGetGuidArg(0, out var scheduleId):
 			{
+				if (!ctx.Actor.HasSchedulePermission(scheduleId, p => p.CanManageChannelSettings))
+				{
+					await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "⛔️ Недостаточно прав для управления каналом", true, ct);
+					return;
+				}
+
 				await HandleSetActiveAsync(ctx, scheduleId, isActive: true, ct);
 				return;
 			}
@@ -130,10 +161,10 @@ internal sealed class ChannelBotModule(
 			return;
 		}
 
-		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+		var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 		if (settings.ActiveScheduleId == scheduleId)
 		{
-			await storage.SaveSettingsAsync(ctx.Bot.BotId, settings with { ActiveScheduleId = null }, ct);
+			await storage.SaveSettingsAsync(ctx.Bot.BotId, ctx.ChatId, settings with { ActiveScheduleId = null }, ct);
 			await RenderChannelCardAsync(ctx, scheduleId, "Автоприём в этот канал выключен", ct);
 			return;
 		}
@@ -144,7 +175,11 @@ internal sealed class ChannelBotModule(
 			return;
 		}
 
-		await storage.SaveSettingsAsync(ctx.Bot.BotId, settings with { ActiveScheduleId = scheduleId }, ct);
+		await storage.SaveSettingsAsync(
+			ctx.Bot.BotId,
+			ctx.ChatId,
+			settings with { ActiveScheduleId = scheduleId, ActiveRepostSettingsId = null },
+			ct);
 		await RenderChannelCardAsync(ctx, scheduleId, $"Посты принимаются в «{details.Name}»", ct);
 	}
 
@@ -165,10 +200,10 @@ internal sealed class ChannelBotModule(
 		var toast = isActive ? "Канал включён" : "Канал поставлен на паузу";
 		if (!isActive)
 		{
-			var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ct);
+			var settings = await storage.GetSettingsAsync(ctx.Bot.BotId, ctx.ChatId, ct);
 			if (settings.ActiveScheduleId == scheduleId)
 			{
-				await storage.SaveSettingsAsync(ctx.Bot.BotId, settings with { ActiveScheduleId = null }, ct);
+				await storage.SaveSettingsAsync(ctx.Bot.BotId, ctx.ChatId, settings with { ActiveScheduleId = null }, ct);
 				toast = "Канал на паузе (автоприём сброшен)";
 			}
 		}
@@ -183,7 +218,7 @@ internal sealed class ChannelBotModule(
 		CancellationToken ct
 	)
 	{
-		var (text, markup) = await BuildChannelCardAsync(ctx.Bot.BotId, scheduleId, ct);
+		var (text, markup) = await BuildChannelCardAsync(ctx.Bot.BotId, ctx.Actor, scheduleId, ct);
 		if (text is null)
 		{
 			await ui.AnswerCallbackAsync(ctx.BotClient, ctx.Callback.Id, "Расписание не найдено", true, ct);
@@ -196,13 +231,16 @@ internal sealed class ChannelBotModule(
 
 	private async Task<(string Text, InlineKeyboardMarkup Markup)> BuildChannelsListAsync(
 		Guid botId,
+		BotActor actor,
 		IReadOnlyList<BotScheduleDetails> schedules,
 		int page,
 		CancellationToken ct
 	)
 	{
 		var now = timeProvider.GetUtcNow();
-		var settings = await storage.GetSettingsAsync(botId, ct);
+		var settings = actor.HasAnyAddPostPermission
+			? await storage.GetSettingsAsync(botId, actor.ChatId, ct)
+			: BotInboxSettingsDto.Default;
 		var stats = await storage.GetBotQueueStatsAsync(botId, now, ct);
 
 		var rows = BotNavigation.BuildPagedRows(
@@ -213,7 +251,11 @@ internal sealed class ChannelBotModule(
 			{
 				var st = stats.GetValueOrDefault(sch.Id, BotScheduleQueueStats.Empty(sch.Id));
 				var statusIcon = sch.IsActive ? "🟢" : "⏸";
-				var inboxIcon = settings.ActiveScheduleId == sch.Id && sch.IsActive ? " 📥" : string.Empty;
+				var inboxIcon = settings.ActiveScheduleId == sch.Id
+				                && sch.IsActive
+				                && actor.HasSchedulePermission(sch.Id, p => p.CanAddPosts)
+					? " 📥"
+					: string.Empty;
 				var label = $"{statusIcon}{inboxIcon} {sch.Name} ({st.PlannedCount})";
 				return [InlineKeyboardButton.WithCallbackData(label, BotNavigation.ChannelOpen(sch.Id))];
 			},
@@ -221,16 +263,23 @@ internal sealed class ChannelBotModule(
 
 		rows.Add(BotNavigation.HomeRow());
 
-		var text = "📢 <b>Каналы и расписания</b>\nВыберите канал для настройки сетки, очереди или подписи:";
+		var text = "📢 <b>Каналы и расписания</b>\nВыберите канал для просмотра или настройки:";
 		return (text, new InlineKeyboardMarkup(rows));
 	}
 
 	private async Task<(string? Text, InlineKeyboardMarkup? Markup)> BuildChannelCardAsync(
 		Guid botId,
+		BotActor actor,
 		Guid scheduleId,
 		CancellationToken ct
 	)
 	{
+		var perms = actor.GetSchedulePermissions(scheduleId);
+		if (perms is null)
+		{
+			return (null, null);
+		}
+
 		var details = await storage.GetScheduleDetailsAsync(botId, scheduleId, ct);
 		if (details is null)
 		{
@@ -238,11 +287,14 @@ internal sealed class ChannelBotModule(
 		}
 
 		var now = timeProvider.GetUtcNow();
-		var allSchedules = await storage.GetAllBotSchedulesAsync(botId, ct);
-		var settings = await storage.GetSettingsAsync(botId, ct);
+		var visibleSchedulesCount = (await storage.GetAllBotSchedulesAsync(botId, ct))
+			.Count(s => actor.CanViewSchedule(s.Id));
+		var settings = perms.CanAddPosts
+			? await storage.GetSettingsAsync(botId, actor.ChatId, ct)
+			: BotInboxSettingsDto.Default;
 		var stats = await storage.GetScheduleQueueStatsAsync(botId, scheduleId, now, ct);
 
-		var isInboxTarget = details.IsActive && settings.ActiveScheduleId == scheduleId;
+		var isInboxTarget = perms.CanAddPosts && details.IsActive && settings.ActiveScheduleId == scheduleId;
 		var statusLabel = details.IsActive ? "🟢 Активно" : "⏸ На паузе";
 		var inboxLabel = isInboxTarget ? "📥 автоприём сюда" : "не выбран";
 		var tzLabel = BotScheduleTimeHelper.FormatTimeZoneLabel(details.TimeZoneId, now);
@@ -258,7 +310,16 @@ internal sealed class ChannelBotModule(
 			.Append("</b> (<code>")
 			.Append(BotUiClient.Html(details.ChannelName))
 			.AppendLine("</code>)");
-		sb.Append("Статус: ").Append(statusLabel).Append(" · Приём: ").AppendLine(inboxLabel);
+		sb.Append("Статус: ").Append(statusLabel);
+		if (perms.CanAddPosts)
+		{
+			sb.Append(" · Приём: ").Append(inboxLabel);
+			if (perms.RequireModeration)
+			{
+				sb.Append(" (на модерацию)");
+			}
+		}
+		sb.AppendLine();
 		sb.AppendLine();
 
 		sb.Append("<b>Очередь:</b> ").Append(stats.PlannedCount).AppendLine(" постов");
@@ -305,17 +366,28 @@ internal sealed class ChannelBotModule(
 
 		if (details.IsActive)
 		{
-			var inboxButtonText = isInboxTarget ? "✅ Приём сюда" : "📥 Принимать сюда";
-			rows.Add([
-				InlineKeyboardButton.WithCallbackData(
+			List<InlineKeyboardButton> statusRow = [];
+			if (perms.CanAddPosts)
+			{
+				var inboxButtonText = isInboxTarget ? "✅ Приём сюда" : "📥 Принимать сюда";
+				statusRow.Add(InlineKeyboardButton.WithCallbackData(
 					inboxButtonText,
-					BotCallbackCodec.Build(BotNavigation.ChannelRoute, "inbox", encodedId)),
-				InlineKeyboardButton.WithCallbackData(
+					BotCallbackCodec.Build(BotNavigation.ChannelRoute, "inbox", encodedId)));
+			}
+
+			if (perms.CanManageChannelSettings)
+			{
+				statusRow.Add(InlineKeyboardButton.WithCallbackData(
 					"⏸ Пауза",
-					BotCallbackCodec.Build(BotNavigation.ChannelRoute, "pause", encodedId))
-			]);
+					BotCallbackCodec.Build(BotNavigation.ChannelRoute, "pause", encodedId)));
+			}
+
+			if (statusRow.Count > 0)
+			{
+				rows.Add([.. statusRow]);
+			}
 		}
-		else
+		else if (perms.CanManageChannelSettings)
 		{
 			rows.Add([
 				InlineKeyboardButton.WithCallbackData(
@@ -338,7 +410,7 @@ internal sealed class ChannelBotModule(
 			InlineKeyboardButton.WithCallbackData("🔄 Обновить", BotNavigation.ChannelOpen(scheduleId))
 		]);
 
-		rows.Add(allSchedules.Count > 1
+		rows.Add(visibleSchedulesCount > 1
 			? BotNavigation.NavRow("⬅️ Каналы", BotNavigation.ChannelsList())
 			: BotNavigation.HomeRow());
 

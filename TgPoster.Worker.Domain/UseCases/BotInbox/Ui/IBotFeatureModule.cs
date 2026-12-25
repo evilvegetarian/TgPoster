@@ -6,6 +6,7 @@ namespace TgPoster.Worker.Domain.UseCases.BotInbox.Ui;
 internal sealed record BotCallbackContext(
 	ITelegramBotClient BotClient,
 	BotPollingTarget Bot,
+	BotActor Actor,
 	CallbackQuery Callback,
 	long ChatId,
 	int MessageId,
@@ -15,6 +16,7 @@ internal sealed record BotCallbackContext(
 internal sealed record BotInputContext(
 	ITelegramBotClient BotClient,
 	BotPollingTarget Bot,
+	BotActor Actor,
 	Message Message,
 	BotConversationState State
 );
@@ -22,6 +24,7 @@ internal sealed record BotInputContext(
 internal sealed record BotMediaInputContext(
 	ITelegramBotClient BotClient,
 	BotPollingTarget Bot,
+	BotActor Actor,
 	IReadOnlyList<Message> Messages,
 	BotConversationState State
 );
